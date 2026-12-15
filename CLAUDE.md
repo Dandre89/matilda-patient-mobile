@@ -2,6 +2,213 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## All 11 nav items built; Voice Chat + custom EAS dev-client pipeline live; full 100%-parity backlog below (2026-12-15, same thread as the repo-scaffold entry below)
+
+Darren's explicit standing directive, verbatim: "I want to make sure
+100% of the features and functions available in desktop are also
+available in mobile." This entry is the tracked backlog that directive
+calls for -- read it before saying a feature is "done" on mobile; a
+screen existing is not the same as full parity with its web
+counterpart, and the gaps below are real, not hypothetical.
+
+**Built and confirmed working live this session** (10 of 11 drawer
+items were real screens by the time this backlog was written; Charts
+and My Documents landed in the same pass that wrote this entry, making
+all 11 real):
+
+- Real drawer navigation (`src/navigation/MatildaDrawer.tsx`) -- full
+  port of the web Sidebar's item order/icons/labels, real MATILDA
+  theme (navy/teal, not React Navigation's default blue), real logo.
+- **Dashboard** -- real glucose/A1C/steps/weight/insights summary.
+- **Ask Iris** -- real chat (`/api/chatbot/completions`), `{{LINK:..}}`
+  deep-link buttons, `**bold**`/`- bullet` formatting, daily usage
+  indicator, and a full **Voice Chat** (phone toggle, Keep Listening/
+  Listen Once switch, real on-device speech-to-text via
+  `expo-speech-recognition`, real TTS playback via `expo-audio`).
+- **Insights**, **Food Log**, **Activity Log** (+ Steps), **Blood
+  Pressure**, **Daily Progress**, **Settings**, **Sleep Tracking**,
+  **Account**, **Charts & Metrics** (Glucose + Weight trend lines),
+  **My Documents** (manual CRUD + real file download).
+
+**The custom EAS development-build pipeline** (needed the moment
+Voice Chat's native `expo-speech-recognition` module was added -- a
+real native module breaks plain Expo Go for the WHOLE app, not just
+voice, since Metro bundles everything together): Apple Developer
+Program enrollment ($99/year, real payment, real multi-hour Apple-side
+activation delay -- confirmed via Apple's own developer forums as a
+common, sometimes multi-day wait, not a bug on our end), `eas init`
+(`@dandre89/matilda-patient-mobile`), a real Apple Distribution
+Certificate (EAS-generated), device UDID registration, iOS Developer
+Mode enabled on Darren's phone, and `npx expo start --tunnel` (local
+network discovery proved unreliable on his network, same root cause
+documented elsewhere -- the tunnel's printed URL has to be pasted into
+the dev client's "Enter URL manually" field). All confirmed working
+live end to end.
+
+**Four real bugs found and fixed this session** (full root-cause
+detail in commit messages, `git log`):
+1. Activity Log crash -- `GET /api/activity/log` nests its array one
+   level deeper (`{data:{date,entries:[...]}}`) than Food Log's/
+   Insights' flat `{data:[...]}`.
+2. Settings stuck loading forever -- `/api/settings` returns the raw
+   object directly, not wrapped in `{success,data}` like almost every
+   other endpoint.
+3. Dashboard's A1C card showed the OLDEST reading, not the latest --
+   `GET /api/a1c` sorts `DATE DESC`, code assumed ascending.
+4. Voice Chat audio was quiet even at max volume -- iOS routes
+   playback through the quiet earpiece speaker once `allowsRecording:
+   true` is set (needed for the mic) unless `shouldRouteThroughEarpiece:
+   false` is also set. **Not yet confirmed fixed live by Darren** --
+   re-test this specifically next time voice chat comes up.
+
+**Known backend response-shape inconsistencies, worth checking before
+wiring any NEW endpoint** (bit us three separate times above): most
+return `{success,data}`; `/api/settings` doesn't; `/api/activity/log`
+GET nests one level deeper than Food Log/Insights; sort order varies
+by endpoint (`/api/a1c` and `/api/weight` are both `DATE DESC`,
+newest-first, not ascending) -- always read the real controller/service
+source before assuming a shape, the same lesson `healthcare-ai-main`'s
+own CLAUDE.md has recorded repeatedly for the web app.
+
+### 100%-parity backlog, by screen -- what's real vs. what web has that mobile doesn't yet
+
+**Ask Iris**
+- Real Iris icon/avatar image not yet copied in -- using a lucide
+  `Sparkles` icon as a stand-in in the drawer's featured button.
+- Manual dictation mode (tap mic, speak one phrase into the text
+  box, separate from full Voice Chat) not built -- only full Voice
+  Chat exists. Web has both.
+- Voice Chat's silence-length setting (web: a Settings-page slider,
+  `VOICE_CHAT_SILENCE_MS`) has no mobile equivalent -- deliberately not
+  faked in Settings (see Settings section below) since
+  `useVoiceChat.ts` runs `continuous:false` (per-turn, OS-driven
+  end-of-speech detection) rather than the web's hand-rolled
+  continuous-listening + silence-timer state machine. A real mobile
+  equivalent would need `continuous:true` and porting that state
+  machine -- not attempted, real architecture decision to make
+  deliberately, not a quick toggle.
+- Web's chat has a documented 8-way "generation tone" calibration and
+  Spanish-language support server-side -- both apply automatically
+  since mobile calls the same `/api/chatbot/completions` endpoint, so
+  no mobile-side work needed there; just noting it's inherited, not
+  independently verified on a mobile client.
+
+**Food Log**
+- No food-database search (web: type-ahead search against
+  `FOOD_DATABASE`). Mobile only has the custom-entry form
+  (name/calories/carbs/protein/fat typed by hand every time).
+- No "My Foods" saved-foods picker (web: save a custom food once,
+  reuse it without re-typing macros). Real backend
+  (`/api/custom-foods`) already exists and is unused by mobile.
+- No per-meal-slot photo/PDF-extraction flow (web's My Documents page
+  has a separate PDF-extraction path for food; not applicable the same
+  way on Food Log itself, but worth noting the broader "extract from a
+  photo" pattern web has in a couple of places that mobile has
+  nowhere).
+
+**Activity Log**
+- No custom-activity creation beyond the fields already present
+  (category/duration/intensity/distance/calories/notes) -- this
+  actually looks close to full parity; re-check against
+  `ActivityLog.tsx` in a future pass to confirm nothing deeper (preset
+  activity quick-buttons, if web has them) was missed.
+
+**Account**
+- No emergency contacts (add/edit/delete).
+- No device/Bluetooth pairing (My Devices card, Da Fit/Moyoung watch
+  sync) -- web's entire smartwatch-sync feature (file import, Web
+  Bluetooth live sync, auto-resync) has zero mobile equivalent. This
+  is a real, substantial feature, not a quick follow-up -- flag to
+  Darren explicitly before assuming it's wanted on mobile too, since a
+  phone's own Bluetooth/HealthKit integration might be a completely
+  different (and arguably more natural) approach than porting the
+  watch-specific BLE protocol work.
+- No 2FA setup (web: TOTP QR enrollment via Cognito's native MFA).
+- No profile photo.
+
+**Settings**
+- No theme/text-size controls (web: midnight/light theme picker,
+  text-size slider) -- mobile currently follows the OS's own light/
+  dark setting via `useColorScheme()` only, no in-app override.
+- No Voice Chat silence-length slider (see Ask Iris section above --
+  architectural gap, not just unwired).
+- Clinician-privacy opt-in (`shareCoachSummaryWithClinician`) and the
+  three notification toggles ARE built and real -- this screen is
+  closer to parity than most, just missing the two items above.
+
+**My Documents**
+- No file UPLOAD from the phone (see this session's own commit
+  message) -- needs `expo-document-picker`, a new native module, which
+  means another EAS dev-client build-and-reinstall cycle. Download,
+  manual entry, edit, delete, and category tabs are all real.
+- No PDF biomarker-extraction flow (web: upload a lab PDF, auto-fill
+  marker values via `pdfjs-dist`) -- out of scope until file upload
+  itself exists.
+- No "move to a different category" action (web has a per-document
+  category-reassignment dropdown; mobile only sets the category at
+  creation/edit time, via the same type picker -- functionally similar
+  but not the same one-tap move-without-opening-the-form interaction).
+
+**Charts & Metrics**
+- Only Glucose and Weight trend lines built. Web's Charts page also
+  has Sleep and Blood Pressure trend views -- deliberately skipped
+  this pass since both already have dedicated mobile screens with
+  real per-entry detail (Sleep Tracking, Blood Pressure), so a third,
+  flatter trend-only view of the same data wasn't the priority. Worth
+  adding if Darren specifically wants the same 4-chart grid web has.
+- No A1C trend line (web has one; mobile's Dashboard shows the latest
+  A1C value but Charts doesn't currently chart its history).
+
+**Insights**
+- Looks close to full parity (5 tabs, severity colors, mark-read,
+  mark-all-read) -- not yet re-audited against `Insights.tsx` for any
+  deeper gap (e.g. the detailed-insight modal with category tip
+  cards/"Physiological Analysis" section that the web version has).
+
+**Sleep Tracking**
+- Has the real per-night composition bar (ported from web's own fix
+  away from fake sleep visualization) and quality rating -- looks
+  close to parity. Not yet re-audited for the weekly-stages bar chart
+  or CSV export web also has.
+
+**Daily Progress**
+- Checklist + sub-goals ported with real Food-Log-derived auto-check
+  for `eat_breakfast`/`track_carbs`, matching web's documented
+  behavior. Looks at parity for what's built; not yet re-audited line
+  by line against `DailyProgress.tsx`'s full `CHECKLIST_CATALOG`.
+
+**App-wide / not screen-specific**
+- No push notifications (web has in-app insights + email; mobile has
+  neither native push nor the email-notification UI reach beyond the
+  Settings toggles that control server-side email sending).
+- No offline/retry handling beyond each screen's own `.catch(() => {})`
+  fail-soft pattern (matches web's general philosophy, but not
+  independently verified under a real flaky-connection test).
+- Language/i18n: web supports English/Spanish (Chinese on hold) across
+  nearly every string. Mobile is English-only -- no `LanguageContext`
+  port, no translation keys used anywhere. This is a real, substantial
+  gap if full parity includes it -- flag to Darren explicitly rather
+  than assuming it's in scope for "100%" without asking, since it's a
+  large mechanical port (700+ translation keys) rather than a quick
+  addition.
+- No clinician-link accept/decline/revoke notification badges beyond
+  what Account screen shows inline (matches web's own Account
+  Management card, not the sidebar).
+
+**Order of operations when this backlog is picked back up**: the
+clearly-scoped, no-new-native-dependency items (Food Log's My Foods
+picker + database search, Charts' Sleep/BP/A1C lines, Account's
+emergency contacts, Settings' theme/text-size, a closer Insights/
+Sleep/Daily-Progress re-audit) are all a normal edit-rsync-typecheck-
+commit cycle, same as every screen built this session -- no blocker.
+The items that DO need a new native module and therefore another EAS
+build (`expo-document-picker` for file upload, device/Bluetooth
+pairing if that's wanted as a direct port rather than a native
+HealthKit-style integration, 2FA's QR-code generation if it needs a
+different library than what's already pulled in) should be grouped
+into one build cycle rather than one-at-a-time, since each EAS build +
+reinstall is real wall-clock time Darren has to spend on his phone.
+
 ## New repo, 2026-12-15: scaffolded, real Cognito login, real authenticated home screen
 
 Darren's direction: build the iOS patient app via React Native + Expo
