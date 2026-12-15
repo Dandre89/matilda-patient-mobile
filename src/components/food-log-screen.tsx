@@ -6,12 +6,19 @@
 // the full updated meals object back -- matching how the web app's own
 // saveLog works.
 //
-// Scoped down from the web version for v1: a plain custom-entry form
-// (name/calories/carbs/protein/fat) instead of the full food-database
-// search + My Foods saved-foods picker. Same four daily macro targets
-// (2000 cal / 250g carb / 150g protein / 65g fat) for the summary bar.
+// Full picker flow added 2026-12-15 (closing the gap flagged in
+// CLAUDE.md's parity backlog): tapping "+" opens a search over the same
+// 47-item reference database the web app ships (src/data/foodDatabase.ts,
+// ported verbatim -- static data, no new native dependency), plus a real
+// "My Foods" list backed by /api/custom-foods -- the same backend
+// endpoint the web app's saved-foods picker already uses, previously
+// unused by mobile. Picking a result opens a one-field "servings"
+// confirm step that scales all five macros live before adding. "+ Custom
+// Food" still falls through to a plain typed-macro form, now with an
+// optional "Save to My Foods" checkbox so a frequently-eaten food
+// doesn't need re-entering macros next time.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -24,9 +31,10 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X } from 'lucide-react-native';
-import { apiGet, apiPost } from '../api/client';
+import { Plus, Trash2, X, Search, Star, ChevronLeft } from 'lucide-react-native';
+import { apiGet, apiPost, apiFetch } from '../api/client';
 import { Colors, Spacing } from '../constants/theme';
+import { FOOD_DATABASE, searchFoods, FoodItem as DbFoodItem } from '../data/foodDatabase';
 
 type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
 
@@ -41,6 +49,16 @@ interface FoodItem {
 type Meals = Record<MealType, FoodItem[]>;
 interface Envelope<T> { success: boolean; data: T }
 
+interface CustomFood {
+  id: number;
+  name: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber?: number;
+}
+
 const MEALS: { id: MealType; label: string; emoji: string }[] = [
   { id: 'breakfast', label: 'Breakfast', emoji: '🍳' },
   { id: 'lunch', label: 'Lunch', emoji: '🥗' },
@@ -51,6 +69,9 @@ const MEALS: { id: MealType; label: string; emoji: string }[] = [
 const DAILY_TARGETS = { calories: 2000, carbs: 250, protein: 150, fat: 65 };
 
 const EMPTY_MEALS: Meals = { breakfast: [], lunch: [], dinner: [], snacks: [] };
+
+type PickerView = 'search' | 'serving' | 'custom';
+type ServingSource = { kind: 'db'; item: DbFoodItem } | { kind: 'custom'; item: CustomFood };
 
 function todayDateString(): string {
   const now = new Date();
@@ -72,8 +93,16 @@ export default function FoodLogScreen() {
   const [meals, setMeals] = useState<Meals>(EMPTY_MEALS);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Picker modal state
   const [activeMeal, setActiveMeal] = useState<MealType | null>(null);
+  const [pickerView, setPickerView] = useState<PickerView>('search');
+  const [query, setQuery] = useState('');
+  const [customFoods, setCustomFoods] = useState<CustomFood[]>([]);
+  const [servingSource, setServingSource] = useState<ServingSource | null>(null);
+  const [servings, setServings] = useState('1');
   const [form, setForm] = useState({ name: '', calories: '', carbs: '', protein: '', fat: '' });
+  const [saveToMyFoods, setSaveToMyFoods] = useState(true);
 
   useEffect(() => {
     apiGet<Envelope<{ date: string; meals: Meals } | null>>(`/api/food/log?date=${today}`)
@@ -82,15 +111,19 @@ export default function FoodLogScreen() {
       .finally(() => setIsLoading(false));
   }, [today]);
 
+  const loadCustomFoods = useCallback(() => {
+    apiGet<Envelope<CustomFood[]>>('/api/custom-foods')
+      .then((res) => setCustomFoods(res?.data ?? []))
+      .catch(() => {});
+  }, []);
+
   const persist = useCallback(
     async (nextMeals: Meals) => {
       setIsSaving(true);
       try {
         await apiPost('/api/food/log', { date: today, meals: nextMeals });
       } catch {
-        // Fail soft -- UI already reflects the optimistic update; a
-        // real retry/error-banner is a follow-up polish item, not a
-        // blocker for a working v1.
+        // Fail soft -- UI already reflects the optimistic update.
       } finally {
         setIsSaving(false);
       }
@@ -98,13 +131,54 @@ export default function FoodLogScreen() {
     [today],
   );
 
-  const openAddForm = (meal: MealType) => {
-    setForm({ name: '', calories: '', carbs: '', protein: '', fat: '' });
+  const openPicker = (meal: MealType) => {
     setActiveMeal(meal);
+    setPickerView('search');
+    setQuery('');
+    loadCustomFoods();
   };
 
-  const submitForm = () => {
-    if (!activeMeal || !form.name.trim()) return;
+  const closePicker = () => {
+    setActiveMeal(null);
+    setServingSource(null);
+  };
+
+  const addItemToMeal = (item: FoodItem) => {
+    if (!activeMeal) return;
+    const nextMeals = { ...meals, [activeMeal]: [...meals[activeMeal], item] };
+    setMeals(nextMeals);
+    closePicker();
+    persist(nextMeals);
+  };
+
+  const openServingConfirm = (source: ServingSource) => {
+    setServingSource(source);
+    setServings('1');
+    setPickerView('serving');
+  };
+
+  const confirmServing = () => {
+    if (!servingSource) return;
+    const mult = Number(servings) || 0;
+    const base = servingSource.item;
+    addItemToMeal({
+      id: nextId(),
+      name: base.name,
+      calories: Math.round(base.calories * mult),
+      carbs: Math.round(base.carbs * mult * 10) / 10,
+      protein: Math.round(base.protein * mult * 10) / 10,
+      fat: Math.round(base.fat * mult * 10) / 10,
+    });
+  };
+
+  const openCustomForm = () => {
+    setForm({ name: '', calories: '', carbs: '', protein: '', fat: '' });
+    setSaveToMyFoods(true);
+    setPickerView('custom');
+  };
+
+  const submitCustomForm = async () => {
+    if (!form.name.trim()) return;
     const item: FoodItem = {
       id: nextId(),
       name: form.name.trim(),
@@ -113,10 +187,21 @@ export default function FoodLogScreen() {
       protein: Number(form.protein) || 0,
       fat: Number(form.fat) || 0,
     };
-    const nextMeals = { ...meals, [activeMeal]: [...meals[activeMeal], item] };
-    setMeals(nextMeals);
-    setActiveMeal(null);
-    persist(nextMeals);
+    if (saveToMyFoods) {
+      apiPost('/api/custom-foods', {
+        name: item.name,
+        calories: item.calories,
+        protein: item.protein,
+        carbs: item.carbs,
+        fat: item.fat,
+      }).catch(() => {});
+    }
+    addItemToMeal(item);
+  };
+
+  const deleteCustomFood = (id: number) => {
+    setCustomFoods((prev) => prev.filter((f) => f.id !== id));
+    apiFetch(`/api/custom-foods/${id}`, { method: 'DELETE' }).catch(() => loadCustomFoods());
   };
 
   const deleteItem = (meal: MealType, id: string | undefined, index: number) => {
@@ -125,6 +210,13 @@ export default function FoodLogScreen() {
     setMeals(nextMeals);
     persist(nextMeals);
   };
+
+  const dbResults = useMemo(() => searchFoods(query).slice(0, 25), [query]);
+  const myFoodsResults = useMemo(() => {
+    if (!query.trim()) return customFoods;
+    const q = query.toLowerCase();
+    return customFoods.filter((f) => f.name.toLowerCase().includes(q));
+  }, [customFoods, query]);
 
   const totals = (Object.keys(meals) as MealType[]).reduce(
     (acc, meal) => {
@@ -147,6 +239,8 @@ export default function FoodLogScreen() {
     );
   }
 
+  const mealLabel = activeMeal ? MEALS.find((m) => m.id === activeMeal)?.label : '';
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
@@ -168,7 +262,7 @@ export default function FoodLogScreen() {
                 <Text style={[styles.mealTitle, { color: colors.text }]}>
                   {meal.emoji} {meal.label}
                 </Text>
-                <Pressable style={[styles.addButton, { backgroundColor: colors.accent }]} onPress={() => openAddForm(meal.id)}>
+                <Pressable style={[styles.addButton, { backgroundColor: colors.accent }]} onPress={() => openPicker(meal.id)}>
                   <Plus size={16} color="#06161d" />
                 </Pressable>
               </View>
@@ -201,69 +295,185 @@ export default function FoodLogScreen() {
         )}
       </SafeAreaView>
 
-      <Modal visible={activeMeal !== null} transparent animationType="slide" onRequestClose={() => setActiveMeal(null)}>
+      <Modal visible={activeMeal !== null} transparent animationType="slide" onRequestClose={closePicker}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Add to {activeMeal ? MEALS.find((m) => m.id === activeMeal)?.label : ''}
-              </Text>
-              <Pressable onPress={() => setActiveMeal(null)} hitSlop={8}>
-                <X size={20} color={colors.textSecondary} />
-              </Pressable>
-            </View>
+            {/* ---- Search / pick step ---- */}
+            {pickerView === 'search' && (
+              <>
+                <View style={styles.modalHeader}>
+                  <Text style={[styles.modalTitle, { color: colors.text }]}>Add to {mealLabel}</Text>
+                  <Pressable onPress={closePicker} hitSlop={8}>
+                    <X size={20} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+                <View style={[styles.searchBox, { backgroundColor: colors.backgroundElement }]}>
+                  <Search size={15} color={colors.textSecondary} />
+                  <TextInput
+                    style={[styles.searchInput, { color: colors.text }]}
+                    placeholder="Search foods..."
+                    placeholderTextColor={colors.textSecondary}
+                    value={query}
+                    onChangeText={setQuery}
+                    autoFocus
+                  />
+                </View>
+                <Pressable style={[styles.customFoodRow, { backgroundColor: colors.backgroundElement }]} onPress={openCustomForm}>
+                  <Plus size={15} color={colors.accent} />
+                  <Text style={[styles.customFoodRowText, { color: colors.accent }]}>Custom Food</Text>
+                </Pressable>
 
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Food name"
-              placeholderTextColor={colors.textSecondary}
-              value={form.name}
-              onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
-            />
-            <View style={styles.formRow}>
-              <TextInput
-                style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Calories"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                value={form.calories}
-                onChangeText={(v) => setForm((f) => ({ ...f, calories: v }))}
-              />
-              <TextInput
-                style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Carbs (g)"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                value={form.carbs}
-                onChangeText={(v) => setForm((f) => ({ ...f, carbs: v }))}
-              />
-            </View>
-            <View style={styles.formRow}>
-              <TextInput
-                style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Protein (g)"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                value={form.protein}
-                onChangeText={(v) => setForm((f) => ({ ...f, protein: v }))}
-              />
-              <TextInput
-                style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Fat (g)"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                value={form.fat}
-                onChangeText={(v) => setForm((f) => ({ ...f, fat: v }))}
-              />
-            </View>
+                <ScrollView style={styles.pickerResults} keyboardShouldPersistTaps="handled">
+                  {myFoodsResults.length > 0 && (
+                    <>
+                      <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>MY FOODS</Text>
+                      {myFoodsResults.map((f) => (
+                        <View key={`cf-${f.id}`} style={[styles.resultRow, { backgroundColor: colors.backgroundElement }]}>
+                          <Pressable style={styles.resultRowMain} onPress={() => openServingConfirm({ kind: 'custom', item: f })}>
+                            <Star size={14} color={colors.accent} />
+                            <View style={styles.resultInfo}>
+                              <Text style={[styles.resultName, { color: colors.text }]}>{f.name}</Text>
+                              <Text style={[styles.resultMeta, { color: colors.textSecondary }]}>{f.calories} cal</Text>
+                            </View>
+                          </Pressable>
+                          <Pressable onPress={() => deleteCustomFood(f.id)} hitSlop={8}>
+                            <Trash2 size={14} color={colors.textSecondary} />
+                          </Pressable>
+                        </View>
+                      ))}
+                    </>
+                  )}
+                  <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>FOOD DATABASE</Text>
+                  {dbResults.map((f) => (
+                    <Pressable key={f.id} style={[styles.resultRow, { backgroundColor: colors.backgroundElement }]} onPress={() => openServingConfirm({ kind: 'db', item: f })}>
+                      <View style={styles.resultRowMain}>
+                        <View style={styles.resultInfo}>
+                          <Text style={[styles.resultName, { color: colors.text }]}>{f.name}</Text>
+                          <Text style={[styles.resultMeta, { color: colors.textSecondary }]}>
+                            {f.calories} cal · {f.servingSize}{f.servingUnit}
+                          </Text>
+                        </View>
+                      </View>
+                    </Pressable>
+                  ))}
+                  {dbResults.length === 0 && myFoodsResults.length === 0 && (
+                    <Text style={[styles.emptyMealText, { color: colors.textSecondary, marginTop: Spacing.two }]}>No matches -- try "Custom Food" above.</Text>
+                  )}
+                </ScrollView>
+              </>
+            )}
 
-            <Pressable
-              style={[styles.saveButton, { backgroundColor: colors.accent }, !form.name.trim() && styles.saveButtonDisabled]}
-              onPress={submitForm}
-              disabled={!form.name.trim()}
-            >
-              <Text style={styles.saveButtonText}>Add</Text>
-            </Pressable>
+            {/* ---- Serving confirm step ---- */}
+            {pickerView === 'serving' && servingSource && (
+              <>
+                <View style={styles.modalHeader}>
+                  <Pressable onPress={() => setPickerView('search')} hitSlop={8} style={styles.backRow}>
+                    <ChevronLeft size={18} color={colors.textSecondary} />
+                    <Text style={[styles.modalTitle, { color: colors.text }]}>{servingSource.item.name}</Text>
+                  </Pressable>
+                  <Pressable onPress={closePicker} hitSlop={8}>
+                    <X size={20} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                  placeholder="Servings"
+                  placeholderTextColor={colors.textSecondary}
+                  keyboardType="numeric"
+                  value={servings}
+                  onChangeText={setServings}
+                  autoFocus
+                />
+                <View style={[styles.previewCard, { backgroundColor: colors.backgroundElement }]}>
+                  <Text style={[styles.previewText, { color: colors.text }]}>
+                    {Math.round(servingSource.item.calories * (Number(servings) || 0))} cal
+                  </Text>
+                  <Text style={[styles.previewMacros, { color: colors.textSecondary }]}>
+                    {Math.round(servingSource.item.carbs * (Number(servings) || 0) * 10) / 10}g carbs ·{' '}
+                    {Math.round(servingSource.item.protein * (Number(servings) || 0) * 10) / 10}g protein ·{' '}
+                    {Math.round(servingSource.item.fat * (Number(servings) || 0) * 10) / 10}g fat
+                  </Text>
+                </View>
+                <Pressable
+                  style={[styles.saveButton, { backgroundColor: colors.accent }, !Number(servings) && styles.saveButtonDisabled]}
+                  onPress={confirmServing}
+                  disabled={!Number(servings)}
+                >
+                  <Text style={styles.saveButtonText}>Add</Text>
+                </Pressable>
+              </>
+            )}
+
+            {/* ---- Custom food form step ---- */}
+            {pickerView === 'custom' && (
+              <>
+                <View style={styles.modalHeader}>
+                  <Pressable onPress={() => setPickerView('search')} hitSlop={8} style={styles.backRow}>
+                    <ChevronLeft size={18} color={colors.textSecondary} />
+                    <Text style={[styles.modalTitle, { color: colors.text }]}>Custom Food</Text>
+                  </Pressable>
+                  <Pressable onPress={closePicker} hitSlop={8}>
+                    <X size={20} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                  placeholder="Food name"
+                  placeholderTextColor={colors.textSecondary}
+                  value={form.name}
+                  onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
+                />
+                <View style={styles.formRow}>
+                  <TextInput
+                    style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                    placeholder="Calories"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="numeric"
+                    value={form.calories}
+                    onChangeText={(v) => setForm((f) => ({ ...f, calories: v }))}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                    placeholder="Carbs (g)"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="numeric"
+                    value={form.carbs}
+                    onChangeText={(v) => setForm((f) => ({ ...f, carbs: v }))}
+                  />
+                </View>
+                <View style={styles.formRow}>
+                  <TextInput
+                    style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                    placeholder="Protein (g)"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="numeric"
+                    value={form.protein}
+                    onChangeText={(v) => setForm((f) => ({ ...f, protein: v }))}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                    placeholder="Fat (g)"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="numeric"
+                    value={form.fat}
+                    onChangeText={(v) => setForm((f) => ({ ...f, fat: v }))}
+                  />
+                </View>
+
+                <Pressable style={styles.checkboxRow} onPress={() => setSaveToMyFoods((v) => !v)}>
+                  <View style={[styles.checkbox, { borderColor: colors.accent }, saveToMyFoods && { backgroundColor: colors.accent }]} />
+                  <Text style={[styles.checkboxLabel, { color: colors.textSecondary }]}>Save to My Foods for next time</Text>
+                </Pressable>
+
+                <Pressable
+                  style={[styles.saveButton, { backgroundColor: colors.accent }, !form.name.trim() && styles.saveButtonDisabled]}
+                  onPress={submitCustomForm}
+                  disabled={!form.name.trim()}
+                >
+                  <Text style={styles.saveButtonText}>Add</Text>
+                </Pressable>
+              </>
+            )}
           </View>
         </View>
       </Modal>
@@ -303,8 +513,9 @@ const styles = StyleSheet.create({
   foodMacros: { fontSize: 12.5, marginTop: 2 },
   savingBanner: { position: 'absolute', top: 8, alignSelf: 'center' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two },
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 },
   modalTitle: { fontSize: 17, fontWeight: '700' },
   input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 15 },
   formRow: { flexDirection: 'row', gap: Spacing.two },
@@ -312,4 +523,21 @@ const styles = StyleSheet.create({
   saveButton: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', marginTop: Spacing.two },
   saveButtonDisabled: { opacity: 0.5 },
   saveButtonText: { color: '#06161d', fontSize: 15, fontWeight: '700' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 10 },
+  searchInput: { flex: 1, fontSize: 15 },
+  customFoodRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12 },
+  customFoodRowText: { fontSize: 14, fontWeight: '600' },
+  pickerResults: { maxHeight: 340 },
+  resultsGroupLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginTop: Spacing.two, marginBottom: 6 },
+  resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 10, marginBottom: 6 },
+  resultRowMain: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  resultInfo: { flex: 1 },
+  resultName: { fontSize: 14, fontWeight: '600' },
+  resultMeta: { fontSize: 12, marginTop: 1 },
+  previewCard: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 2 },
+  previewText: { fontSize: 18, fontWeight: '700' },
+  previewMacros: { fontSize: 12.5 },
+  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  checkbox: { width: 18, height: 18, borderRadius: 4, borderWidth: 2 },
+  checkboxLabel: { fontSize: 13 },
 });
