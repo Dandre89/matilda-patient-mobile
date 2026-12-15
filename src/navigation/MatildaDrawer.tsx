@@ -14,7 +14,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme, createNavigationContainerRef } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import {
   LayoutDashboard,
@@ -29,8 +29,8 @@ import {
   Lightbulb,
   LogOut,
   HeartPulse,
-  Sparkles,
 } from 'lucide-react-native';
+import AskIrisFab from '../components/ask-iris-fab';
 import DashboardScreen from '../app/index';
 import AskIrisScreen from '../components/ask-iris-screen';
 import InsightsScreen from '../components/insights-screen';
@@ -97,7 +97,11 @@ function CustomDrawerContent({ navigation, state }: any) {
           ]}
           onPress={() => navigation.navigate('AskIris')}
         >
-          <Sparkles size={22} color={activeRouteName === 'AskIris' ? '#06161d' : colors.accent} />
+          <Image
+            source={require('../assets/iris-icon.png')}
+            style={[styles.featuredIcon, { borderColor: activeRouteName === 'AskIris' ? '#06161d' : colors.accent }]}
+            resizeMode="cover"
+          />
           <Text style={[styles.featuredLabel, { color: activeRouteName === 'AskIris' ? '#06161d' : colors.text }]}>
             Ask Iris
           </Text>
@@ -159,28 +163,45 @@ function useMatildaNavTheme() {
   };
 }
 
+// Module-scope ref, per React Navigation's own documented pattern for
+// navigating from outside any screen component ("navigation without
+// the navigation prop") -- this is what lets the floating Ask Iris
+// button (rendered as a sibling of the Navigator, not one of its
+// screens) call .navigate() and read the current route name.
+const navigationRef = createNavigationContainerRef<any>();
+
 export default function MatildaDrawer() {
   const navTheme = useMatildaNavTheme();
   const scheme = useColorScheme() ?? 'dark';
   const colors = Colors[scheme];
+  const [currentRouteName, setCurrentRouteName] = useState<string | undefined>(undefined);
+
+  const trackRoute = () => setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
+
   return (
-    <NavigationContainer theme={navTheme}>
-      <Drawer.Navigator
-        drawerContent={(props) => <CustomDrawerContent {...props} />}
-        screenOptions={{
-          headerShown: true,
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.text,
-          headerTitleStyle: { color: colors.text },
-          drawerStyle: { backgroundColor: colors.background },
-        }}
-      >
-        {MENU_ITEMS.map((item) => (
-          <Drawer.Screen key={item.name} name={item.name} component={item.component} options={{ title: item.label }} />
-        ))}
-        <Drawer.Screen name="AskIris" component={AskIrisScreen} options={{ title: 'Ask Iris' }} />
-      </Drawer.Navigator>
-    </NavigationContainer>
+    <View style={{ flex: 1 }}>
+      <NavigationContainer ref={navigationRef} theme={navTheme} onReady={trackRoute} onStateChange={trackRoute}>
+        <Drawer.Navigator
+          drawerContent={(props) => <CustomDrawerContent {...props} />}
+          screenOptions={{
+            headerShown: true,
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.text,
+            headerTitleStyle: { color: colors.text },
+            drawerStyle: { backgroundColor: colors.background },
+          }}
+        >
+          {MENU_ITEMS.map((item) => (
+            <Drawer.Screen key={item.name} name={item.name} component={item.component} options={{ title: item.label }} />
+          ))}
+          <Drawer.Screen name="AskIris" component={AskIrisScreen} options={{ title: 'Ask Iris' }} />
+        </Drawer.Navigator>
+      </NavigationContainer>
+      <AskIrisFab
+        visible={currentRouteName !== undefined && currentRouteName !== 'AskIris'}
+        onPress={() => navigationRef.isReady() && navigationRef.navigate('AskIris' as never)}
+      />
+    </View>
   );
 }
 
@@ -209,6 +230,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   featuredLabel: { fontSize: 15, fontWeight: '700' },
+  featuredIcon: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5 },
   navList: { flex: 1, paddingHorizontal: Spacing.two, paddingTop: Spacing.two },
   navItem: {
     flexDirection: 'row',
