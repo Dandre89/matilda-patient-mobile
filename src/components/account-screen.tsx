@@ -1,17 +1,32 @@
-// Account -- real profile view/edit + Clinician Access, against the
-// live backend. Scoped down from the web app's larger
-// AccountManagement.tsx for v1: profile fields + clinician links are
-// the two most broadly useful pieces; emergency contacts, device/
-// Bluetooth pairing (not meaningful on mobile the same way), and 2FA
-// setup are real follow-ups, not core to a first pass.
+// Account -- real profile view/edit + Emergency Contacts + Clinician
+// Access, against the live backend. Device/Bluetooth pairing (not
+// meaningful on mobile the same way -- a phone's own Bluetooth/
+// HealthKit integration is a different, better-fitting approach than
+// porting the watch-specific BLE protocol work) and 2FA setup are
+// real follow-ups, tracked in CLAUDE.md's parity backlog.
+//
+// Emergency contacts share the SAME save action as the rest of the
+// profile -- the backend's updateProfile is this app's one catch-all
+// "save everything" endpoint (POST /api/user/profile, required fields
+// firstName/lastName/email/dateOfBirth/address on every call), so
+// emergencyContacts rides along in the same payload rather than a
+// separate endpoint, matching the web app's own AccountManagement.tsx.
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Plus, Trash2 } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Colors, Spacing } from '../constants/theme';
 
+interface EmergencyContact {
+  name: string;
+  relationship: string;
+  phone: string;
+  email?: string;
+  address?: string;
+}
 interface ActiveUser {
   firstName?: string;
   lastName?: string;
@@ -19,6 +34,7 @@ interface ActiveUser {
   dateOfBirth?: string;
   phone?: string;
   address?: string;
+  emergencyContacts?: EmergencyContact[] | EmergencyContact;
 }
 interface ClinicianLink {
   invite_code: string;
@@ -38,7 +54,13 @@ export default function AccountScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', address: '' });
+  const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+
+  const normalizeContacts = (raw?: EmergencyContact[] | EmergencyContact): EmergencyContact[] => {
+    if (!raw) return [];
+    return Array.isArray(raw) ? raw : [raw];
+  };
 
   const load = useCallback(() => {
     return Promise.allSettled([
@@ -53,6 +75,7 @@ export default function AccountScreen() {
           phone: userRes.value.phone || '',
           address: userRes.value.address || '',
         });
+        setContacts(normalizeContacts(userRes.value.emergencyContacts));
       }
       if (linksRes.status === 'fulfilled') setLinks(linksRes.value?.data ?? []);
     });
@@ -66,6 +89,11 @@ export default function AccountScreen() {
     if (!user) return;
     setIsSaving(true);
     try {
+      // Strip any fully-blank contact row (e.g. one just added and not
+      // yet filled in) before saving -- the backend stores whatever's
+      // posted verbatim, so an empty card would otherwise show up as a
+      // real (blank) contact the next time this loads.
+      const cleanContacts = contacts.filter((c) => c.name.trim() || c.phone.trim() || c.relationship.trim());
       await apiPost('/api/user/profile', {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
@@ -73,6 +101,7 @@ export default function AccountScreen() {
         dateOfBirth: user.dateOfBirth,
         phone: form.phone.trim(),
         address: form.address.trim(),
+        emergencyContacts: cleanContacts,
       });
       setIsEditing(false);
       load();
@@ -81,6 +110,18 @@ export default function AccountScreen() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const updateContact = (index: number, field: keyof EmergencyContact, value: string) => {
+    setContacts((prev) => prev.map((c, i) => (i === index ? { ...c, [field]: value } : c)));
+  };
+
+  const addContact = () => {
+    setContacts((prev) => [...prev, { name: '', relationship: '', phone: '', email: '', address: '' }]);
+  };
+
+  const removeContact = (index: number) => {
+    setContacts((prev) => prev.filter((_, i) => i !== index));
   };
 
   const respondToInvite = async (code: string, accept: boolean) => {
@@ -168,6 +209,84 @@ export default function AccountScreen() {
             </View>
           )}
 
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Emergency Contacts</Text>
+            {isEditing && (
+              <Pressable onPress={addContact} hitSlop={8}>
+                <Plus size={18} color={colors.accent} />
+              </Pressable>
+            )}
+          </View>
+
+          {isEditing ? (
+            contacts.length === 0 ? (
+              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No emergency contacts yet -- tap + to add one.</Text>
+            ) : (
+              contacts.map((contact, index) => (
+                <View key={index} style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+                  <View style={styles.contactCardHeader}>
+                    <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Contact {index + 1}</Text>
+                    <Pressable onPress={() => removeContact(index)} hitSlop={8}>
+                      <Trash2 size={14} color={colors.textSecondary} />
+                    </Pressable>
+                  </View>
+                  <View style={styles.formRow}>
+                    <TextInput
+                      style={[styles.input, styles.inputHalf, { backgroundColor: colors.background, color: colors.text }]}
+                      placeholder="Name"
+                      placeholderTextColor={colors.textSecondary}
+                      value={contact.name}
+                      onChangeText={(v) => updateContact(index, 'name', v)}
+                    />
+                    <TextInput
+                      style={[styles.input, styles.inputHalf, { backgroundColor: colors.background, color: colors.text }]}
+                      placeholder="Relationship"
+                      placeholderTextColor={colors.textSecondary}
+                      value={contact.relationship}
+                      onChangeText={(v) => updateContact(index, 'relationship', v)}
+                    />
+                  </View>
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
+                    placeholder="Phone"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="phone-pad"
+                    value={contact.phone}
+                    onChangeText={(v) => updateContact(index, 'phone', v)}
+                  />
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
+                    placeholder="Email (optional)"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    value={contact.email || ''}
+                    onChangeText={(v) => updateContact(index, 'email', v)}
+                  />
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
+                    placeholder="Address (optional)"
+                    placeholderTextColor={colors.textSecondary}
+                    value={contact.address || ''}
+                    onChangeText={(v) => updateContact(index, 'address', v)}
+                  />
+                </View>
+              ))
+            )
+          ) : contacts.length === 0 ? (
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No emergency contacts on file.</Text>
+          ) : (
+            contacts.map((contact, index) => (
+              <View key={index} style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+                <InfoRow label="Name" value={contact.name || '-'} colors={colors} />
+                <InfoRow label="Relationship" value={contact.relationship || '-'} colors={colors} />
+                <InfoRow label="Phone" value={contact.phone || '-'} colors={colors} />
+                {!!contact.email && <InfoRow label="Email" value={contact.email} colors={colors} />}
+                {!!contact.address && <InfoRow label="Address" value={contact.address} colors={colors} />}
+              </View>
+            ))
+          )}
+
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Clinician Access</Text>
           {visibleLinks.length === 0 ? (
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No clinician connections yet.</Text>
@@ -223,7 +342,8 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  card: { borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
+  card: { borderRadius: 12, padding: Spacing.three, gap: Spacing.two, marginBottom: Spacing.two },
+  contactCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
   infoLabel: { fontSize: 13 },
   infoValue: { fontSize: 13.5, fontWeight: '600' },
