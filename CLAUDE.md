@@ -126,9 +126,27 @@ data file and the real `/api/custom-foods` endpoint. Remaining gap:
 - No profile photo.
 
 **Settings**
-- No theme/text-size controls (web: midnight/light theme picker,
-  text-size slider) -- mobile currently follows the OS's own light/
-  dark setting via `useColorScheme()` only, no in-app override.
+- No theme/text-size controls. CORRECTION (2026-12-15): the earlier
+  note here calling this a "midnight/light theme picker" was wrong --
+  checked web's real `utils/theme.ts`: `THEMES` is 6 named **dark**
+  color palettes (Ocean/Midnight/Forest/Sunset/Nord/Dracula, every one
+  a dark background with a different primary/secondary accent), not a
+  light/dark toggle at all -- there is no "light" theme in the web
+  app. Deliberately NOT built as a fake "System/Light/Dark" picker,
+  which would be a different feature from what web actually has and
+  would misrepresent itself as parity. A real port means either (a)
+  defining all 6 palettes as React Native style tokens and threading a
+  ThemeContext through every one of the ~13 screen files that
+  currently call `useColorScheme()` directly (mechanical but
+  cross-cutting -- every screen needs touching, higher risk of a
+  one-file mistake breaking everything with less isolated
+  verification than a single-file change gets), or (b) a deliberately
+  smaller native-feeling reinterpretation (System/Light/Dark instead
+  of 6 palettes) -- Darren should pick which before this is built, not
+  have one assumed for him. Text-size has the same cross-cutting shape
+  (web scales via a single CSS `zoom` custom property with no React
+  Native equivalent -- would need a `fontScale` multiplier threaded
+  through every screen's styles).
 - No Voice Chat silence-length slider (see Ask Iris section above --
   architectural gap, not just unwired).
 - Clinician-privacy opt-in (`shareCoachSummaryWithClinician`) and the
