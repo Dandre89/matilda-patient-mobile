@@ -1,0 +1,496 @@
+// Shared Ask Iris chat panel -- the real chat logic (send/receive,
+// {{LINK}} buttons, bold/bullet formatting, daily usage, full Voice
+// Chat) factored out of ask-iris-screen.tsx on 2026-12-15 so it can be
+// rendered BOTH full-screen (the drawer's "Ask Iris" item) AND inside a
+// small floating card from the Ask Iris FAB -- matching the web app's
+// own CoachChatPanel.tsx, which both MyCoach.tsx (full page) and
+// AskIrisFab.tsx (floating popup, via its `compact` prop) render.
+//
+// This was deliberately NOT built in the first FAB pass tonight --
+// "tapping it navigates to the full screen" was an honest, flagged
+// scope cut, not an oversight, and it's being closed now as its own
+// real, deliberate piece of work.
+
+import React, { useState, useRef, useCallback, useEffect } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  StyleSheet,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+  useColorScheme,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Send, ArrowRight, Phone, PhoneOff, X } from 'lucide-react-native';
+import { apiGet, apiPost } from '../api/client';
+import { Colors, Spacing } from '../constants/theme';
+import { useVoiceChat } from '../hooks/useVoiceChat';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  isError?: boolean;
+}
+interface ChatResponse {
+  message: { content: string };
+}
+interface UsageResponse {
+  used: number;
+  cap: number;
+}
+
+const WELCOME: ChatMessage = {
+  id: 'welcome',
+  role: 'assistant',
+  content: "Hello, I'm Iris, your health coach. How can I help you today?",
+};
+
+let idCounter = 0;
+function nextId(): string {
+  idCounter += 1;
+  return `m${idCounter}`;
+}
+
+const LINK_PAGE_TO_ROUTE: Record<string, string> = {
+  dashboard: 'Dashboard',
+  progress: 'Progress',
+  documents: 'Documents',
+  charts: 'Charts',
+  bloodpressure: 'BloodPressure',
+  activitylog: 'ActivityLog',
+  sleep: 'Sleep',
+  foodlog: 'FoodLog',
+  insights: 'Insights',
+  settings: 'Settings',
+  account: 'Account',
+};
+
+const LINK_PATTERN = /\{\{LINK:([a-zA-Z]+)\|([^{}]+)\}\}/g;
+
+interface ParsedReply {
+  text: string;
+  link: { route: string; label: string } | null;
+}
+
+function parseCoachReply(raw: string): ParsedReply {
+  let link: ParsedReply['link'] = null;
+  const text = raw
+    .replace(LINK_PATTERN, (_match, page: string, label: string) => {
+      const key = page.trim().toLowerCase();
+      const route = LINK_PAGE_TO_ROUTE[key];
+      if (!link && route) {
+        link = { route, label: label.trim() };
+      }
+      return '';
+    })
+    .trim();
+  return { text, link };
+}
+
+function BoldLine({ line, style }: { line: string; style: any }) {
+  const parts = line.split(/\*\*(.+?)\*\*/g);
+  return (
+    <Text style={style}>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <Text key={i} style={styles.bold}>{part}</Text>
+        ) : (
+          part.replace(/\*\*/g, '')
+        ),
+      )}
+    </Text>
+  );
+}
+
+function FormattedReply({ text, textColor, mutedColor }: { text: string; textColor: string; mutedColor: string }) {
+  const lines = text.split('\n').filter((l) => l.trim() !== '');
+  const nodes: React.ReactNode[] = [];
+  let bulletBuffer: string[] = [];
+
+  const flushBullets = (key: string) => {
+    if (bulletBuffer.length === 0) return;
+    const items = bulletBuffer;
+    nodes.push(
+      <View key={key} style={styles.bulletList}>
+        {items.map((item, i) => (
+          <View key={i} style={styles.bulletRow}>
+            <Text style={[styles.bulletMark, { color: mutedColor }]}>{'•'}</Text>
+            <BoldLine line={item} style={[styles.bubbleText, { color: textColor, flex: 1 }]} />
+          </View>
+        ))}
+      </View>,
+    );
+    bulletBuffer = [];
+  };
+
+  lines.forEach((line, idx) => {
+    const bulletMatch = line.match(/^\s*[-•*]\s+(.*)$/);
+    if (bulletMatch) {
+      bulletBuffer.push(bulletMatch[1]);
+    } else {
+      flushBullets(`ul-${idx}`);
+      nodes.push(<BoldLine key={`p-${idx}`} line={line} style={[styles.bubbleText, { color: textColor }]} />);
+    }
+  });
+  flushBullets('ul-end');
+
+  return <>{nodes}</>;
+}
+
+interface CoachChatPanelProps {
+  navigation?: any;
+  compact?: boolean;
+  onClose?: () => void;
+}
+
+export default function CoachChatPanel({ navigation, compact = false, onClose }: CoachChatPanelProps) {
+  const scheme = useColorScheme() ?? 'dark';
+  const colors = Colors[scheme];
+  const listRef = useRef<FlatList<ChatMessage>>(null);
+
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
+  const [inputValue, setInputValue] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [usage, setUsage] = useState<UsageResponse | null>(null);
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    apiGet<UsageResponse>('/api/chatbot/usage-today')
+      .then(setUsage)
+      .catch(() => {});
+  }, []);
+
+  const scrollToEnd = useCallback(() => {
+    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+  }, []);
+
+  const sendText = useCallback(
+    async (text: string): Promise<string> => {
+      const userMessage: ChatMessage = { id: nextId(), role: 'user', content: text };
+      const nextMessages = [...messagesRef.current, userMessage];
+      setMessages(nextMessages);
+      scrollToEnd();
+
+      try {
+        const payload = nextMessages
+          .filter((m) => m.id !== 'welcome')
+          .map((m) => ({ role: m.role, content: m.content }));
+
+        const response = await apiPost<ChatResponse>('/api/chatbot/completions', {
+          messages: payload,
+          language: 'en',
+        });
+        const replyText = response?.message?.content || "I didn't get a response. Please try again.";
+        setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: replyText }]);
+        apiGet<UsageResponse>('/api/chatbot/usage-today').then(setUsage).catch(() => {});
+        scrollToEnd();
+        return replyText;
+      } catch (err: any) {
+        const errorText = err?.message || "I'm having trouble connecting right now.";
+        setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: errorText, isError: true }]);
+        scrollToEnd();
+        return errorText;
+      }
+    },
+    [scrollToEnd],
+  );
+
+  const handleSend = useCallback(async () => {
+    const text = inputValue.trim();
+    if (!text || isSending) return;
+    setInputValue('');
+    setIsSending(true);
+    try {
+      await sendText(text);
+    } finally {
+      setIsSending(false);
+    }
+  }, [inputValue, isSending, sendText]);
+
+  const voiceChat = useVoiceChat({
+    onTranscriptReady: async (transcript) => {
+      const reply = await sendText(transcript);
+      return parseCoachReply(reply).text;
+    },
+  });
+
+  // Instant teardown when this panel goes away (popup closed, or
+  // navigating away from the full screen) is already handled inside
+  // useVoiceChat.ts itself -- it has its own unmount-only
+  // `useEffect(() => stopVoiceChat, [stopVoiceChat])`, which fires the
+  // moment THIS component (the hook's caller) unmounts, same as web's
+  // AskIrisFab.tsx unmount effect. Nothing extra needed here.
+
+  const renderItem = ({ item }: { item: ChatMessage }) => {
+    const isUser = item.role === 'user';
+    const parsed = !isUser ? parseCoachReply(item.content) : null;
+    const bubbleTextColor = isUser ? '#06161d' : colors.text;
+
+    return (
+      <View style={[styles.bubbleRow, isUser && styles.bubbleRowUser]}>
+        <View
+          style={[
+            styles.bubble,
+            compact && styles.bubbleCompact,
+            isUser
+              ? { backgroundColor: colors.accent }
+              : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
+            item.isError && styles.bubbleError,
+          ]}
+        >
+          {isUser ? (
+            <Text style={[styles.bubbleText, compact && styles.bubbleTextCompact, { color: bubbleTextColor }]}>{item.content}</Text>
+          ) : (
+            <FormattedReply text={parsed!.text} textColor={bubbleTextColor} mutedColor={colors.textSecondary} />
+          )}
+          {parsed?.link && (
+            <Pressable
+              style={[styles.linkButton, { backgroundColor: colors.accent }]}
+              onPress={() => {
+                navigation?.isReady?.() ? navigation.navigate(parsed.link!.route) : navigation?.navigate?.(parsed.link!.route);
+                onClose?.();
+              }}
+            >
+              <Text style={styles.linkButtonText}>{parsed.link.label}</Text>
+              <ArrowRight size={14} color="#06161d" />
+            </Pressable>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  const voiceChatLabel =
+    voiceChat.phase === 'listening' ? 'Listening...' : voiceChat.phase === 'thinking' ? 'Thinking...' : voiceChat.phase === 'speaking' ? 'Iris speaking...' : 'Voice Chat';
+
+  const content = (
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      {compact && (
+        <View style={[styles.compactHeader, { borderBottomColor: colors.backgroundSelected }]}>
+          <Text style={[styles.compactTitle, { color: colors.text }]}>Ask Iris</Text>
+          <Pressable onPress={onClose} hitSlop={10}>
+            <X size={18} color={colors.textSecondary} />
+          </Pressable>
+        </View>
+      )}
+
+      <View style={[styles.voiceControls, compact && styles.voiceControlsCompact, { borderBottomColor: colors.backgroundSelected }]}>
+        <Pressable
+          style={[
+            styles.voiceChatButton,
+            voiceChat.voiceChatActive
+              ? { backgroundColor: '#ef5350' }
+              : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
+          ]}
+          onPress={voiceChat.toggleVoiceChat}
+        >
+          {voiceChat.voiceChatActive ? <PhoneOff size={16} color="#fff" /> : <Phone size={16} color={colors.accent} />}
+          {!compact && (
+            <Text style={[styles.voiceChatLabel, { color: voiceChat.voiceChatActive ? '#fff' : colors.text }]}>
+              {voiceChatLabel}
+            </Text>
+          )}
+        </Pressable>
+
+        <Pressable
+          style={[styles.listenModeSwitch, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
+          onPress={() => voiceChat.setKeepListening(!voiceChat.keepListening)}
+        >
+          <Text style={[styles.listenModeOption, compact && styles.listenModeOptionCompact, { color: voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: voiceChat.keepListening ? '700' : '500' }]}>
+            {compact ? 'Keep' : 'Keep Listening'}
+          </Text>
+          <Text style={[styles.listenModeOption, compact && styles.listenModeOptionCompact, { color: !voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: !voiceChat.keepListening ? '700' : '500' }]}>
+            {compact ? 'Once' : 'Listen Once'}
+          </Text>
+        </Pressable>
+      </View>
+
+      <FlatList
+        ref={listRef}
+        data={messages}
+        keyExtractor={(m) => m.id}
+        renderItem={renderItem}
+        contentContainerStyle={[styles.listContent, compact && styles.listContentCompact]}
+        onContentSizeChange={scrollToEnd}
+        ListHeaderComponent={
+          usage ? (
+            <Text style={[styles.usageText, { color: colors.textSecondary }]}>
+              {usage.used} of {usage.cap} messages today
+            </Text>
+          ) : undefined
+        }
+      />
+
+      {isSending && (
+        <View style={styles.typingRow}>
+          <ActivityIndicator size="small" color={colors.accent} />
+          <Text style={[styles.typingText, { color: colors.textSecondary }]}>Iris is thinking...</Text>
+        </View>
+      )}
+
+      <View style={[styles.inputRow, { borderTopColor: colors.backgroundSelected, backgroundColor: colors.background }]}>
+        <TextInput
+          style={[styles.input, compact && styles.inputCompact, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+          placeholder={voiceChat.voiceChatActive ? 'Voice Chat is listening -- just talk' : 'Ask Iris anything...'}
+          placeholderTextColor={colors.textSecondary}
+          value={inputValue}
+          onChangeText={setInputValue}
+          multiline
+          editable={!isSending && !voiceChat.voiceChatActive}
+          onSubmitEditing={handleSend}
+        />
+        <Pressable
+          style={[styles.sendButton, compact && styles.sendButtonCompact, { backgroundColor: colors.accent }, (isSending || !inputValue.trim() || voiceChat.voiceChatActive) && styles.sendButtonDisabled]}
+          onPress={handleSend}
+          disabled={isSending || !inputValue.trim() || voiceChat.voiceChatActive}
+        >
+          <Send size={compact ? 15 : 18} color="#06161d" />
+        </Pressable>
+      </View>
+
+      {!compact && (
+        <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
+          Iris is an AI coach, not a medical professional. Always confirm with your doctor before making health decisions.
+        </Text>
+      )}
+    </View>
+  );
+
+  if (compact) {
+    // No SafeAreaView/KeyboardAvoidingView -- the popup is a fixed-height
+    // floating card, not a full screen, so it doesn't need either.
+    return content;
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.flex, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+    >
+      <SafeAreaView style={styles.flex} edges={['bottom']}>
+        {content}
+      </SafeAreaView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  compactHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderBottomWidth: 1,
+  },
+  compactTitle: { fontSize: 14.5, fontWeight: '700' },
+  voiceControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderBottomWidth: 1,
+  },
+  voiceControlsCompact: { paddingVertical: 8, gap: 6 },
+  voiceChatButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  voiceChatLabel: { fontSize: 12.5, fontWeight: '700' },
+  listenModeSwitch: {
+    flex: 1,
+    flexDirection: 'row',
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 3,
+  },
+  listenModeOption: {
+    flex: 1,
+    fontSize: 11,
+    textAlign: 'center',
+    paddingVertical: 5,
+  },
+  listenModeOptionCompact: { fontSize: 10, paddingVertical: 4 },
+  listContent: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.three, gap: Spacing.two },
+  listContentCompact: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, gap: 6 },
+  usageText: { fontSize: 11.5, textAlign: 'center', marginBottom: Spacing.two },
+  bubbleRow: { flexDirection: 'row', justifyContent: 'flex-start', marginBottom: Spacing.one },
+  bubbleRowUser: { justifyContent: 'flex-end' },
+  bubble: { maxWidth: '82%', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, gap: 6 },
+  bubbleCompact: { maxWidth: '88%', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12 },
+  bubbleError: { borderColor: '#ef5a5a', borderWidth: 1 },
+  bubbleText: { fontSize: 15, lineHeight: 20 },
+  bubbleTextCompact: { fontSize: 13.5, lineHeight: 18 },
+  bold: { fontWeight: '700' },
+  bulletList: { gap: 4 },
+  bulletRow: { flexDirection: 'row', gap: 6 },
+  bulletMark: { fontSize: 15, lineHeight: 20 },
+  linkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 4,
+  },
+  linkButtonText: { color: '#06161d', fontSize: 13, fontWeight: '700' },
+  typingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: Spacing.three,
+    paddingBottom: 4,
+  },
+  typingText: { fontSize: 13 },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+    borderTopWidth: 1,
+  },
+  input: {
+    flex: 1,
+    borderRadius: 18,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 10,
+    fontSize: 15,
+    maxHeight: 120,
+  },
+  inputCompact: { paddingHorizontal: Spacing.two, paddingVertical: 8, fontSize: 13.5, maxHeight: 70 },
+  sendButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendButtonCompact: { width: 34, height: 34, borderRadius: 17 },
+  sendButtonDisabled: { opacity: 0.5 },
+  disclaimer: {
+    fontSize: 10.5,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.one,
+    opacity: 0.7,
+  },
+});

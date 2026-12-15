@@ -31,6 +31,7 @@ import {
   HeartPulse,
 } from 'lucide-react-native';
 import AskIrisFab from '../components/ask-iris-fab';
+import CoachChatPanel from '../components/coach-chat-panel';
 import DashboardScreen from '../app/index';
 import AskIrisScreen from '../components/ask-iris-screen';
 import InsightsScreen from '../components/insights-screen';
@@ -175,8 +176,21 @@ export default function MatildaDrawer() {
   const scheme = useColorScheme() ?? 'dark';
   const colors = Colors[scheme];
   const [currentRouteName, setCurrentRouteName] = useState<string | undefined>(undefined);
+  // Tapping the FAB now opens a compact floating chat popup right here,
+  // matching web's own AskIrisFab.tsx -- not a navigation, so it works
+  // from any screen without losing your place. Added 2026-12-15,
+  // closing the scope cut flagged when the FAB first shipped tonight.
+  const [popupOpen, setPopupOpen] = useState(false);
 
   const trackRoute = () => setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
+
+  // Hard-kill the popup on ANY navigation, same as web's own
+  // AskIrisFab.tsx unmount-on-navigate effect -- unmounting
+  // CoachChatPanel is what actually stops an in-flight Voice Chat
+  // conversation (its own hook tears itself down on unmount).
+  useEffect(() => {
+    setPopupOpen(false);
+  }, [currentRouteName]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -197,15 +211,50 @@ export default function MatildaDrawer() {
           <Drawer.Screen name="AskIris" component={AskIrisScreen} options={{ title: 'Ask Iris' }} />
         </Drawer.Navigator>
       </NavigationContainer>
+
+      {popupOpen && (
+        // Anchored to the bottom of the screen rather than to wherever
+        // the (now-draggable) FAB currently sits -- tracking the FAB's
+        // live dragged position would mean reading its Animated value
+        // continuously just to place this card, real added complexity
+        // for little benefit; a fixed bottom sheet is also a more
+        // familiar mobile pattern than a small bubble anchored to a
+        // button that might be anywhere on screen.
+        <View style={[styles.popupWrap, { bottom: 24 }]} pointerEvents="box-none">
+          <View style={[styles.popupCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+            <CoachChatPanel compact navigation={navigationRef} onClose={() => setPopupOpen(false)} />
+          </View>
+        </View>
+      )}
+
       <AskIrisFab
         visible={currentRouteName !== undefined && currentRouteName !== 'AskIris'}
-        onPress={() => navigationRef.isReady() && navigationRef.navigate('AskIris' as never)}
+        onPress={() => setPopupOpen((v) => !v)}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  popupWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+  },
+  popupCard: {
+    width: '100%',
+    maxWidth: 420,
+    height: 440,
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 24,
+    elevation: 12,
+  },
   drawer: { flex: 1 },
   brandRow: {
     flexDirection: 'row',
