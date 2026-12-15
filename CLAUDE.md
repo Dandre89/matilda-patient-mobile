@@ -191,12 +191,14 @@ data file and the real `/api/custom-foods` endpoint. Remaining gap:
   photo" pattern web has in a couple of places that mobile has
   nowhere).
 
-**Activity Log**
-- No custom-activity creation beyond the fields already present
-  (category/duration/intensity/distance/calories/notes) -- this
-  actually looks close to full parity; re-check against
-  `ActivityLog.tsx` in a future pass to confirm nothing deeper (preset
-  activity quick-buttons, if web has them) was missed.
+**Activity Log** -- CLOSED, substantially, 2026-12-15 (same session,
+re-audit pass): the re-check found a real gap -- web's "Quick Logs"
+box (3 one-tap presets: Morning Walk/HIIT Session/Evening Yoga, each
+with a typical duration a tap opens a small inline editor to adjust
+before logging) had no mobile equivalent at all. Ported verbatim,
+same tap-to-edit-then-confirm flow, same real POST, no calorie
+estimate on a preset. Manual entry (category/duration/intensity/
+distance/calories/notes) was already at parity.
 
 **Account**
 - Emergency contacts -- CLOSED 2026-12-15 (same session): view/add/
