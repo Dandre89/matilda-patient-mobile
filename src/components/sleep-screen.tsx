@@ -6,7 +6,7 @@
 // away from a hardcoded/fake sleep visualization toward the real
 // logged per-stage minutes.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -17,9 +17,10 @@ import {
   Modal,
   ActivityIndicator,
   useColorScheme,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X, Moon } from 'lucide-react-native';
+import { Plus, Trash2, X, Moon, Download } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 
@@ -114,6 +115,48 @@ export default function SleepScreen() {
     }
   };
 
+  // Last 7 logged nights, oldest first, mirroring web's own
+  // `weeklySleepData` memo in SleepTracking.tsx (minutes converted to
+  // hours, a short weekday label) -- backs the stacked bar chart below.
+  const weeklySleepData = useMemo(() => {
+    return [...logs]
+      .sort((a, b) => (a.date < b.date ? -1 : 1))
+      .slice(-7)
+      .map((log) => ({
+        day: new Date(log.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short' }),
+        deep: log.deep / 60,
+        light: log.light / 60,
+        rem: log.rem / 60,
+        awake: log.awake / 60,
+      }));
+  }, [logs]);
+  const weeklyMaxHours = Math.max(1, ...weeklySleepData.map((d) => d.deep + d.light + d.rem + d.awake));
+
+  // Mobile equivalent of web's "download CSV" button -- there's no
+  // filesystem download concept on a phone the way a browser has one,
+  // so this hands the same CSV text (identical columns/order to web's
+  // own exportToCSV) to the native share sheet instead, letting the
+  // patient save it to Files, mail it, AirDrop it, etc. RN's core
+  // `Share` API, no new native module.
+  const exportCsv = async () => {
+    const headers = ['Date', 'Deep (m)', 'Light (m)', 'REM (m)', 'Awake (m)', 'Quality', 'Notes'];
+    const rows = logs.map((l) => [
+      l.date,
+      String(l.deep),
+      String(l.light),
+      String(l.rem),
+      String(l.awake),
+      l.quality ?? '',
+      `"${(l.notes ?? '').replace(/"/g, '""')}"`,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    try {
+      await Share.share({ message: csv, title: 'sleep_logs.csv' });
+    } catch {
+      // User dismissed the share sheet -- nothing to do.
+    }
+  };
+
   if (isLoading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }]}>
@@ -126,6 +169,46 @@ export default function SleepScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
+          {weeklySleepData.length > 0 && (
+            <View style={[styles.weeklyCard, CardShadow, { backgroundColor: colors.backgroundElement }]}>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Weekly Sleep Stages</Text>
+                <Pressable style={styles.exportButton} onPress={exportCsv} hitSlop={8}>
+                  <Download size={14} color={colors.accent} />
+                  <Text style={[styles.exportButtonText, { color: colors.accent }]}>Export CSV</Text>
+                </Pressable>
+              </View>
+              <View style={styles.weeklyChart}>
+                {weeklySleepData.map((d, i) => {
+                  const total = d.deep + d.light + d.rem + d.awake;
+                  const barHeight = (total / weeklyMaxHours) * 120;
+                  return (
+                    <View key={i} style={styles.weeklyBarColumn}>
+                      <View style={[styles.weeklyBarStack, { height: Math.max(barHeight, 2) }]}>
+                        {/* Matches web's stacked <Bar> order (deep at bottom, awake at top) --
+                            column-reverse lays its first child at the bottom of the stack. */}
+                        {(['deep', 'rem', 'light', 'awake'] as const).map((stage) =>
+                          d[stage] > 0 ? (
+                            <View key={stage} style={{ flex: d[stage], backgroundColor: STAGE_COLORS[stage], width: '100%' }} />
+                          ) : null,
+                        )}
+                      </View>
+                      <Text style={[styles.weeklyBarLabel, { color: colors.textSecondary }]}>{d.day}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <View style={styles.legendRow}>
+                {(['deep', 'light', 'rem', 'awake'] as const).map((stage) => (
+                  <View key={stage} style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: STAGE_COLORS[stage] }]} />
+                    <Text style={[styles.legendText, { color: colors.textSecondary }]}>{stage}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Nightly Logs</Text>
             <Pressable
@@ -269,6 +352,13 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
+  weeklyCard: { borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
+  exportButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  exportButtonText: { fontSize: 12, fontWeight: '700' },
+  weeklyChart: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 140, paddingTop: 20 },
+  weeklyBarColumn: { flex: 1, alignItems: 'center', gap: 6 },
+  weeklyBarStack: { width: 16, borderRadius: 4, overflow: 'hidden', flexDirection: 'column-reverse' },
+  weeklyBarLabel: { fontSize: 10, fontWeight: '600' },
   card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: 8 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
