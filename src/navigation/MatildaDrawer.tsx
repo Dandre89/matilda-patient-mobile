@@ -33,6 +33,7 @@ import {
 } from 'lucide-react-native';
 import DashboardScreen from '../app/index';
 import AskIrisScreen from '../components/ask-iris-screen';
+import InsightsScreen from '../components/insights-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
@@ -40,7 +41,6 @@ import { Colors, Spacing } from '../constants/theme';
 
 const Drawer = createDrawerNavigator();
 
-const InsightsScreen = () => <ComingSoonScreen title="Insights" />;
 const DocumentsScreen = () => <ComingSoonScreen title="My Documents" />;
 const AccountScreen = () => <ComingSoonScreen title="Account Management" />;
 const ProgressScreen = () => <ComingSoonScreen title="Daily Progress" />;

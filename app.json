@@ -9,7 +9,12 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.activatedmobilesolutions.matilda"
+      "bundleIdentifier": "com.activatedmobilesolutions.matilda",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "MATILDA uses speech recognition to turn what you say to Iris into text.",
+        "NSMicrophoneUsageDescription": "MATILDA uses your microphone so you can talk to Iris, your health coach.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.activatedmobilesolutions.matilda",
@@ -20,7 +25,12 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": ["android.permission.RECORD_AUDIO"]
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "web": {
       "output": "server",
