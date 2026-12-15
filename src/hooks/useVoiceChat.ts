@@ -90,7 +90,17 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
       setPhase('idle');
       return;
     }
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+    // shouldRouteThroughEarpiece: false is the real fix for "Iris sounds
+    // way too quiet" -- on iOS, once allowsRecording is true (needed for
+    // the mic), playback defaults to routing through the quiet earpiece
+    // speaker (meant for phone calls) unless told otherwise. Confirmed
+    // from expo-audio's own AudioMode docs: this option "only has an
+    // effect when allowsRecording is true," which is exactly this case.
+    await setAudioModeAsync({
+      playsInSilentMode: true,
+      allowsRecording: true,
+      shouldRouteThroughEarpiece: false,
+    });
     activeRef.current = true;
     startListening();
   }, [startListening, stopVoiceChat]);
