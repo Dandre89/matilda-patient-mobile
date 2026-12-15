@@ -1,0 +1,329 @@
+// Activity Log -- real logging against the live backend, same shape as
+// the web app's ActivityLog.tsx: category (walk/workout/recreation),
+// duration, intensity (Low/Medium/High), optional distance/calories/
+// notes. Calories is a plain optional manual field, not an estimate --
+// matches the standing no-estimates policy (the web app's own calorie
+// auto-estimator was removed outright for the same reason).
+//
+// Steps live on a separate endpoint/table from activity entries on this
+// backend (same split as the web app's Dashboard/Charts quick-log
+// cards), so they get their own small card here too.
+
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  TextInput,
+  Modal,
+  ActivityIndicator,
+  useColorScheme,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Plus, Trash2, X, Footprints } from 'lucide-react-native';
+import { apiGet, apiPost, apiFetch } from '../api/client';
+import { Colors, Spacing } from '../constants/theme';
+
+type ActivityCategory = 'walk' | 'workout' | 'recreation';
+type Intensity = 'Low' | 'Medium' | 'High';
+
+interface ActivityEntry {
+  id: string;
+  name: string;
+  category: ActivityCategory;
+  duration: number;
+  intensity: Intensity;
+  distance?: number | null;
+  calories?: number | null;
+  notes?: string | null;
+}
+interface Envelope<T> { success: boolean; data: T }
+
+const CATEGORIES: { id: ActivityCategory; label: string }[] = [
+  { id: 'walk', label: 'Walk' },
+  { id: 'workout', label: 'Workout' },
+  { id: 'recreation', label: 'Recreation' },
+];
+const INTENSITIES: Intensity[] = ['Low', 'Medium', 'High'];
+
+function todayDateString(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export default function ActivityLogScreen() {
+  const scheme = useColorScheme() ?? 'dark';
+  const colors = Colors[scheme];
+  const today = todayDateString();
+
+  const [entries, setEntries] = useState<ActivityEntry[]>([]);
+  const [steps, setSteps] = useState<number | null>(null);
+  const [stepsInput, setStepsInput] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState({
+    name: '',
+    category: 'walk' as ActivityCategory,
+    duration: '',
+    intensity: 'Medium' as Intensity,
+    distance: '',
+    calories: '',
+    notes: '',
+  });
+
+  const load = useCallback(() => {
+    return Promise.allSettled([
+      apiGet<Envelope<ActivityEntry[]>>(`/api/activity/log?date=${today}`),
+      apiGet<Envelope<{ date: string; steps: number }>>(`/api/steps?date=${today}`),
+    ]).then(([actRes, stepsRes]) => {
+      if (actRes.status === 'fulfilled') setEntries(actRes.value?.data ?? []);
+      if (stepsRes.status === 'fulfilled') setSteps(stepsRes.value?.data?.steps ?? 0);
+    });
+  }, [today]);
+
+  useEffect(() => {
+    load().finally(() => setIsLoading(false));
+  }, [load]);
+
+  const resetForm = () =>
+    setForm({ name: '', category: 'walk', duration: '', intensity: 'Medium', distance: '', calories: '', notes: '' });
+
+  const submitEntry = async () => {
+    if (!form.name.trim() || !form.duration) return;
+    const body = {
+      date: today,
+      name: form.name.trim(),
+      category: form.category,
+      duration: Number(form.duration) || 0,
+      intensity: form.intensity,
+      distance: form.distance ? Number(form.distance) : null,
+      calories: form.calories ? Number(form.calories) : null,
+      notes: form.notes.trim() || null,
+    };
+    try {
+      await apiPost<Envelope<ActivityEntry>>('/api/activity/log', body);
+      setFormOpen(false);
+      resetForm();
+      load();
+    } catch {
+      // Fail soft -- modal stays open so the entry isn't lost, worth a
+      // real error message as a follow-up polish pass.
+    }
+  };
+
+  const deleteEntry = async (id: string) => {
+    setEntries((prev) => prev.filter((e) => e.id !== id));
+    try {
+      await apiFetch(`/api/activity/log/${id}`, { method: 'DELETE' });
+    } catch {
+      load();
+    }
+  };
+
+  const saveSteps = async () => {
+    const value = Number(stepsInput);
+    if (!stepsInput || Number.isNaN(value)) return;
+    setSteps(value);
+    setStepsInput('');
+    try {
+      await apiPost('/api/steps', { date: today, steps: value, mode: 'set' });
+    } catch {
+      load();
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }]}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <SafeAreaView style={styles.flex} edges={['bottom']}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <View style={[styles.stepsCard, { backgroundColor: colors.backgroundElement }]}>
+            <View style={styles.stepsRow}>
+              <Footprints size={20} color={colors.accent} />
+              <Text style={[styles.stepsValue, { color: colors.text }]}>{(steps ?? 0).toLocaleString()} steps today</Text>
+            </View>
+            <View style={styles.stepsInputRow}>
+              <TextInput
+                style={[styles.stepsInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
+                placeholder="Set steps"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={stepsInput}
+                onChangeText={setStepsInput}
+                onSubmitEditing={saveSteps}
+              />
+              <Pressable style={[styles.stepsSaveButton, { backgroundColor: colors.accent }]} onPress={saveSteps}>
+                <Text style={styles.stepsSaveText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Today's Activities</Text>
+            <Pressable
+              style={[styles.addButton, { backgroundColor: colors.accent }]}
+              onPress={() => {
+                resetForm();
+                setFormOpen(true);
+              }}
+            >
+              <Plus size={16} color="#06161d" />
+            </Pressable>
+          </View>
+
+          {entries.length === 0 ? (
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No activities logged yet today.</Text>
+          ) : (
+            entries.map((entry) => (
+              <View key={entry.id} style={[styles.entryRow, { backgroundColor: colors.backgroundElement }]}>
+                <View style={styles.entryInfo}>
+                  <Text style={[styles.entryName, { color: colors.text }]}>{entry.name}</Text>
+                  <Text style={[styles.entryMeta, { color: colors.textSecondary }]}>
+                    {entry.duration} min · {entry.intensity} intensity
+                    {entry.calories ? ` · ${entry.calories} cal` : ''}
+                  </Text>
+                </View>
+                <Pressable onPress={() => deleteEntry(entry.id)} hitSlop={8}>
+                  <Trash2 size={16} color={colors.textSecondary} />
+                </Pressable>
+              </View>
+            ))
+          )}
+        </ScrollView>
+      </SafeAreaView>
+
+      <Modal visible={formOpen} transparent animationType="slide" onRequestClose={() => setFormOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <ScrollView style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Log Activity</Text>
+              <Pressable onPress={() => setFormOpen(false)} hitSlop={8}>
+                <X size={20} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <View style={styles.chipRow}>
+              {CATEGORIES.map((c) => (
+                <Pressable
+                  key={c.id}
+                  style={[styles.chip, { backgroundColor: form.category === c.id ? colors.accent : colors.backgroundElement }]}
+                  onPress={() => setForm((f) => ({ ...f, category: c.id }))}
+                >
+                  <Text style={{ color: form.category === c.id ? '#06161d' : colors.text, fontSize: 13, fontWeight: '600' }}>{c.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+              placeholder="Activity name (e.g. Morning Walk)"
+              placeholderTextColor={colors.textSecondary}
+              value={form.name}
+              onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
+            />
+
+            <View style={styles.formRow}>
+              <TextInput
+                style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                placeholder="Duration (min)"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={form.duration}
+                onChangeText={(v) => setForm((f) => ({ ...f, duration: v }))}
+              />
+              <TextInput
+                style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                placeholder="Distance (mi, optional)"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={form.distance}
+                onChangeText={(v) => setForm((f) => ({ ...f, distance: v }))}
+              />
+            </View>
+
+            <View style={styles.chipRow}>
+              {INTENSITIES.map((level) => (
+                <Pressable
+                  key={level}
+                  style={[styles.chip, { backgroundColor: form.intensity === level ? colors.accent : colors.backgroundElement }]}
+                  onPress={() => setForm((f) => ({ ...f, intensity: level }))}
+                >
+                  <Text style={{ color: form.intensity === level ? '#06161d' : colors.text, fontSize: 13, fontWeight: '600' }}>{level}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+              placeholder="Calories (optional)"
+              placeholderTextColor={colors.textSecondary}
+              keyboardType="numeric"
+              value={form.calories}
+              onChangeText={(v) => setForm((f) => ({ ...f, calories: v }))}
+            />
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+              placeholder="Notes (optional)"
+              placeholderTextColor={colors.textSecondary}
+              value={form.notes}
+              onChangeText={(v) => setForm((f) => ({ ...f, notes: v }))}
+            />
+
+            <Pressable
+              style={[styles.saveButton, { backgroundColor: colors.accent }, (!form.name.trim() || !form.duration) && styles.saveButtonDisabled]}
+              onPress={submitEntry}
+              disabled={!form.name.trim() || !form.duration}
+            >
+              <Text style={styles.saveButtonText}>Log Activity</Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  flex: { flex: 1 },
+  scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
+  stepsCard: { borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  stepsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepsValue: { fontSize: 16, fontWeight: '700' },
+  stepsInputRow: { flexDirection: 'row', gap: Spacing.two },
+  stepsInput: { flex: 1, borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: 10, fontSize: 14 },
+  stepsSaveButton: { borderRadius: 10, paddingHorizontal: Spacing.three, justifyContent: 'center' },
+  stepsSaveText: { color: '#06161d', fontSize: 14, fontWeight: '700' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sectionTitle: { fontSize: 16, fontWeight: '700' },
+  addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  emptyText: { fontSize: 13, fontStyle: 'italic' },
+  entryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  entryInfo: { flex: 1 },
+  entryName: { fontSize: 14.5, fontWeight: '600' },
+  entryMeta: { fontSize: 12.5, marginTop: 2 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, maxHeight: '85%' },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.two },
+  modalTitle: { fontSize: 17, fontWeight: '700' },
+  chipRow: { flexDirection: 'row', gap: Spacing.two, marginBottom: Spacing.two },
+  chip: { flex: 1, borderRadius: 999, paddingVertical: 9, alignItems: 'center' },
+  input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 15, marginBottom: Spacing.two },
+  formRow: { flexDirection: 'row', gap: Spacing.two },
+  inputHalf: { flex: 1 },
+  saveButton: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', marginTop: Spacing.one, marginBottom: Spacing.three },
+  saveButtonDisabled: { opacity: 0.5 },
+  saveButtonText: { color: '#06161d', fontSize: 15, fontWeight: '700' },
+});
