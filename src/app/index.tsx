@@ -1,98 +1,117 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+// First real authenticated screen -- proves the full loop works end to
+// end: sign in, call the live backend with the stored token, show real
+// patient data back. Not a finished Dashboard, just the real connection
+// working, which is the actual milestone right now.
+
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator, Pressable, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { apiGet } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
+import { Colors, Spacing, BottomTabInset, MaxContentWidth } from '@/constants/theme';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
+interface ActiveUser {
+  firstName?: string;
+  fullName?: string;
+  email?: string;
 }
 
 export default function HomeScreen() {
+  const scheme = useColorScheme() ?? 'dark';
+  const colors = Colors[scheme];
+  const { signOut } = useAuth();
+
+  const [user, setUser] = useState<ActiveUser | null>(null);
+  const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<ActiveUser>('/api/user/active')
+      .then((data) => { if (!cancelled) setUser(data); })
+      .catch((err) => { if (!cancelled) setError(err?.message || 'Could not load your profile.'); })
+      .finally(() => { if (!cancelled) setIsLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+
   return (
-    <ThemedView style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+        <Text style={[styles.brand, { color: colors.accent }]}>MATILDA</Text>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        {isLoading && <ActivityIndicator color={colors.accent} style={{ marginTop: Spacing.four }} />}
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+        {!isLoading && error && (
+          <Text style={[styles.error]}>{error}</Text>
+        )}
 
-        {Platform.OS === 'web' && <WebBadge />}
+        {!isLoading && user && (
+          <>
+            <Text style={[styles.greeting, { color: colors.text }]}>
+              Hi{user.firstName ? `, ${user.firstName}` : ''}.
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+              You're signed in and talking to the real MATILDA backend.
+            </Text>
+            <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Signed in as</Text>
+              <Text style={[styles.cardValue, { color: colors.text }]}>{user.email || 'unknown'}</Text>
+            </View>
+          </>
+        )}
+
+        <Pressable style={styles.signOut} onPress={signOut}>
+          <Text style={[styles.signOutText, { color: colors.textSecondary }]}>Sign out</Text>
+        </Pressable>
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
+  container: { flex: 1 },
   safeArea: {
     flex: 1,
     paddingHorizontal: Spacing.four,
     alignItems: 'center',
-    gap: Spacing.three,
+    justifyContent: 'center',
+    gap: Spacing.two,
     paddingBottom: BottomTabInset + Spacing.three,
     maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    width: '100%',
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+  brand: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 2,
+    marginBottom: Spacing.two,
   },
-  title: {
+  greeting: {
+    fontSize: 26,
+    fontWeight: '700',
+  },
+  subtitle: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: Spacing.three,
+  },
+  error: {
+    color: '#ef5a5a',
+    fontSize: 14,
     textAlign: 'center',
   },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
+  card: {
+    borderRadius: 12,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+    paddingVertical: Spacing.three,
+    alignSelf: 'stretch',
   },
+  cardLabel: { fontSize: 12, marginBottom: 4 },
+  cardValue: { fontSize: 15, fontWeight: '600' },
+  signOut: {
+    marginTop: Spacing.five,
+    padding: Spacing.two,
+  },
+  signOutText: { fontSize: 14, textDecorationLine: 'underline' },
 });
