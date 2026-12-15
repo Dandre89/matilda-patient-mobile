@@ -127,11 +127,12 @@ own CLAUDE.md has recorded repeatedly for the web app.
 **Ask Iris**
 - Real Iris icon -- CLOSED 2026-12-15 (same session, Darren asked
   directly): the real `iris-icon.png` now shows on the drawer's
-  featured "Ask Iris" button AND on a new floating action button
+  featured "Ask Iris" button AND on a floating action button
   (bottom-right on every screen except Ask Iris itself, mobile port of
-  web's `AskIrisFab.tsx`). The FAB currently navigates to the full Ask
-  Iris screen rather than opening a compact floating chat popup like
-  web's does -- see the new "floating Ask Iris button" item below.
+  web's `AskIrisFab.tsx`). The FAB is now draggable (see the next
+  bullet) and tapping it opens a real compact floating chat popup
+  (see the "Floating Ask Iris button" item below) -- full parity with
+  web's own `AskIrisFab.tsx` + `CoachChatPanel.tsx` (compact mode).
 - Keep Listening/Listen Once not persisted -- CLOSED 2026-12-15, same
   session, Darren caught this live ("switching to it and refreshing
   the page... goes back to keep listening"). `useVoiceChat.ts`'s
@@ -166,13 +167,19 @@ own CLAUDE.md has recorded repeatedly for the web app.
   no mobile-side work needed there; just noting it's inherited, not
   independently verified on a mobile client.
 
-**Floating Ask Iris button** -- built 2026-12-15, scoped down from
-web's version: tapping it navigates to the full Ask Iris screen,
-rather than opening web's compact floating `CoachChatPanel` popup
-inline over whatever page you're on. A true compact overlay needs
-ask-iris-screen.tsx's chat (incl. Voice Chat) logic factored into a
-component usable both full-screen and in a small floating card --
-real, deliberate work, not a quick follow-up.
+**Floating Ask Iris button** -- CLOSED 2026-12-15 (same session, later
+pass): the "navigates to full screen instead of a popup" scope cut
+above is now closed too. The chat implementation was factored out of
+`ask-iris-screen.tsx` into a shared `coach-chat-panel.tsx`
+(`compact`/`onClose` props), mirroring web's own `CoachChatPanel.tsx`
+reused by both `MyCoach.tsx` and `AskIrisFab.tsx`. Tapping the FAB now
+opens a real compact chat card (fixed bottom-sheet-style popup, not
+anchored to the FAB's live dragged position -- a deliberate
+simplification, documented inline, to avoid tracking the FAB's
+Animated value just for positioning) with the full chat, including
+Voice Chat. The popup hard-closes (unmounts `CoachChatPanel`) on any
+navigation change, matching web's own unmount-kills-Voice-Chat
+behavior.
 
 **Food Log** -- CLOSED 2026-12-15 (same session): database search +
 "My Foods" saved-foods picker (with servings scaling and a save-for-
@@ -236,9 +243,12 @@ data file and the real `/api/custom-foods` endpoint. Remaining gap:
   through every screen's styles).
 - No Voice Chat silence-length slider (see Ask Iris section above --
   architectural gap, not just unwired).
-- Clinician-privacy opt-in (`shareCoachSummaryWithClinician`) and the
-  three notification toggles ARE built and real -- this screen is
-  closer to parity than most, just missing the two items above.
+- Clinician-privacy opt-in (`shareCoachSummaryWithClinician`), the
+  three notification toggles, a language picker (en/es, wired into
+  Ask Iris's chat calls -- CLOSED 2026-12-15, see the dedicated entry
+  at the top of this file), and the daily chat-usage indicator ARE
+  built and real -- this screen is closer to parity than most, just
+  missing theme/text-size and the Voice Chat silence slider above.
 
 **My Documents**
 - No file UPLOAD from the phone (see this session's own commit
@@ -271,11 +281,14 @@ Pressure's own DEDICATED screens remain the place for full history/
 detail -- Charts only adds the trend-line view, matching how web
 treats them too.
 
-**Insights**
-- Looks close to full parity (5 tabs, severity colors, mark-read,
-  mark-all-read) -- not yet re-audited against `Insights.tsx` for any
-  deeper gap (e.g. the detailed-insight modal with category tip
-  cards/"Physiological Analysis" section that the web version has).
+**Insights** -- CLOSED, substantially, 2026-12-15 (same session): 5
+tabs, severity colors, mark-read, mark-all-read, PLUS the detailed-
+insight modal web has (tap a card -> severity + quoted message,
+"Physiological Analysis & Recommendations" using the real
+`detailed_message` column, a category tip card ported from web's
+`translations.ts`, and an action button that deep-links to the
+relevant page via the real `target_page` column). See the dedicated
+entry at the top of this file for the full writeup.
 
 **Sleep Tracking**
 - Has the real per-night composition bar (ported from web's own fix
