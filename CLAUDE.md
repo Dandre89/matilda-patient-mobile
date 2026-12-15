@@ -260,10 +260,11 @@ distance/calories/notes) was already at parity.
 - No PDF biomarker-extraction flow (web: upload a lab PDF, auto-fill
   marker values via `pdfjs-dist`) -- out of scope until file upload
   itself exists.
-- No "move to a different category" action (web has a per-document
-  category-reassignment dropdown; mobile only sets the category at
-  creation/edit time, via the same type picker -- functionally similar
-  but not the same one-tap move-without-opening-the-form interaction).
+- "Move to a different category" -- CLOSED 2026-12-15 (same session,
+  re-audit pass): a folder icon per document card toggles an inline
+  chip strip of the other categories, tapping one calls the real
+  PATCH /api/health-records/:id/category directly -- no need to open
+  the full edit form just to reassign a category anymore.
 
 **Charts & Metrics** -- CLOSED, substantially, 2026-12-15 (same
 session, Darren: "charts and metrics, having a lot more on that
