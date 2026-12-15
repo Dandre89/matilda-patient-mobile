@@ -3,13 +3,14 @@
 // anywhere else (e.g. an account page) that needs to end the session.
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { login as apiLogin, logout as apiLogout, isLoggedIn, IdTokenClaims, LoginResult } from '../api/auth';
+import { login as apiLogin, logout as apiLogout, isLoggedIn, confirmMfaCode, IdTokenClaims, LoginResult } from '../api/auth';
 
 interface AuthContextValue {
   isAuthenticated: boolean;
   isLoading: boolean;
   claims: IdTokenClaims | null;
   signIn: (email: string, password: string) => Promise<LoginResult>;
+  confirmMfa: (email: string, session: string, code: string) => Promise<LoginResult>;
   signOut: () => Promise<void>;
 }
 
@@ -35,6 +36,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return result;
   }, []);
 
+  const confirmMfa = useCallback(async (email: string, session: string, code: string) => {
+    const result = await confirmMfaCode(email, session, code);
+    if (result.status === 'success') {
+      setClaims(result.claims ?? null);
+      setIsAuthenticated(true);
+    }
+    return result;
+  }, []);
+
   const signOut = useCallback(async () => {
     await apiLogout();
     setIsAuthenticated(false);
@@ -42,7 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, isLoading, claims, signIn, signOut }}>
+    <AuthContext.Provider value={{ isAuthenticated, isLoading, claims, signIn, confirmMfa, signOut }}>
       {children}
     </AuthContext.Provider>
   );

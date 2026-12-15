@@ -1,9 +1,9 @@
-// Account -- real profile view/edit + Emergency Contacts + Clinician
-// Access, against the live backend. Device/Bluetooth pairing (not
-// meaningful on mobile the same way -- a phone's own Bluetooth/
-// HealthKit integration is a different, better-fitting approach than
-// porting the watch-specific BLE protocol work) and 2FA setup are
-// real follow-ups, tracked in CLAUDE.md's parity backlog.
+// Account -- real profile view/edit + Emergency Contacts + Security
+// (2FA) + Clinician Access, against the live backend. Device/Bluetooth
+// pairing (not meaningful on mobile the same way -- a phone's own
+// Bluetooth/HealthKit integration is a different, better-fitting
+// approach than porting the watch-specific BLE protocol work) remains
+// a real follow-up, tracked in CLAUDE.md's parity backlog.
 //
 // Emergency contacts share the SAME save action as the rest of the
 // profile -- the backend's updateProfile is this app's one catch-all
@@ -19,6 +19,7 @@ import { Plus, Trash2 } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Colors, Spacing } from '../constants/theme';
+import TwoFactorSection from './two-factor-section';
 
 interface EmergencyContact {
   name: string;
@@ -317,6 +318,9 @@ export default function AccountScreen() {
               </View>
             ))
           )}
+
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Security</Text>
+          <TwoFactorSection />
 
           <Pressable style={styles.signOut} onPress={signOut}>
             <Text style={[styles.signOutText, { color: colors.textSecondary }]}>Sign out</Text>

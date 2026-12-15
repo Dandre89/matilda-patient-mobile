@@ -88,6 +88,37 @@ async function storeTokens(result: {
   return decodeIdTokenClaims(result.IdToken);
 }
 
+// Shared Cognito-response-to-LoginResult mapping -- both a plain
+// InitiateAuth call (login, below) and a SOFTWARE_TOKEN_MFA challenge
+// response (confirmMfaCode, below) can resolve to the same three
+// shapes (real tokens, a further challenge Cognito might ask for, or a
+// genuine error), so this is the one place that interprets a raw
+// Cognito response instead of duplicating that logic per call site.
+async function resolveAuthResponse(response: Response, data: any): Promise<LoginResult> {
+  if (!response.ok) {
+    // Cognito's errors come back as {__type, message} -- e.g.
+    // NotAuthorizedException ("Incorrect username or password." / "Invalid
+    // code received for user.").
+    return { status: 'error', message: data.message || data.__type || 'Authentication failed' };
+  }
+  const result = data.AuthenticationResult;
+  if (result?.AccessToken) {
+    const claims = await storeTokens(result);
+    return { status: 'success', claims };
+  }
+  if (data.ChallengeName === 'SOFTWARE_TOKEN_MFA') {
+    return { status: 'mfa_required', mfaSession: data.Session };
+  }
+  if (data.ChallengeName) {
+    return {
+      status: 'challenge',
+      challengeName: data.ChallengeName,
+      message: `This account needs an extra step (${data.ChallengeName}) this app can't handle yet. Please contact support.`,
+    };
+  }
+  return { status: 'error', message: 'Unexpected response from sign-in.' };
+}
+
 export async function login(email: string, password: string): Promise<LoginResult> {
   try {
     const response = await fetch(COGNITO_IDP_ENDPOINT, {
@@ -102,35 +133,35 @@ export async function login(email: string, password: string): Promise<LoginResul
         AuthParameters: { USERNAME: email, PASSWORD: password },
       }),
     });
-
     const data = await response.json();
+    return resolveAuthResponse(response, data);
+  } catch (err: any) {
+    return { status: 'error', message: err?.message || 'Could not reach the sign-in service.' };
+  }
+}
 
-    if (!response.ok) {
-      // Cognito's InitiateAuth errors come back as {__type, message} --
-      // e.g. NotAuthorizedException ("Incorrect username or password").
-      return { status: 'error', message: data.message || data.__type || 'Authentication failed' };
-    }
-
-    const result = data.AuthenticationResult;
-    if (result?.AccessToken) {
-      const claims = await storeTokens(result);
-      return { status: 'success', claims };
-    }
-    if (data.ChallengeName === 'SOFTWARE_TOKEN_MFA') {
-      // Account has 2FA enabled -- password checked out, caller should
-      // prompt for the device-authenticator code next (not yet built in
-      // the mobile UI -- v1 scope is plain email/password; this return
-      // shape leaves room to add it without changing this function).
-      return { status: 'mfa_required', mfaSession: data.Session };
-    }
-    if (data.ChallengeName) {
-      return {
-        status: 'challenge',
-        challengeName: data.ChallengeName,
-        message: `This account needs an extra step (${data.ChallengeName}) this app can't handle yet. Please contact support.`,
-      };
-    }
-    return { status: 'error', message: 'Unexpected response from sign-in.' };
+// Second step of sign-in when login() above returns `mfa_required` --
+// submits the device-authenticator code along with the session Cognito
+// handed back. Mirrors the web app's own
+// utils/cognitoMfa.ts#respondToSoftwareTokenMfaChallenge, just folded in
+// here so it can reuse resolveAuthResponse/storeTokens directly.
+export async function confirmMfaCode(email: string, session: string, code: string): Promise<LoginResult> {
+  try {
+    const response = await fetch(COGNITO_IDP_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-amz-json-1.1',
+        'X-Amz-Target': 'AWSCognitoIdentityProviderService.RespondToAuthChallenge',
+      },
+      body: JSON.stringify({
+        ChallengeName: 'SOFTWARE_TOKEN_MFA',
+        ClientId: COGNITO_CLIENT_ID,
+        Session: session,
+        ChallengeResponses: { USERNAME: email, SOFTWARE_TOKEN_MFA_CODE: code },
+      }),
+    });
+    const data = await response.json();
+    return resolveAuthResponse(response, data);
   } catch (err: any) {
     return { status: 'error', message: err?.message || 'Could not reach the sign-in service.' };
   }
