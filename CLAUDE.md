@@ -73,8 +73,13 @@ own CLAUDE.md has recorded repeatedly for the web app.
 ### 100%-parity backlog, by screen -- what's real vs. what web has that mobile doesn't yet
 
 **Ask Iris**
-- Real Iris icon/avatar image not yet copied in -- using a lucide
-  `Sparkles` icon as a stand-in in the drawer's featured button.
+- Real Iris icon -- CLOSED 2026-12-15 (same session, Darren asked
+  directly): the real `iris-icon.png` now shows on the drawer's
+  featured "Ask Iris" button AND on a new floating action button
+  (bottom-right on every screen except Ask Iris itself, mobile port of
+  web's `AskIrisFab.tsx`). The FAB currently navigates to the full Ask
+  Iris screen rather than opening a compact floating chat popup like
+  web's does -- see the new "floating Ask Iris button" item below.
 - Manual dictation mode (tap mic, speak one phrase into the text
   box, separate from full Voice Chat) not built -- only full Voice
   Chat exists. Web has both.
@@ -92,6 +97,14 @@ own CLAUDE.md has recorded repeatedly for the web app.
   since mobile calls the same `/api/chatbot/completions` endpoint, so
   no mobile-side work needed there; just noting it's inherited, not
   independently verified on a mobile client.
+
+**Floating Ask Iris button** -- built 2026-12-15, scoped down from
+web's version: tapping it navigates to the full Ask Iris screen,
+rather than opening web's compact floating `CoachChatPanel` popup
+inline over whatever page you're on. A true compact overlay needs
+ask-iris-screen.tsx's chat (incl. Voice Chat) logic factored into a
+component usable both full-screen and in a small floating card --
+real, deliberate work, not a quick follow-up.
 
 **Food Log** -- CLOSED 2026-12-15 (same session): database search +
 "My Foods" saved-foods picker (with servings scaling and a save-for-
