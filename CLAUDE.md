@@ -135,7 +135,13 @@ data file and the real `/api/custom-foods` endpoint. Remaining gap:
   phone's own Bluetooth/HealthKit integration might be a completely
   different (and arguably more natural) approach than porting the
   watch-specific BLE protocol work.
-- No 2FA setup (web: TOTP QR enrollment via Cognito's native MFA).
+- 2FA -- CLOSED 2026-12-15 (same session): real Cognito TOTP
+  enrollment/disable, same cognitoMfa.ts approach as web (no QR image
+  this pass -- secret shown as selectable text for manual entry; a QR
+  would need a new, non-native npm dependency, a deliberate follow-up
+  not bundled in). Also required adding the login screen's missing
+  MFA code-entry step, which didn't exist before -- without it,
+  enabling 2FA here would have locked the next sign-in out entirely.
 - No profile photo.
 
 **Settings**
