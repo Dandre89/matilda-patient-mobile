@@ -25,7 +25,7 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Droplet, Activity, Footprints, Scale } from 'lucide-react-native';
+import { Droplet, Activity, Footprints, Scale, Calendar } from 'lucide-react-native';
 import { apiGet } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { Colors, Spacing, MaxContentWidth } from '@/constants/theme';
@@ -193,8 +193,15 @@ export default function DashboardScreen() {
         >
           <Text style={[styles.brand, { color: colors.accent }]}>MATILDA</Text>
           <Text style={[styles.greeting, { color: colors.text }]}>
-            Hi{user?.firstName ? `, ${user.firstName}` : ''}.
+            Welcome back{user?.firstName ? `, ${user.firstName}` : ''}.
           </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Your health overview</Text>
+          <View style={styles.dateRow}>
+            <Calendar size={16} color={colors.textSecondary} />
+            <Text style={[styles.dateText, { color: colors.textSecondary }]}>
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+            </Text>
+          </View>
 
           {!!error && <Text style={styles.error}>{error}</Text>}
 
@@ -287,7 +294,18 @@ const styles = StyleSheet.create({
   greeting: {
     fontSize: 24,
     fontWeight: '700',
+  },
+  subtitle: {
+    fontSize: 14,
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     marginBottom: Spacing.two,
+  },
+  dateText: {
+    fontSize: 13,
   },
   error: {
     color: '#ef5a5a',
