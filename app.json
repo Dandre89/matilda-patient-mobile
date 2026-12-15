@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "matilda-patient-mobile",
+    "name": "MATILDA",
     "slug": "matilda-patient-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,11 +8,13 @@
     "scheme": "matildapatientmobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.activatedmobilesolutions.matilda"
     },
     "android": {
+      "package": "com.activatedmobilesolutions.matilda",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0a1826",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -28,7 +30,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#0a1826",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
