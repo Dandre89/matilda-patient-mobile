@@ -93,13 +93,10 @@ own CLAUDE.md has recorded repeatedly for the web app.
   no mobile-side work needed there; just noting it's inherited, not
   independently verified on a mobile client.
 
-**Food Log**
-- No food-database search (web: type-ahead search against
-  `FOOD_DATABASE`). Mobile only has the custom-entry form
-  (name/calories/carbs/protein/fat typed by hand every time).
-- No "My Foods" saved-foods picker (web: save a custom food once,
-  reuse it without re-typing macros). Real backend
-  (`/api/custom-foods`) already exists and is unused by mobile.
+**Food Log** -- CLOSED 2026-12-15 (same session): database search +
+"My Foods" saved-foods picker (with servings scaling and a save-for-
+next-time checkbox) are both built, against the real `FOOD_DATABASE`
+data file and the real `/api/custom-foods` endpoint. Remaining gap:
 - No per-meal-slot photo/PDF-extraction flow (web's My Documents page
   has a separate PDF-extraction path for food; not applicable the same
   way on Food Log itself, but worth noting the broader "extract from a
@@ -114,7 +111,9 @@ own CLAUDE.md has recorded repeatedly for the web app.
   activity quick-buttons, if web has them) was missed.
 
 **Account**
-- No emergency contacts (add/edit/delete).
+- Emergency contacts -- CLOSED 2026-12-15 (same session): view/add/
+  edit/remove, same `{name,relationship,phone,email?,address?}` shape
+  as web, saved through the same profile-save action.
 - No device/Bluetooth pairing (My Devices card, Da Fit/Moyoung watch
   sync) -- web's entire smartwatch-sync feature (file import, Web
   Bluetooth live sync, auto-resync) has zero mobile equivalent. This
@@ -149,15 +148,15 @@ own CLAUDE.md has recorded repeatedly for the web app.
   creation/edit time, via the same type picker -- functionally similar
   but not the same one-tap move-without-opening-the-form interaction).
 
-**Charts & Metrics**
-- Only Glucose and Weight trend lines built. Web's Charts page also
-  has Sleep and Blood Pressure trend views -- deliberately skipped
-  this pass since both already have dedicated mobile screens with
-  real per-entry detail (Sleep Tracking, Blood Pressure), so a third,
-  flatter trend-only view of the same data wasn't the priority. Worth
-  adding if Darren specifically wants the same 4-chart grid web has.
-- No A1C trend line (web has one; mobile's Dashboard shows the latest
-  A1C value but Charts doesn't currently chart its history).
+**Charts & Metrics** -- Glucose, Weight, and A1C Trend are all built
+(A1C added 2026-12-15, same session -- shows the most recent logged
+readings regardless of the Week/Month/Quarter selector, since A1c is
+a quarterly value a short window would almost always show empty).
+Sleep and Blood Pressure remain deliberately out of Charts -- both
+already have dedicated mobile screens with real per-entry detail that
+a third, flatter trend-only view of the same data would just
+duplicate. Worth adding only if Darren specifically wants the same
+4-chart grid web has.
 
 **Insights**
 - Looks close to full parity (5 tabs, severity colors, mark-read,
