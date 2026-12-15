@@ -14,6 +14,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { NavigationContainer } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import {
   LayoutDashboard,
@@ -138,15 +139,17 @@ function CustomDrawerContent({ navigation, state }: any) {
 
 export default function MatildaDrawer() {
   return (
-    <Drawer.Navigator
-      drawerContent={(props) => <CustomDrawerContent {...props} />}
-      screenOptions={{ headerShown: true }}
-    >
-      {MENU_ITEMS.map((item) => (
-        <Drawer.Screen key={item.name} name={item.name} component={item.component} options={{ title: item.label }} />
-      ))}
-      <Drawer.Screen name="AskIris" component={AskIrisScreen} options={{ title: 'Ask Iris' }} />
-    </Drawer.Navigator>
+    <NavigationContainer>
+      <Drawer.Navigator
+        drawerContent={(props) => <CustomDrawerContent {...props} />}
+        screenOptions={{ headerShown: true }}
+      >
+        {MENU_ITEMS.map((item) => (
+          <Drawer.Screen key={item.name} name={item.name} component={item.component} options={{ title: item.label }} />
+        ))}
+        <Drawer.Screen name="AskIris" component={AskIrisScreen} options={{ title: 'Ask Iris' }} />
+      </Drawer.Navigator>
+    </NavigationContainer>
   );
 }
 
