@@ -80,6 +80,22 @@ own CLAUDE.md has recorded repeatedly for the web app.
   web's `AskIrisFab.tsx`). The FAB currently navigates to the full Ask
   Iris screen rather than opening a compact floating chat popup like
   web's does -- see the new "floating Ask Iris button" item below.
+- Keep Listening/Listen Once not persisted -- CLOSED 2026-12-15, same
+  session, Darren caught this live ("switching to it and refreshing
+  the page... goes back to keep listening"). `useVoiceChat.ts`'s
+  `keepListening` was plain in-memory useState; a fresh mount of
+  ask-iris-screen.tsx (navigating to it, or a refresh) always reset it
+  to the `true` default. Now persisted via SecureStore (the same
+  module already linked for auth tokens, reused for one boolean rather
+  than adding a storage dependency).
+- Floating Ask Iris button is now draggable with a remembered
+  position -- CLOSED 2026-12-15, same session, Darren's explicit
+  request. Built with React Native's core PanResponder + Animated (no
+  new gesture library -- react-native-gesture-handler would need
+  another EAS dev-client build; PanResponder ships in core RN).
+  Defaults to bottom-right, a small movement threshold distinguishes a
+  drag from a tap (tap still navigates to Ask Iris), final position is
+  clamped on-screen and persisted via SecureStore.
 - Manual dictation mode (tap mic, speak one phrase into the text
   box, separate from full Voice Chat) not built -- only full Voice
   Chat exists. Web has both.
@@ -185,15 +201,23 @@ data file and the real `/api/custom-foods` endpoint. Remaining gap:
   creation/edit time, via the same type picker -- functionally similar
   but not the same one-tap move-without-opening-the-form interaction).
 
-**Charts & Metrics** -- Glucose, Weight, and A1C Trend are all built
-(A1C added 2026-12-15, same session -- shows the most recent logged
-readings regardless of the Week/Month/Quarter selector, since A1c is
-a quarterly value a short window would almost always show empty).
-Sleep and Blood Pressure remain deliberately out of Charts -- both
-already have dedicated mobile screens with real per-entry detail that
-a third, flatter trend-only view of the same data would just
-duplicate. Worth adding only if Darren specifically wants the same
-4-chart grid web has.
+**Charts & Metrics** -- CLOSED, substantially, 2026-12-15 (same
+session, Darren: "charts and metrics, having a lot more on that
+page"). Now matches web's own summary-card grid metric for metric,
+each with inline quick-log + a trend chart: Blood Glucose, A1C, Blood
+Pressure (links to the dedicated BP screen rather than a third logging
+spot), Sleep (a single "hours slept" quick entry, same as web's own
+handleLogSleep -- a real stage breakdown stays on the dedicated Sleep
+screen), Weight, Heart Rate, SpO2 (blood oxygen), and Stress. **Real
+gap closed in the process, not just a nice-to-have**: mobile had NO
+way to log a glucose reading anywhere in the entire app before this --
+confirmed by grep across every screen -- a significant omission for a
+Type 2 diabetes app, not a cosmetic one. Heart Rate/SpO2/Stress are
+new to mobile entirely (`/api/devices/heart-rate`, `/api/spo2`,
+`/api/stress`, each with its own `/trend` route). Sleep and Blood
+Pressure's own DEDICATED screens remain the place for full history/
+detail -- Charts only adds the trend-line view, matching how web
+treats them too.
 
 **Insights**
 - Looks close to full parity (5 tabs, severity colors, mark-read,
