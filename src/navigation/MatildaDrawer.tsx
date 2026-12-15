@@ -38,6 +38,7 @@ import FoodLogScreen from '../components/food-log-screen';
 import ActivityLogScreen from '../components/activity-log-screen';
 import BloodPressureScreen from '../components/blood-pressure-screen';
 import DailyProgressScreen from '../components/daily-progress-screen';
+import SettingsScreen from '../components/settings-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
@@ -49,7 +50,6 @@ const DocumentsScreen = () => <ComingSoonScreen title="My Documents" />;
 const AccountScreen = () => <ComingSoonScreen title="Account Management" />;
 const SleepScreen = () => <ComingSoonScreen title="Sleep Tracking" />;
 const ChartsScreen = () => <ComingSoonScreen title="Charts & Metrics" />;
-const SettingsScreen = () => <ComingSoonScreen title="Settings" />;
 
 const MENU_ITEMS = [
   { name: 'Dashboard', label: 'Dashboard', icon: LayoutDashboard, component: DashboardScreen },
