@@ -39,6 +39,7 @@ import ActivityLogScreen from '../components/activity-log-screen';
 import BloodPressureScreen from '../components/blood-pressure-screen';
 import DailyProgressScreen from '../components/daily-progress-screen';
 import SettingsScreen from '../components/settings-screen';
+import SleepScreen from '../components/sleep-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
@@ -48,7 +49,6 @@ const Drawer = createDrawerNavigator();
 
 const DocumentsScreen = () => <ComingSoonScreen title="My Documents" />;
 const AccountScreen = () => <ComingSoonScreen title="Account Management" />;
-const SleepScreen = () => <ComingSoonScreen title="Sleep Tracking" />;
 const ChartsScreen = () => <ComingSoonScreen title="Charts & Metrics" />;
 
 const MENU_ITEMS = [
