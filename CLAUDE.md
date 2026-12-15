@@ -290,17 +290,27 @@ insight modal web has (tap a card -> severity + quoted message,
 relevant page via the real `target_page` column). See the dedicated
 entry at the top of this file for the full writeup.
 
-**Sleep Tracking**
-- Has the real per-night composition bar (ported from web's own fix
-  away from fake sleep visualization) and quality rating -- looks
-  close to parity. Not yet re-audited for the weekly-stages bar chart
-  or CSV export web also has.
+**Sleep Tracking** -- CLOSED, substantially, 2026-12-15 (same
+session, re-audit pass): the real per-night composition bar (ported
+from web's own fix away from fake sleep visualization) and quality
+rating, PLUS the two items the earlier note here flagged as
+unaudited -- a Weekly Sleep Stages stacked bar chart (hand-rolled with
+plain Views, same stacking order as web's Recharts `<Bar>`s) and a
+CSV export (RN's core `Share` API handing the native share sheet the
+same CSV columns as web's `exportToCSV`, since a phone has no browser-
+style file download to port literally).
 
-**Daily Progress**
-- Checklist + sub-goals ported with real Food-Log-derived auto-check
-  for `eat_breakfast`/`track_carbs`, matching web's documented
-  behavior. Looks at parity for what's built; not yet re-audited line
-  by line against `DailyProgress.tsx`'s full `CHECKLIST_CATALOG`.
+**Daily Progress** -- CLOSED, substantially, 2026-12-15 (same
+session, re-audit pass): checklist + sub-goals with real Food-Log-
+derived auto-check for `eat_breakfast`/`track_carbs`, PLUS two real
+gaps found and fixed in the re-audit -- (1) date navigation (a rolling
+7-day date strip + prev/next-day arrows, capped at today, mirroring
+web's `getDateRange`/`goToPreviousDay`/`goToNextDay` exactly; mobile
+previously only ever showed today with no way to view/edit a past
+day), and (2) the `SUBGOAL_CATALOG` was missing web's 4th sub-goal
+("Swap one processed meal for a whole food option") -- mobile only
+had 3 of 4. `CHECKLIST_CATALOG`'s 7 items were already a verbatim
+match, confirmed by direct comparison against `DailyProgress.tsx`.
 
 **App-wide / not screen-specific**
 - No push notifications (web has in-app insights + email; mobile has
