@@ -8,6 +8,17 @@
 // Steps live on a separate endpoint/table from activity entries on this
 // backend (same split as the web app's Dashboard/Charts quick-log
 // cards), so they get their own small card here too.
+//
+// Quick Logs presets added 2026-12-15 (parity re-audit): web has a
+// "Quick Logs" box with 3 one-tap presets (Morning Walk/HIIT Session/
+// Evening Yoga) -- tapping one opens a tiny inline minutes-editor
+// (defaulting to the preset's typical duration) rather than the full
+// modal, then logs it through the same real /api/activity/log POST as
+// a manual entry. Mobile had none of this -- a real, confirmed gap,
+// not a style choice. Ported the same 3 presets, same category/
+// intensity/notes values, same no-calorie-estimate discipline (a
+// preset logs with no calorie figure, matching web's own
+// addPresetEntry, which deliberately never guesses one either).
 
 import React, { useEffect, useState, useCallback } from 'react';
 import {
@@ -22,7 +33,7 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X, Footprints } from 'lucide-react-native';
+import { Plus, Trash2, X, Footprints, Check } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 
@@ -47,6 +58,15 @@ const CATEGORIES: { id: ActivityCategory; label: string }[] = [
   { id: 'recreation', label: 'Recreation' },
 ];
 const INTENSITIES: Intensity[] = ['Low', 'Medium', 'High'];
+
+// Verbatim port of web's ActivityLog.tsx PRESETS (English copy only,
+// same as the rest of this session's mobile work -- see CLAUDE.md on
+// why a full i18n port isn't attempted here).
+const PRESETS: { name: string; category: ActivityCategory; duration: number; intensity: Intensity; distance?: number; notes: string }[] = [
+  { name: 'Morning Walk', category: 'walk', duration: 30, intensity: 'Low', distance: 1.5, notes: 'Brisk walk around the neighborhood' },
+  { name: 'HIIT Session', category: 'workout', duration: 45, intensity: 'High', notes: 'Full body high intensity interval training' },
+  { name: 'Evening Yoga', category: 'recreation', duration: 40, intensity: 'Low', notes: 'Mindfulness and flexibility practice' },
+];
 
 function todayDateString(): string {
   const now = new Date();
@@ -131,6 +151,36 @@ export default function ActivityLogScreen() {
     }
   };
 
+  const [editingPresetIdx, setEditingPresetIdx] = useState<number | null>(null);
+  const [presetMinutes, setPresetMinutes] = useState('');
+
+  const addPresetEntry = async (preset: (typeof PRESETS)[number], minutesOverride?: number) => {
+    const minutes = minutesOverride ?? preset.duration;
+    try {
+      await apiPost<Envelope<ActivityEntry>>('/api/activity/log', {
+        date: today,
+        name: preset.name,
+        category: preset.category,
+        duration: minutes,
+        intensity: preset.intensity,
+        distance: preset.distance ?? null,
+        calories: null, // Presets don't collect a real figure -- no estimate, per the standing policy.
+        notes: preset.notes,
+      });
+      setEditingPresetIdx(null);
+      setPresetMinutes('');
+      load();
+    } catch {
+      // Fail soft -- the inline editor stays open so the tap isn't lost.
+    }
+  };
+
+  const confirmPresetEntry = (preset: (typeof PRESETS)[number]) => {
+    const mins = parseFloat(presetMinutes);
+    if (!mins || mins <= 0) return;
+    addPresetEntry(preset, mins);
+  };
+
   const saveSteps = async () => {
     const value = Number(stepsInput);
     if (!stepsInput || Number.isNaN(value)) return;
@@ -173,6 +223,57 @@ export default function ActivityLogScreen() {
               <Pressable style={[styles.stepsSaveButton, { backgroundColor: colors.accent }]} onPress={saveSteps}>
                 <Text style={styles.stepsSaveText}>Save</Text>
               </Pressable>
+            </View>
+          </View>
+
+          <View style={[styles.presetsCard, CardShadow, { backgroundColor: colors.backgroundElement }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Logs</Text>
+            <Text style={[styles.presetsSubtitle, { color: colors.textSecondary }]}>Log a typical session with one tap</Text>
+            <View style={styles.presetGrid}>
+              {PRESETS.map((p, idx) =>
+                editingPresetIdx === idx ? (
+                  <View key={idx} style={[styles.presetChip, styles.presetChipEditing, { backgroundColor: colors.background, borderColor: colors.accent }]}>
+                    <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
+                    <View style={styles.presetEditRow}>
+                      <TextInput
+                        style={[styles.presetMinutesInput, { backgroundColor: colors.backgroundElement, color: colors.text, borderColor: colors.backgroundSelected }]}
+                        keyboardType="numeric"
+                        autoFocus
+                        value={presetMinutes}
+                        onChangeText={setPresetMinutes}
+                        onSubmitEditing={() => confirmPresetEntry(p)}
+                      />
+                      <Text style={[styles.presetMinutesUnit, { color: colors.textSecondary }]}>min</Text>
+                      <Pressable style={[styles.presetConfirmButton, { backgroundColor: colors.accent }]} onPress={() => confirmPresetEntry(p)}>
+                        <Check size={14} color="#06161d" />
+                      </Pressable>
+                      <Pressable
+                        style={styles.presetCancelButton}
+                        onPress={() => {
+                          setEditingPresetIdx(null);
+                          setPresetMinutes('');
+                        }}
+                      >
+                        <X size={14} color={colors.textSecondary} />
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : (
+                  <Pressable
+                    key={idx}
+                    style={[styles.presetChip, { backgroundColor: colors.background }]}
+                    onPress={() => {
+                      setEditingPresetIdx(idx);
+                      setPresetMinutes(String(p.duration));
+                    }}
+                  >
+                    <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
+                    <Text style={[styles.presetDetail, { color: colors.textSecondary }]}>
+                      {p.duration} min · {p.intensity}
+                    </Text>
+                  </Pressable>
+                ),
+              )}
             </View>
           </View>
 
@@ -306,6 +407,18 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   stepsCard: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  presetsCard: { borderRadius: 14, padding: Spacing.three, gap: 4 },
+  presetsSubtitle: { fontSize: 12, marginBottom: 6 },
+  presetGrid: { gap: Spacing.two },
+  presetChip: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  presetChipEditing: { borderWidth: 1.5 },
+  presetName: { fontSize: 14, fontWeight: '700' },
+  presetDetail: { fontSize: 12, marginTop: 2 },
+  presetEditRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  presetMinutesInput: { flex: 1, borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14 },
+  presetMinutesUnit: { fontSize: 12 },
+  presetConfirmButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  presetCancelButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   stepsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepsValue: { fontSize: 16, fontWeight: '700' },
   stepsInputRow: { flexDirection: 'row', gap: Spacing.two },
