@@ -33,7 +33,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { Plus, Trash2, X, FileText, Activity, HeartPulse, Pill, ClipboardList, Download, Pencil } from 'lucide-react-native';
+import { Plus, Trash2, X, FileText, Activity, HeartPulse, Pill, ClipboardList, Download, Pencil, FolderInput } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import { API_BASE_URL } from '../api/config';
 import { getAccessToken } from '../api/auth';
@@ -80,6 +80,15 @@ export default function DocumentsScreen() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  // One-tap "move to a different category" quick action -- added
+  // 2026-12-15 (parity re-audit): web lets a document be moved to a
+  // different category without opening the full edit form (a
+  // per-document <select>, PATCH /api/health-records/:id/category).
+  // Mobile only ever changed category via the full edit modal's type
+  // chips -- functionally similar but not the same one-tap interaction.
+  // Built here as a small inline chip strip that toggles open under the
+  // card (no native picker/dropdown needed, so no new dependency).
+  const [movingId, setMovingId] = useState<number | null>(null);
   const [form, setForm] = useState({
     title: '',
     recordType: 'bloodwork' as HealthRecord['recordType'],
@@ -150,6 +159,20 @@ export default function DocumentsScreen() {
       await apiFetch(`/api/health-records/${id}`, { method: 'DELETE' });
     } catch {
       load();
+    }
+  };
+
+  const moveCategory = async (id: number, newType: HealthRecord['recordType']) => {
+    const previous = records;
+    setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, recordType: newType } : r)));
+    setMovingId(null);
+    try {
+      await apiFetch(`/api/health-records/${id}/category`, {
+        method: 'PATCH',
+        body: JSON.stringify({ recordType: newType }),
+      });
+    } catch {
+      setRecords(previous);
     }
   };
 
@@ -239,6 +262,9 @@ export default function DocumentsScreen() {
                       )}
                     </Pressable>
                   )}
+                  <Pressable onPress={() => setMovingId((prev) => (prev === r.id ? null : r.id))} hitSlop={8}>
+                    <FolderInput size={16} color={movingId === r.id ? colors.accent : colors.textSecondary} />
+                  </Pressable>
                   <Pressable onPress={() => openEdit(r)} hitSlop={8}>
                     <Pencil size={16} color={colors.textSecondary} />
                   </Pressable>
@@ -248,6 +274,20 @@ export default function DocumentsScreen() {
                 </View>
               </View>
               {r.summary ? <Text style={[styles.entrySummary, { color: colors.textSecondary }]}>{r.summary}</Text> : null}
+              {movingId === r.id && (
+                <View style={styles.moveRow}>
+                  <Text style={[styles.moveLabel, { color: colors.textSecondary }]}>Move to:</Text>
+                  {CATEGORIES.filter((c) => c.id !== 'all' && c.id !== r.recordType).map((c) => (
+                    <Pressable
+                      key={c.id}
+                      style={[styles.moveChip, { backgroundColor: colors.backgroundSelected }]}
+                      onPress={() => moveCategory(r.id, c.id as HealthRecord['recordType'])}
+                    >
+                      <Text style={[styles.moveChipText, { color: colors.text }]}>{c.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
             </View>
           ))}
         </ScrollView>
@@ -342,6 +382,10 @@ const styles = StyleSheet.create({
   entryMeta: { fontSize: 12.5, marginTop: 2 },
   entryActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   entrySummary: { fontSize: 12.5, lineHeight: 17 },
+  moveRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  moveLabel: { fontSize: 11.5, fontWeight: '600', marginRight: 2 },
+  moveChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  moveChipText: { fontSize: 11.5, fontWeight: '600' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
