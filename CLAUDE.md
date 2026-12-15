@@ -2,6 +2,58 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Insights detail modal, Settings language picker + daily usage indicator (2026-12-15, same graphics/feature-parity thread as the entries below)
+
+Two more parity gaps closed in the same pass as the rest of tonight's
+work (draggable FAB, graphics pass, Charts & Metrics expansion, Ask
+Iris floating popup -- all logged further down).
+
+**Insights detail modal** -- web's Insights page has always let a
+patient tap a card to see a full detail view (severity, the quoted
+alert text, a "Physiological Analysis & Recommendations" section using
+the real `detailed_message` DB column, a category-specific tip card,
+and an action button that deep-links to the relevant page). Mobile
+only ever showed the 3-line-truncated card with no way to see more --
+a real, confirmed gap, not a stylistic choice. Fixed: `insights-screen.tsx`
+now opens a real `<Modal>` on tap (marks read + opens, replacing the
+old tap-to-mark-read-only behavior), built from the real
+`detailed_message`/`target_page`/`action_label` columns (confirmed via
+`insights.service.js`'s own `SELECT *`), with English category tips
+ported verbatim from web's `translations.ts` (`dietTip1-3`/
+`activityTip1-3`/`sleepTip1-3`). `target_page` values
+(`activitylog`/`charts`/`metrics`/`foodlog`/`sleeptracking`) are a
+genuinely different vocabulary from the chat {{LINK}} system's page
+keys (`sleep`, not `sleeptracking`) -- confirmed by grepping every real
+`createInsight()` call site, not assumed; both maps are kept separate
+on purpose rather than merged.
+
+**Settings: language picker + daily usage indicator.** Web's Settings
+page has a language preference (`en`/`es`, read server-side by
+Iris's chat/insights/alert-email generation -- NOT a UI translation
+switch, the mobile app's own screens stay English for this pass, see
+the "not attempted" note below) and a daily-chat-usage bar under
+"Today's Chats with Iris" -- neither existed on mobile. Added both:
+a two-chip language picker in a new "General" section (saves via the
+existing `/api/settings` PATCH pattern), and a usage card
+(`GET /api/chatbot/usage-today`, "N of 20 messages", a progress bar
+that turns red at the cap) matching web's own usage-cap-bar styling
+intent. **The actual functional payoff**: `coach-chat-panel.tsx` now
+reads the saved `language` once on mount (`GET /api/settings`) and
+sends it on every `/api/chatbot/completions` call instead of a
+hardcoded `'en'` -- so a Spanish-speaking patient gets real,
+server-generated Spanish replies from Iris today, even before any
+mobile screen itself is translated. This was a deliberate, narrow
+scope choice (see the "Not attempted" note in the entry below): wiring
+just the `language` field through is low-risk and immediately useful;
+a full UI i18n port is a separate, much larger piece of work, explicitly
+not started this session.
+
+Typechecked clean (`npx tsc --noEmit`, 0 errors) after both changes.
+No new native module in either -- Darren needs no rebuild, both
+hot-reload like any other screen/component edit. Pushed to both
+`origin main` and `peterorigin main:mobile-app`.
+
+
 ## All 11 nav items built; Voice Chat + custom EAS dev-client pipeline live; full 100%-parity backlog below (2026-12-15, same thread as the repo-scaffold entry below)
 
 Darren's explicit standing directive, verbatim: "I want to make sure
