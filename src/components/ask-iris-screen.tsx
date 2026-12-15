@@ -5,14 +5,12 @@
 // just needs to send/receive messages and render what comes back the
 // same way the web app does:
 //   - {{LINK:pagekey|Label}} tokens become real teal buttons that
-//     navigate to the matching drawer screen (same page-key list as
-//     VALID_COACH_LINK_PAGES in CoachChatPanel.tsx), never shown as raw
-//     text
+//     navigate to the matching drawer screen
 //   - "- " bullet lines render as real bullets, **bold** as real bold
 //   - the daily chat-usage cap ("N of 20 today") shown the same way
-// Voice/TTS is deliberately NOT in this pass -- real, separate scope
-// (mic permission, audio playback, the whole Voice Chat turn-taking
-// state machine), flagged to Darren rather than built silently.
+//   - Voice Chat: tap the phone icon, talk, Iris replies out loud,
+//     then either listens again (Keep Listening) or stops (Listen
+//     Once) -- see ../hooks/useVoiceChat.ts for the state machine.
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
@@ -28,9 +26,10 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Send, ArrowRight } from 'lucide-react-native';
+import { Send, ArrowRight, Phone, PhoneOff } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { Colors, Spacing } from '../constants/theme';
+import { useVoiceChat } from '../hooks/useVoiceChat';
 
 interface ChatMessage {
   id: string;
@@ -58,9 +57,6 @@ function nextId(): string {
   return `m${idCounter}`;
 }
 
-// Same page-key list as CoachChatPanel.tsx's VALID_COACH_LINK_PAGES,
-// mapped to this app's own drawer route names (src/navigation/
-// MatildaDrawer.tsx) instead of the web app's page-switch keys.
 const LINK_PAGE_TO_ROUTE: Record<string, string> = {
   dashboard: 'Dashboard',
   progress: 'Progress',
@@ -97,9 +93,6 @@ function parseCoachReply(raw: string): ParsedReply {
   return { text, link };
 }
 
-// Renders one line as a Text with **bold** spans turned into real bold,
-// matching CoachChatPanel.tsx's renderBoldSpans -- RN nests <Text> for
-// inline styling rather than using <strong>.
 function BoldLine({ line, style }: { line: string; style: any }) {
   const parts = line.split(/\*\*(.+?)\*\*/g);
   return (
@@ -115,8 +108,6 @@ function BoldLine({ line, style }: { line: string; style: any }) {
   );
 }
 
-// Same "- "/"•"/"*" bullet-line detection as renderFormattedText, just
-// rendered as View rows instead of a real <ul>/<li>.
 function FormattedReply({ text, textColor, mutedColor }: { text: string; textColor: string; mutedColor: string }) {
   const lines = text.split('\n').filter((l) => l.trim() !== '');
   const nodes: React.ReactNode[] = [];
@@ -161,6 +152,14 @@ export default function AskIrisScreen({ navigation }: any) {
   const [inputValue, setInputValue] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
+  // Refs mirroring state for the voice-chat callback below, which closes
+  // over this render's values once and is called from event handlers
+  // that can fire long after -- same stale-closure concern documented at
+  // length in the web app's CoachChatPanel.tsx.
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     apiGet<UsageResponse>('/api/chatbot/usage-today')
@@ -172,42 +171,63 @@ export default function AskIrisScreen({ navigation }: any) {
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
   }, []);
 
+  // Shared by both the manual Send button and Voice Chat -- sends text,
+  // appends both sides of the exchange to the message list, and resolves
+  // with Iris's raw reply text (link token intact) so the caller can
+  // decide what to do with it (Voice Chat speaks the link-stripped
+  // version of it).
+  const sendText = useCallback(
+    async (text: string): Promise<string> => {
+      const userMessage: ChatMessage = { id: nextId(), role: 'user', content: text };
+      const nextMessages = [...messagesRef.current, userMessage];
+      setMessages(nextMessages);
+      scrollToEnd();
+
+      try {
+        const payload = nextMessages
+          .filter((m) => m.id !== 'welcome')
+          .map((m) => ({ role: m.role, content: m.content }));
+
+        const response = await apiPost<ChatResponse>('/api/chatbot/completions', {
+          messages: payload,
+          language: 'en',
+        });
+        const replyText = response?.message?.content || "I didn't get a response. Please try again.";
+        setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: replyText }]);
+        apiGet<UsageResponse>('/api/chatbot/usage-today').then(setUsage).catch(() => {});
+        scrollToEnd();
+        return replyText;
+      } catch (err: any) {
+        const errorText = err?.message || "I'm having trouble connecting right now.";
+        setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: errorText, isError: true }]);
+        scrollToEnd();
+        return errorText;
+      }
+    },
+    [scrollToEnd],
+  );
+
   const handleSend = useCallback(async () => {
     const text = inputValue.trim();
     if (!text || isSending) return;
-
-    const userMessage: ChatMessage = { id: nextId(), role: 'user', content: text };
-    const nextMessages = [...messages, userMessage];
-    setMessages(nextMessages);
     setInputValue('');
     setIsSending(true);
-    scrollToEnd();
-
     try {
-      const payload = nextMessages
-        .filter((m) => m.id !== 'welcome')
-        .map((m) => ({ role: m.role, content: m.content }));
-
-      const response = await apiPost<ChatResponse>('/api/chatbot/completions', {
-        messages: payload,
-        language: 'en',
-      });
-
-      setMessages((prev) => [
-        ...prev,
-        { id: nextId(), role: 'assistant', content: response?.message?.content || "I didn't get a response. Please try again." },
-      ]);
-      apiGet<UsageResponse>('/api/chatbot/usage-today').then(setUsage).catch(() => {});
-    } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
-        { id: nextId(), role: 'assistant', content: err?.message || "I'm having trouble connecting right now.", isError: true },
-      ]);
+      await sendText(text);
     } finally {
       setIsSending(false);
-      scrollToEnd();
     }
-  }, [inputValue, isSending, messages, scrollToEnd]);
+  }, [inputValue, isSending, sendText]);
+
+  // Voice Chat only ever speaks the link-stripped text, matching the web
+  // app's own speakCoachReply(parseCoachReply(response).text) -- a raw
+  // {{LINK:...}} token should never be read aloud.
+  const voiceChat = useVoiceChat({
+    onTranscriptReady: async (transcript) => {
+      const reply = await sendText(transcript);
+      return parseCoachReply(reply).text;
+    },
+  });
 
   const renderItem = ({ item }: { item: ChatMessage }) => {
     const isUser = item.role === 'user';
@@ -244,6 +264,9 @@ export default function AskIrisScreen({ navigation }: any) {
     );
   };
 
+  const voiceChatLabel =
+    voiceChat.phase === 'listening' ? 'Listening...' : voiceChat.phase === 'thinking' ? 'Thinking...' : voiceChat.phase === 'speaking' ? 'Iris speaking...' : 'Voice Chat';
+
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: colors.background }]}
@@ -251,6 +274,37 @@ export default function AskIrisScreen({ navigation }: any) {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       <SafeAreaView style={styles.flex} edges={['bottom']}>
+        {/* Voice Chat controls -- phone toggle + Keep Listening/Listen
+            Once switch, same pairing as the web app's header row. */}
+        <View style={[styles.voiceControls, { borderBottomColor: colors.backgroundSelected }]}>
+          <Pressable
+            style={[
+              styles.voiceChatButton,
+              voiceChat.voiceChatActive
+                ? { backgroundColor: '#ef5350' }
+                : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
+            ]}
+            onPress={voiceChat.toggleVoiceChat}
+          >
+            {voiceChat.voiceChatActive ? <PhoneOff size={16} color="#fff" /> : <Phone size={16} color={colors.accent} />}
+            <Text style={[styles.voiceChatLabel, { color: voiceChat.voiceChatActive ? '#fff' : colors.text }]}>
+              {voiceChatLabel}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={[styles.listenModeSwitch, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
+            onPress={() => voiceChat.setKeepListening((v) => !v)}
+          >
+            <Text style={[styles.listenModeOption, { color: voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: voiceChat.keepListening ? '700' : '500' }]}>
+              Keep Listening
+            </Text>
+            <Text style={[styles.listenModeOption, { color: !voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: !voiceChat.keepListening ? '700' : '500' }]}>
+              Listen Once
+            </Text>
+          </Pressable>
+        </View>
+
         <FlatList
           ref={listRef}
           data={messages}
@@ -277,18 +331,18 @@ export default function AskIrisScreen({ navigation }: any) {
         <View style={[styles.inputRow, { borderTopColor: colors.backgroundSelected, backgroundColor: colors.background }]}>
           <TextInput
             style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-            placeholder="Ask Iris anything..."
+            placeholder={voiceChat.voiceChatActive ? 'Voice Chat is listening -- just talk' : 'Ask Iris anything...'}
             placeholderTextColor={colors.textSecondary}
             value={inputValue}
             onChangeText={setInputValue}
             multiline
-            editable={!isSending}
+            editable={!isSending && !voiceChat.voiceChatActive}
             onSubmitEditing={handleSend}
           />
           <Pressable
-            style={[styles.sendButton, { backgroundColor: colors.accent }, (isSending || !inputValue.trim()) && styles.sendButtonDisabled]}
+            style={[styles.sendButton, { backgroundColor: colors.accent }, (isSending || !inputValue.trim() || voiceChat.voiceChatActive) && styles.sendButtonDisabled]}
             onPress={handleSend}
-            disabled={isSending || !inputValue.trim()}
+            disabled={isSending || !inputValue.trim() || voiceChat.voiceChatActive}
           >
             <Send size={18} color="#06161d" />
           </Pressable>
@@ -304,6 +358,36 @@ export default function AskIrisScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  voiceControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderBottomWidth: 1,
+  },
+  voiceChatButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  voiceChatLabel: { fontSize: 12.5, fontWeight: '700' },
+  listenModeSwitch: {
+    flex: 1,
+    flexDirection: 'row',
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 3,
+  },
+  listenModeOption: {
+    flex: 1,
+    fontSize: 11,
+    textAlign: 'center',
+    paddingVertical: 5,
+  },
   listContent: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.three, gap: Spacing.two },
   usageText: { fontSize: 11.5, textAlign: 'center', marginBottom: Spacing.two },
   bubbleRow: { flexDirection: 'row', justifyContent: 'flex-start', marginBottom: Spacing.one },
