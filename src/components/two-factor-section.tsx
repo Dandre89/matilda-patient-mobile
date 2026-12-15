@@ -5,18 +5,13 @@
 // on purpose: enabling 2FA here without a way to enter the code at
 // login would lock the next sign-in out of the app entirely.
 //
-// Scoped down from web for v1: no QR code image. Web generates one via
-// the `qrcode` npm package rendered straight to a <canvas>/data URL --
-// there's no React Native equivalent of that without adding a new
-// dependency (e.g. react-native-qrcode-svg, which itself needs nothing
-// native beyond react-native-svg, already installed -- so it would only
-// need Darren to run `npm install`, not a new EAS build, but that's
-// still a real extra step worth a deliberate pass rather than folding
-// into this one). The secret is shown instead as plain, selectable text
-// with instructions to enter it manually -- every real authenticator
-// app (Google Authenticator, Authy, 1Password, etc.) supports typing a
-// secret in by hand as well as scanning a QR, so this is a fully
-// working enrollment path, just a slightly less convenient one.
+// Real QR code added 2026-12-15 (same session, closing the gap flagged
+// when this was first built): uses the exact same `qrcode` npm package
+// web's TwoFactorSettings.tsx already uses, via a small dependency-light
+// SVG renderer (qr-code.tsx) -- no RN-specific QR library, no native
+// module, just an `npm install` to pick up. The secret is still also
+// shown as plain, selectable text below the QR for manual entry, same
+// as web does alongside its own QR image.
 //
 // Same session-local "don't know enrollment status until we ask"
 // honesty as web's own version -- Cognito's MFA preference isn't
@@ -26,13 +21,16 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, useColorScheme } from 'react-native';
 import { ShieldCheck, ShieldOff } from 'lucide-react-native';
-import { associateSoftwareToken, verifySoftwareToken, setTotpMfaPreference } from '../api/cognitoMfa';
+import { associateSoftwareToken, verifySoftwareToken, setTotpMfaPreference, buildOtpAuthUri } from '../api/cognitoMfa';
 import { getAccessToken } from '../api/auth';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
+import QrCodeView from './qr-code';
+import { useAuth } from '../context/AuthContext';
 
 export default function TwoFactorSection() {
   const scheme = useColorScheme() ?? 'dark';
   const colors = Colors[scheme];
+  const { claims } = useAuth();
 
   const [enabled, setEnabled] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
@@ -118,8 +116,15 @@ export default function TwoFactorSection() {
       {enrolling && (
         <>
           <Text style={[styles.description, { color: colors.textSecondary }]}>
-            In your authenticator app (Google Authenticator, Authy, 1Password, etc.), add a new account and enter this code manually:
+            Scan this with your authenticator app (Google Authenticator, Authy, 1Password, etc.), or enter the code below manually:
           </Text>
+          {!!secret && (
+            <View style={styles.qrWrap}>
+              <View style={styles.qrCard}>
+                <QrCodeView value={buildOtpAuthUri(secret, claims?.email || 'you@matildawellness.com')} size={180} />
+              </View>
+            </View>
+          )}
           {!!secret && (
             <View style={[styles.secretBox, { backgroundColor: colors.background }]}>
               <Text selectable style={[styles.secretText, { color: colors.text }]}>{secret}</Text>
@@ -179,6 +184,8 @@ const styles = StyleSheet.create({
   card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
   description: { fontSize: 13, lineHeight: 18 },
   label: { fontSize: 12.5, marginTop: 2 },
+  qrWrap: { alignItems: 'center', marginVertical: 4 },
+  qrCard: { backgroundColor: '#ffffff', padding: 12, borderRadius: 12 },
   secretBox: { borderRadius: 8, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   secretText: { fontSize: 14, fontFamily: 'monospace', letterSpacing: 1 },
   codeInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 20, textAlign: 'center', letterSpacing: 6 },

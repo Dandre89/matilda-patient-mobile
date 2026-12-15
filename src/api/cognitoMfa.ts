@@ -53,3 +53,9 @@ export async function setTotpMfaPreference(accessToken: string, enabled: boolean
     SoftwareTokenMfaSettings: { Enabled: enabled, PreferredMfa: enabled },
   });
 }
+
+/** Builds the standard otpauth:// URI an authenticator app's QR scanner
+ *  expects -- same shape as web's own utils/cognitoMfa.ts#buildOtpAuthUri. */
+export function buildOtpAuthUri(secret: string, accountEmail: string, issuer = 'MATILDA'): string {
+  return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(accountEmail)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}`;
+}
