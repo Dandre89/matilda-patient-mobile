@@ -40,6 +40,17 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "a9ed7a77-c846-412e-9225-17afd823d7bd"
+      }
+    },
+    "owner": "dandre89"
   }
 }
