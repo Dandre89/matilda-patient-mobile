@@ -1,0 +1,161 @@
+// Direct, unauthenticated calls to Cognito's own regional identity-
+// provider endpoint -- the exact same approach the patient web app's
+// Login.tsx uses (see that file's own extensive comment history on why:
+// Cognito's OAuth2 /oauth2/token endpoint has no "password" grant, but
+// the native InitiateAuth action, reached here, supports
+// USER_PASSWORD_AUTH directly). No AWS SDK needed, just fetch -- fully
+// portable from the web app to React Native with no new dependency.
+//
+// Tokens are stored in expo-secure-store (the OS keychain/keystore),
+// not AsyncStorage -- these are real auth credentials, not UI prefs.
+
+import * as SecureStore from 'expo-secure-store';
+import { COGNITO_CLIENT_ID, COGNITO_IDP_ENDPOINT } from './config';
+
+const KEY_ACCESS_TOKEN = 'matilda_access_token';
+const KEY_ID_TOKEN = 'matilda_id_token';
+const KEY_REFRESH_TOKEN = 'matilda_refresh_token';
+const KEY_EXPIRES_AT = 'matilda_expires_at';
+
+export interface IdTokenClaims {
+  sub?: string;
+  email?: string;
+  email_verified?: boolean;
+  [key: string]: unknown;
+}
+
+export interface LoginResult {
+  status: 'success' | 'mfa_required' | 'challenge' | 'error';
+  claims?: IdTokenClaims;
+  mfaSession?: string;
+  challengeName?: string;
+  message?: string;
+}
+
+// Self-contained base64 decode (no atob/Buffer dependency, so it works
+// the same on every RN/Hermes version without relying on a polyfill
+// being present) -- used only to read the ID token's JWT payload.
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function base64Decode(input: string): string {
+  let output = '';
+  let buffer = 0;
+  let bits = 0;
+  for (const char of input.replace(/[^A-Za-z0-9+/]/g, '')) {
+    const value = BASE64_CHARS.indexOf(char);
+    if (value === -1) continue;
+    buffer = (buffer << 6) | value;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      output += String.fromCharCode((buffer >> bits) & 0xff);
+    }
+  }
+  return output;
+}
+
+function decodeIdTokenClaims(idToken: string): IdTokenClaims {
+  try {
+    const payload = idToken.split('.')[1];
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const binary = base64Decode(base64);
+    const json = decodeURIComponent(
+      binary
+        .split('')
+        .map((c: string) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))
+        .join(''),
+    );
+    return JSON.parse(json);
+  } catch {
+    // Malformed/unexpected token shape -- fail soft to an empty profile
+    // rather than blocking sign-in over a cosmetic field.
+    return {};
+  }
+}
+
+async function storeTokens(result: {
+  AccessToken: string;
+  IdToken: string;
+  RefreshToken?: string;
+  ExpiresIn: number;
+}): Promise<IdTokenClaims> {
+  const expiresAt = Math.floor(Date.now() / 1000) + result.ExpiresIn;
+  await SecureStore.setItemAsync(KEY_ACCESS_TOKEN, result.AccessToken);
+  await SecureStore.setItemAsync(KEY_ID_TOKEN, result.IdToken);
+  if (result.RefreshToken) {
+    await SecureStore.setItemAsync(KEY_REFRESH_TOKEN, result.RefreshToken);
+  }
+  await SecureStore.setItemAsync(KEY_EXPIRES_AT, String(expiresAt));
+  return decodeIdTokenClaims(result.IdToken);
+}
+
+export async function login(email: string, password: string): Promise<LoginResult> {
+  try {
+    const response = await fetch(COGNITO_IDP_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-amz-json-1.1',
+        'X-Amz-Target': 'AWSCognitoIdentityProviderService.InitiateAuth',
+      },
+      body: JSON.stringify({
+        AuthFlow: 'USER_PASSWORD_AUTH',
+        ClientId: COGNITO_CLIENT_ID,
+        AuthParameters: { USERNAME: email, PASSWORD: password },
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      // Cognito's InitiateAuth errors come back as {__type, message} --
+      // e.g. NotAuthorizedException ("Incorrect username or password").
+      return { status: 'error', message: data.message || data.__type || 'Authentication failed' };
+    }
+
+    const result = data.AuthenticationResult;
+    if (result?.AccessToken) {
+      const claims = await storeTokens(result);
+      return { status: 'success', claims };
+    }
+    if (data.ChallengeName === 'SOFTWARE_TOKEN_MFA') {
+      // Account has 2FA enabled -- password checked out, caller should
+      // prompt for the device-authenticator code next (not yet built in
+      // the mobile UI -- v1 scope is plain email/password; this return
+      // shape leaves room to add it without changing this function).
+      return { status: 'mfa_required', mfaSession: data.Session };
+    }
+    if (data.ChallengeName) {
+      return {
+        status: 'challenge',
+        challengeName: data.ChallengeName,
+        message: `This account needs an extra step (${data.ChallengeName}) this app can't handle yet. Please contact support.`,
+      };
+    }
+    return { status: 'error', message: 'Unexpected response from sign-in.' };
+  } catch (err: any) {
+    return { status: 'error', message: err?.message || 'Could not reach the sign-in service.' };
+  }
+}
+
+export async function logout(): Promise<void> {
+  await Promise.all([
+    SecureStore.deleteItemAsync(KEY_ACCESS_TOKEN),
+    SecureStore.deleteItemAsync(KEY_ID_TOKEN),
+    SecureStore.deleteItemAsync(KEY_REFRESH_TOKEN),
+    SecureStore.deleteItemAsync(KEY_EXPIRES_AT),
+  ]);
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  return SecureStore.getItemAsync(KEY_ACCESS_TOKEN);
+}
+
+export async function isLoggedIn(): Promise<boolean> {
+  const token = await SecureStore.getItemAsync(KEY_ACCESS_TOKEN);
+  const expiresAt = await SecureStore.getItemAsync(KEY_EXPIRES_AT);
+  if (!token || !expiresAt) return false;
+  // Not yet handling silent refresh via the stored refresh token -- v1
+  // scope is a plain session that expires and asks the user to sign in
+  // again, matching the simplest safe behavior. Refresh-token exchange
+  // is a small, separate addition for later once the core app works.
+  return Date.now() / 1000 < Number(expiresAt);
+}

@@ -1,6 +1,8 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
+ * MATILDA's brand palette -- same dark navy/teal tokens used across the
+ * patient web app (Ocean theme), clinician console, and admin console.
+ * Kept in the same light/dark shape the Expo starter already used so
+ * ThemeProvider/useColorScheme keep working unchanged.
  */
 
 import '@/global.css';
@@ -9,18 +11,22 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#0f2733',
+    background: '#f3f7f9',
+    backgroundElement: '#eaf2f5',
+    backgroundSelected: '#d9e8ec',
+    textSecondary: '#4f6b78',
+    accent: '#0097a7',
+    accentDim: '#0097a7',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#eef4f7',
+    background: '#0a1826',
+    backgroundElement: '#122a3d',
+    backgroundSelected: '#1a3750',
+    textSecondary: '#9fb6c7',
+    accent: '#22c7dc',
+    accentDim: '#1a8fa0',
   },
 } as const;
 
@@ -28,13 +34,9 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
