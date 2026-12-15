@@ -41,6 +41,7 @@ import DailyProgressScreen from '../components/daily-progress-screen';
 import SettingsScreen from '../components/settings-screen';
 import SleepScreen from '../components/sleep-screen';
 import AccountScreen from '../components/account-screen';
+import ChartsScreen from '../components/charts-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
@@ -49,7 +50,6 @@ import { Colors, Spacing } from '../constants/theme';
 const Drawer = createDrawerNavigator();
 
 const DocumentsScreen = () => <ComingSoonScreen title="My Documents" />;
-const ChartsScreen = () => <ComingSoonScreen title="Charts & Metrics" />;
 
 const MENU_ITEMS = [
   { name: 'Dashboard', label: 'Dashboard', icon: LayoutDashboard, component: DashboardScreen },
