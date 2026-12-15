@@ -18,7 +18,19 @@ import {
   useSpeechRecognitionEvent,
 } from 'expo-speech-recognition';
 import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from 'expo-audio';
+import * as SecureStore from 'expo-secure-store';
 import { fetchSpeechAudioUri } from '../api/speech';
+
+// Persisted across screens/app restarts via the same SecureStore module
+// already linked for auth tokens -- reused here rather than pulling in a
+// new storage dependency for one boolean. Darren's report (2026-12-15):
+// switching to Ask Iris and refreshing always showed Keep Listening again
+// even after he'd explicitly left it on Listen Once -- confirmed by
+// reading this hook, `keepListening` was plain in-memory useState with no
+// read/write to anything persistent at all, so every fresh mount of
+// ask-iris-screen.tsx (which recreates this hook) silently reset back to
+// the `true` default.
+const KEEP_LISTENING_KEY = 'matilda_voice_chat_keep_listening';
 
 export type VoiceChatPhase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
@@ -32,7 +44,7 @@ interface UseVoiceChatOptions {
 
 export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   const [phase, setPhase] = useState<VoiceChatPhase>('idle');
-  const [keepListening, setKeepListening] = useState(true);
+  const [keepListening, setKeepListeningState] = useState(true);
 
   // Refs, not state -- read inside event handlers/async callbacks where
   // a stale closure over state would otherwise see an outdated value
@@ -41,6 +53,32 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   const keepListeningRef = useRef(true);
   const transcriptRef = useRef('');
   const playerRef = useRef<AudioPlayer | null>(null);
+
+  // Load the saved preference once on mount, after the `true` default has
+  // already rendered -- a split-second flash of the default before the
+  // real value loads is preferable to blocking the whole screen on a
+  // SecureStore read.
+  useEffect(() => {
+    SecureStore.getItemAsync(KEEP_LISTENING_KEY)
+      .then((stored) => {
+        if (stored === 'false') {
+          setKeepListeningState(false);
+          keepListeningRef.current = false;
+        }
+      })
+      .catch(() => {
+        // No saved value yet, or storage unavailable -- the `true`
+        // default stands, same as a fresh install.
+      });
+  }, []);
+
+  const setKeepListening = useCallback((value: boolean) => {
+    setKeepListeningState(value);
+    SecureStore.setItemAsync(KEEP_LISTENING_KEY, String(value)).catch(() => {
+      // Best-effort -- a failed save just means the preference won't
+      // survive this one app restart, not a reason to block the toggle.
+    });
+  }, []);
 
   useEffect(() => {
     keepListeningRef.current = keepListening;

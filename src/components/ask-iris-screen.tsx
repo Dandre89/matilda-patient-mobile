@@ -294,7 +294,7 @@ export default function AskIrisScreen({ navigation }: any) {
 
           <Pressable
             style={[styles.listenModeSwitch, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
-            onPress={() => voiceChat.setKeepListening((v) => !v)}
+            onPress={() => voiceChat.setKeepListening(!voiceChat.keepListening)}
           >
             <Text style={[styles.listenModeOption, { color: voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: voiceChat.keepListening ? '700' : '500' }]}>
               Keep Listening
