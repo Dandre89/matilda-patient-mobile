@@ -3,7 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme, View, ActivityIndicator } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import MatildaDrawer from '@/navigation/MatildaDrawer';
 import LoginScreen from '@/components/login-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { Colors } from '@/constants/theme';
@@ -23,7 +23,7 @@ function Gate() {
     );
   }
 
-  return isAuthenticated ? <AppTabs /> : <LoginScreen />;
+  return isAuthenticated ? <MatildaDrawer /> : <LoginScreen />;
 }
 
 export default function TabLayout() {
