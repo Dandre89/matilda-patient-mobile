@@ -5,11 +5,21 @@
 // in InsightsContext.tsx), so toggling back to unread here is local-
 // display-only too, matching that behavior exactly rather than silently
 // diverging from it.
+//
+// Detailed-insight modal added 2026-12-15 (parity backlog item): same
+// "Physiological Analysis & Recommendations" section + category tip
+// cards (diet/activity/sleep, 3 bullets each) as web's own modal in
+// Insights.tsx, tip text ported verbatim from translations.ts's English
+// strings. target_page/action_label/detailed_message are real columns
+// this backend already writes (insights.service.js#createInsight) --
+// confirmed via grep which real target_page values exist
+// (activitylog/charts/foodlog/metrics/sleeptracking) before mapping
+// them to drawer routes.
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, useColorScheme } from 'react-native';
+import { View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, Modal, ScrollView, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Apple, Footprints, Moon, Lightbulb, AlertCircle, AlertTriangle, CheckCircle, Info } from 'lucide-react-native';
+import { Apple, Footprints, Moon, Lightbulb, AlertCircle, AlertTriangle, CheckCircle, Info, X, ChevronRight } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { Colors, Spacing } from '../constants/theme';
 
@@ -22,10 +32,54 @@ interface Insight {
   severity: InsightSeverity;
   title: string;
   message: string;
+  detailed_message?: string | null;
+  target_page?: string | null;
+  action_label?: string | null;
   read: boolean;
   created_at?: string;
 }
 interface Envelope<T> { success: boolean; data: T }
+
+// Same real target_page values this backend's createInsight() calls
+// actually use (confirmed via grep across every call site) mapped to
+// their matching drawer routes.
+const INSIGHT_TARGET_TO_ROUTE: Record<string, string> = {
+  activitylog: 'ActivityLog',
+  charts: 'Charts',
+  metrics: 'Charts',
+  foodlog: 'FoodLog',
+  sleeptracking: 'Sleep',
+};
+
+// Ported verbatim from the web app's translations.ts English strings
+// (dietTip1-3 / activityTip1-3 / sleepTip1-3) -- same category-specific
+// practical-tip cards shown in web's own detailed-insight modal.
+const CATEGORY_TIPS: Partial<Record<InsightCategory, { title: string; tips: string[] }>> = {
+  diet: {
+    title: '💡 Healthy Eating Practice',
+    tips: [
+      'Prioritize complex carbs (vegetables, whole grains) over simple sugars.',
+      'Always pair carbohydrates with a protein or healthy fat source.',
+      'Track daily calorie and macro breakdowns in your Food Log.',
+    ],
+  },
+  activity: {
+    title: '💡 Physical Activity Practice',
+    tips: [
+      'Aim for at least 150 minutes of moderate activity per week.',
+      'Break up sedentary hours with 2-3 minute micro-walks.',
+      'Log walks, workouts, and recreation in your Activity Log.',
+    ],
+  },
+  sleep: {
+    title: '💡 Sleep Hygiene Practice',
+    tips: [
+      'Maintain a consistent schedule even on weekends.',
+      'Keep your bedroom cool, dark, and device-free.',
+      'Review deep/REM cycles inside Sleep Tracking page regularly.',
+    ],
+  },
+};
 
 const TABS: { id: InsightCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -69,13 +123,14 @@ function SeverityIcon({ severity, size, color }: { severity: InsightSeverity; si
   }
 }
 
-export default function InsightsScreen() {
+export default function InsightsScreen({ navigation }: any) {
   const scheme = useColorScheme() ?? 'dark';
   const colors = Colors[scheme];
 
   const [insights, setInsights] = useState<Insight[]>([]);
   const [activeTab, setActiveTab] = useState<InsightCategory | 'all'>('all');
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedInsight, setSelectedInsight] = useState<Insight | null>(null);
 
   const load = useCallback(() => {
     return apiGet<Envelope<Insight[]>>('/api/insights')
@@ -91,6 +146,11 @@ export default function InsightsScreen() {
     setInsights((prev) => prev.map((ins) => (ins.id === id ? { ...ins, read: true } : ins)));
     apiPost(`/api/insights/${id}/read`).catch(() => {});
   }, []);
+
+  const openDetail = useCallback((insight: Insight) => {
+    setSelectedInsight(insight);
+    if (!insight.read) markRead(insight.id);
+  }, [markRead]);
 
   const markAllFilteredRead = useCallback(() => {
     const toMark = insights.filter((ins) => !ins.read && (activeTab === 'all' || ins.category === activeTab));
@@ -155,7 +215,7 @@ export default function InsightsScreen() {
                     { backgroundColor: colors.backgroundElement, borderLeftColor: severityColor },
                     !item.read && styles.cardUnread,
                   ]}
-                  onPress={() => !item.read && markRead(item.id)}
+                  onPress={() => openDetail(item)}
                 >
                   <View style={styles.cardHeader}>
                     <View style={[styles.categoryBadge, { backgroundColor: `${severityColor}1f` }]}>
@@ -179,6 +239,79 @@ export default function InsightsScreen() {
           />
         )}
       </SafeAreaView>
+
+      <Modal visible={!!selectedInsight} transparent animationType="fade" onRequestClose={() => setSelectedInsight(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.detailCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+            {selectedInsight && (() => {
+              const severityColor = SEVERITY_COLOR[selectedInsight.severity];
+              const tip = CATEGORY_TIPS[selectedInsight.category];
+              const route = selectedInsight.target_page ? INSIGHT_TARGET_TO_ROUTE[selectedInsight.target_page] : undefined;
+              return (
+                <>
+                  <View style={styles.detailHeader}>
+                    <View style={styles.detailHeaderText}>
+                      <View style={[styles.catTag, { backgroundColor: `${severityColor}26` }]}>
+                        <CategoryIcon category={selectedInsight.category} size={13} color={severityColor} />
+                        <Text style={[styles.catTagText, { color: severityColor }]}>{selectedInsight.category}</Text>
+                      </View>
+                      <Text style={[styles.detailTitle, { color: colors.text }]}>{selectedInsight.title}</Text>
+                    </View>
+                    <Pressable onPress={() => setSelectedInsight(null)} hitSlop={10}>
+                      <X size={20} color={colors.textSecondary} />
+                    </Pressable>
+                  </View>
+
+                  <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailScrollContent}>
+                    <View style={[styles.summaryBox, { backgroundColor: colors.backgroundElement }]}>
+                      <View style={styles.severityStatusRow}>
+                        <SeverityIcon severity={selectedInsight.severity} size={13} color={severityColor} />
+                        <Text style={[styles.statusLabel, { color: severityColor }]}>SEVERITY: {selectedInsight.severity.toUpperCase()}</Text>
+                      </View>
+                      <Text style={[styles.summaryText, { color: colors.text }]}>&ldquo;{selectedInsight.message}&rdquo;</Text>
+                    </View>
+
+                    <Text style={[styles.sectionHeading, { color: colors.text }]}>Physiological Analysis & Recommendations</Text>
+                    <Text style={[styles.sectionBody, { color: colors.textSecondary }]}>
+                      {selectedInsight.detailed_message || selectedInsight.message}
+                    </Text>
+
+                    {tip && (
+                      <View style={[styles.tipCard, { backgroundColor: colors.backgroundElement, borderColor: severityColor }]}>
+                        <Text style={[styles.tipTitle, { color: colors.text }]}>{tip.title}</Text>
+                        {tip.tips.map((t, i) => (
+                          <View key={i} style={styles.tipRow}>
+                            <Text style={[styles.tipBullet, { color: severityColor }]}>{'•'}</Text>
+                            <Text style={[styles.tipText, { color: colors.textSecondary }]}>{t}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </ScrollView>
+
+                  <View style={[styles.detailFooter, { borderTopColor: colors.backgroundSelected }]}>
+                    <Pressable style={[styles.footerCloseBtn, { backgroundColor: colors.backgroundElement }]} onPress={() => setSelectedInsight(null)}>
+                      <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '600' }}>Close details</Text>
+                    </Pressable>
+                    {!!route && (
+                      <Pressable
+                        style={[styles.footerActionBtn, { backgroundColor: colors.accent }]}
+                        onPress={() => {
+                          navigation?.navigate?.(route);
+                          setSelectedInsight(null);
+                        }}
+                      >
+                        <Text style={styles.footerActionText}>{selectedInsight.action_label || 'Try this now'}</Text>
+                        <ChevronRight size={14} color="#06161d" />
+                      </Pressable>
+                    )}
+                  </View>
+                </>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -211,4 +344,28 @@ const styles = StyleSheet.create({
   cardMessage: { fontSize: 13, lineHeight: 18 },
   severityRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   severityLabel: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: Spacing.three },
+  detailCard: { borderRadius: 18, borderWidth: 1, maxHeight: '82%', overflow: 'hidden' },
+  detailHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', padding: Spacing.three, gap: Spacing.two },
+  detailHeaderText: { flex: 1, gap: 6 },
+  catTag: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  catTagText: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
+  detailTitle: { fontSize: 17, fontWeight: '700' },
+  detailScroll: { paddingHorizontal: Spacing.three },
+  detailScrollContent: { paddingBottom: Spacing.three, gap: Spacing.three },
+  summaryBox: { borderRadius: 12, padding: Spacing.three, gap: 8 },
+  severityStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  statusLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
+  summaryText: { fontSize: 14, lineHeight: 20, fontStyle: 'italic' },
+  sectionHeading: { fontSize: 14, fontWeight: '700' },
+  sectionBody: { fontSize: 13.5, lineHeight: 20, marginTop: 4 },
+  tipCard: { borderRadius: 12, borderLeftWidth: 3, padding: Spacing.three, gap: 6 },
+  tipTitle: { fontSize: 13.5, fontWeight: '700', marginBottom: 2 },
+  tipRow: { flexDirection: 'row', gap: 6 },
+  tipBullet: { fontSize: 13, lineHeight: 19 },
+  tipText: { flex: 1, fontSize: 13, lineHeight: 19 },
+  detailFooter: { flexDirection: 'row', gap: Spacing.two, padding: Spacing.three, borderTopWidth: 1 },
+  footerCloseBtn: { flex: 1, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
+  footerActionBtn: { flex: 1, flexDirection: 'row', gap: 6, borderRadius: 10, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
+  footerActionText: { color: '#06161d', fontSize: 13.5, fontWeight: '700' },
 });
