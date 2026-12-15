@@ -157,6 +157,14 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
   const [inputValue, setInputValue] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
+  // Read once on mount so Iris's replies come back in the patient's
+  // actual saved language (settings.service.js's `language` field,
+  // 'en' | 'es' -- the backend already generates Spanish chat replies
+  // server-side when this is 'es', see settings-screen.tsx's own
+  // header comment for the full rationale). Kept in a ref, not state --
+  // nothing in this panel needs to re-render when it loads, the next
+  // sendText() call just needs the current value.
+  const languageRef = useRef<'en' | 'es'>('en');
   const messagesRef = useRef(messages);
   useEffect(() => {
     messagesRef.current = messages;
@@ -165,6 +173,13 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
   useEffect(() => {
     apiGet<UsageResponse>('/api/chatbot/usage-today')
       .then(setUsage)
+      .catch(() => {});
+    apiGet<{ language?: 'en' | 'es' }>('/api/settings')
+      .then((res) => {
+        if (res?.language === 'es' || res?.language === 'en') {
+          languageRef.current = res.language;
+        }
+      })
       .catch(() => {});
   }, []);
 
@@ -186,7 +201,7 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
 
         const response = await apiPost<ChatResponse>('/api/chatbot/completions', {
           messages: payload,
-          language: 'en',
+          language: languageRef.current,
         });
         const replyText = response?.message?.content || "I didn't get a response. Please try again.";
         setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: replyText }]);
