@@ -12,9 +12,9 @@
 // built.
 
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import {
   LayoutDashboard,
@@ -32,6 +32,7 @@ import {
   Sparkles,
 } from 'lucide-react-native';
 import DashboardScreen from '../app/index';
+import AskIrisScreen from '../components/ask-iris-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
@@ -39,7 +40,6 @@ import { Colors, Spacing } from '../constants/theme';
 
 const Drawer = createDrawerNavigator();
 
-const AskIrisScreen = () => <ComingSoonScreen title="Ask Iris" />;
 const InsightsScreen = () => <ComingSoonScreen title="Insights" />;
 const DocumentsScreen = () => <ComingSoonScreen title="My Documents" />;
 const AccountScreen = () => <ComingSoonScreen title="Account Management" />;
@@ -84,7 +84,7 @@ function CustomDrawerContent({ navigation, state }: any) {
     <View style={[styles.drawer, { backgroundColor: colors.background }]}>
       <SafeAreaView style={{ flex: 1 }}>
         <View style={[styles.brandRow, { borderBottomColor: colors.backgroundSelected }]}>
-          <Text style={[styles.brandMark, { color: colors.accent }]}>M</Text>
+          <Image source={require('../assets/matilda-logo.png')} style={styles.brandLogo} resizeMode="contain" />
           <Text style={[styles.brandName, { color: colors.text }]}>MATILDA</Text>
         </View>
 
@@ -137,12 +137,44 @@ function CustomDrawerContent({ navigation, state }: any) {
   );
 }
 
+// Recolors the entire React Navigation tree (header bar, title text,
+// drawer background/border) to MATILDA's own theme instead of React
+// Navigation's default blue -- it has no idea about this app's brand
+// otherwise, which is what showed up as a plain blue header.
+function useMatildaNavTheme() {
+  const scheme = useColorScheme() ?? 'dark';
+  const colors = Colors[scheme];
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  return {
+    ...base,
+    dark: scheme === 'dark',
+    colors: {
+      ...base.colors,
+      primary: colors.accent,
+      background: colors.background,
+      card: colors.background,
+      text: colors.text,
+      border: colors.backgroundSelected,
+      notification: colors.accent,
+    },
+  };
+}
+
 export default function MatildaDrawer() {
+  const navTheme = useMatildaNavTheme();
+  const scheme = useColorScheme() ?? 'dark';
+  const colors = Colors[scheme];
   return (
-    <NavigationContainer>
+    <NavigationContainer theme={navTheme}>
       <Drawer.Navigator
         drawerContent={(props) => <CustomDrawerContent {...props} />}
-        screenOptions={{ headerShown: true }}
+        screenOptions={{
+          headerShown: true,
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.text,
+          headerTitleStyle: { color: colors.text },
+          drawerStyle: { backgroundColor: colors.background },
+        }}
       >
         {MENU_ITEMS.map((item) => (
           <Drawer.Screen key={item.name} name={item.name} component={item.component} options={{ title: item.label }} />
@@ -163,7 +195,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.three,
     borderBottomWidth: 1,
   },
-  brandMark: { fontSize: 24, fontWeight: '800' },
+  brandLogo: { width: 40, height: 40 },
   brandName: { fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
   featuredButton: {
     flexDirection: 'row',
