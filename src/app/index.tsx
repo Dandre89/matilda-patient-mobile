@@ -145,8 +145,12 @@ export default function DashboardScreen() {
     if (stepsRes.status === 'fulfilled') setSteps(stepsRes.value?.data?.steps ?? 0);
     if (weightRes.status === 'fulfilled') setWeight(weightRes.value?.data ?? null);
     if (a1cRes.status === 'fulfilled') {
+      // GET /api/a1c returns rows ORDER BY date DESC (newest first,
+      // confirmed from a1c.service.js#listA1cLogs) -- the latest entry
+      // is rows[0], not the last element. Caught during an audit after
+      // a similar shape-mismatch crash in Activity Log.
       const rows = a1cRes.value?.data ?? [];
-      setA1c(rows.length > 0 ? rows[rows.length - 1] : null);
+      setA1c(rows.length > 0 ? rows[0] : null);
     }
     if (insightsRes.status === 'fulfilled') {
       setInsights((insightsRes.value?.data ?? []).slice(0, 3));

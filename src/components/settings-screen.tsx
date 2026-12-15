@@ -25,7 +25,11 @@ interface Settings {
   notifyDigestsReminders: boolean;
   shareCoachSummaryWithClinician: boolean;
 }
-interface Envelope<T> { success: boolean; data: T }
+// /api/settings is one of the few endpoints on this backend that does
+// NOT use the {success, data} envelope -- GET and POST both return the
+// settings object directly (settings.controller.js: res.json(settings)
+// / res.json(updated)). Confirmed by reading the controller, not
+// assumed -- this backend isn't 100% consistent about the envelope.
 
 function Row({
   label,
@@ -59,8 +63,8 @@ export default function SettingsScreen() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    apiGet<Envelope<Settings>>('/api/settings')
-      .then((res) => setSettings(res?.data ?? null))
+    apiGet<Settings>('/api/settings')
+      .then((res) => setSettings(res ?? null))
       .catch(() => {})
       .finally(() => setIsLoading(false));
   }, []);

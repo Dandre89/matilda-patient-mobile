@@ -78,10 +78,16 @@ export default function ActivityLogScreen() {
 
   const load = useCallback(() => {
     return Promise.allSettled([
-      apiGet<Envelope<ActivityEntry[]>>(`/api/activity/log?date=${today}`),
+      // Real response shape, confirmed from activity.controller.js:
+      // { success, data: { date, entries: [...] } } -- the array is
+      // nested one level deeper than Food Log's/Insights' own
+      // { data: [...] } shape. Treating the whole data object as the
+      // array (data ?? []) silently produced an object with no .map
+      // method, crashing the render the first time this screen opened.
+      apiGet<Envelope<{ date: string; entries: ActivityEntry[] }>>(`/api/activity/log?date=${today}`),
       apiGet<Envelope<{ date: string; steps: number }>>(`/api/steps?date=${today}`),
     ]).then(([actRes, stepsRes]) => {
-      if (actRes.status === 'fulfilled') setEntries(actRes.value?.data ?? []);
+      if (actRes.status === 'fulfilled') setEntries(actRes.value?.data?.entries ?? []);
       if (stepsRes.status === 'fulfilled') setSteps(stepsRes.value?.data?.steps ?? 0);
     });
   }, [today]);
