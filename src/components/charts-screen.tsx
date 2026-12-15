@@ -15,7 +15,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiGet } from '../api/client';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadow } from '../constants/theme';
 import TrendLineChart from './trend-line-chart';
 
 interface GlucoseReading { value: number; date: string; time: string }
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   rangeRow: { flexDirection: 'row', gap: 8 },
   rangeChip: { flex: 1, borderRadius: 999, paddingVertical: 9, alignItems: 'center' },
-  card: { borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  card: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
   cardTitle: { fontSize: 15, fontWeight: '700' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
 });

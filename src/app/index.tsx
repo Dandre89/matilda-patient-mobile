@@ -28,7 +28,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Droplet, Activity, Footprints, Scale, Calendar } from 'lucide-react-native';
 import { apiGet } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
-import { Colors, Spacing, MaxContentWidth } from '@/constants/theme';
+import { Colors, Spacing, MaxContentWidth, CardShadow } from '@/constants/theme';
 
 interface ActiveUser {
   firstName?: string;
@@ -321,6 +321,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   card: {
+    ...CardShadow,
     flexBasis: '47%',
     flexGrow: 1,
     borderRadius: 16,

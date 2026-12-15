@@ -21,7 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Moon } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadow } from '../constants/theme';
 
 type Quality = 'Excellent' | 'Good' | 'Fair' | 'Poor';
 interface SleepLog {
@@ -37,11 +37,15 @@ interface SleepLog {
 interface Envelope<T> { success: boolean; data: T }
 
 const QUALITIES: Quality[] = ['Excellent', 'Good', 'Fair', 'Poor'];
+// Exact match to the web app's own SleepTracking.tsx Recharts <Bar> fills
+// -- found and fixed 2026-12-15 (graphics pass): mobile had invented its
+// own different color set for these four stages instead of mirroring
+// web's real ones.
 const STAGE_COLORS: Record<'deep' | 'light' | 'rem' | 'awake', string> = {
-  deep: '#5c6bc0',
-  light: '#42a5f5',
-  rem: '#ab47bc',
-  awake: '#ef9a9a',
+  deep: '#3b82f6',
+  rem: '#8b5cf6',
+  light: '#00bcd4',
+  awake: '#fbbf24',
 };
 
 function todayDateString(): string {
@@ -265,7 +269,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
-  card: { borderRadius: 12, padding: Spacing.three, gap: 8 },
+  card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: 8 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardDate: { fontSize: 14, fontWeight: '700' },

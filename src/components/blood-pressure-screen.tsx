@@ -19,7 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, HeartPulse } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadow } from '../constants/theme';
 
 interface BpReading {
   id: number;
@@ -31,13 +31,17 @@ interface BpReading {
 }
 interface Envelope<T> { success: boolean; data: T }
 
-// Same AHA thresholds as utils/blood-pressure.ts, ported verbatim.
+// Same AHA thresholds as utils/blood-pressure.ts, ported verbatim. Colors
+// corrected 2026-12-15 (graphics pass) to match BloodPressure.css's real
+// .bp-category-good/-warning/-critical values exactly -- mobile had
+// invented a different, close-but-not-matching set (#66bb6a/#ffa726/
+// #ff5252) instead of web's actual #4caf50/#ff9800/#f44336.
 function classify(systolic: number, diastolic: number) {
-  if (systolic > 180 || diastolic > 120) return { label: 'Hypertensive Crisis', color: '#ff5252' };
-  if (systolic >= 140 || diastolic >= 90) return { label: 'High (Stage 2)', color: '#ff5252' };
-  if (systolic >= 130 || diastolic >= 80) return { label: 'High (Stage 1)', color: '#ffa726' };
-  if (systolic >= 120) return { label: 'Elevated', color: '#ffa726' };
-  return { label: 'Normal', color: '#66bb6a' };
+  if (systolic > 180 || diastolic > 120) return { label: 'Hypertensive Crisis', color: '#f44336' };
+  if (systolic >= 140 || diastolic >= 90) return { label: 'High (Stage 2)', color: '#f44336' };
+  if (systolic >= 130 || diastolic >= 80) return { label: 'High (Stage 1)', color: '#ff9800' };
+  if (systolic >= 120) return { label: 'Elevated', color: '#ff9800' };
+  return { label: 'Normal', color: '#4caf50' };
 }
 
 export default function BloodPressureScreen() {
@@ -207,7 +211,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
-  latestCard: { borderRadius: 14, padding: Spacing.three, gap: 4 },
+  latestCard: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: 4 },
   latestHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   latestLabel: { fontSize: 12.5 },
   latestValue: { fontSize: 28, fontWeight: '700' },

@@ -24,7 +24,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Footprints } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadow } from '../constants/theme';
 
 type ActivityCategory = 'walk' | 'workout' | 'recreation';
 type Intensity = 'Low' | 'Medium' | 'High';
@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
-  stepsCard: { borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  stepsCard: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
   stepsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepsValue: { fontSize: 16, fontWeight: '700' },
   stepsInputRow: { flexDirection: 'row', gap: Spacing.two },

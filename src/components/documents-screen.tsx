@@ -59,11 +59,15 @@ const CATEGORIES: { id: HealthRecord['recordType'] | 'all'; label: string; icon:
   { id: 'report', label: 'Reports', icon: ClipboardList },
 ];
 
+// Exact match to web's MyDocuments.css .doc-type-icon.<type> rules --
+// corrected 2026-12-15 (graphics pass): "report" was mistakenly using
+// the base/default icon color (#00bcd4, cyan) instead of its own real
+// dedicated color (#ff9800, orange).
 const TYPE_COLORS: Record<HealthRecord['recordType'], string> = {
   bloodwork: '#f44336',
   referral: '#9c27b0',
   prescription: '#4caf50',
-  report: '#00bcd4',
+  report: '#ff9800',
 };
 
 export default function DocumentsScreen() {

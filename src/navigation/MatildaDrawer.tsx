@@ -46,7 +46,7 @@ import DocumentsScreen from '../components/documents-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadowStrong } from '../constants/theme';
 
 const Drawer = createDrawerNavigator();
 
@@ -218,6 +218,7 @@ const styles = StyleSheet.create({
   brandLogo: { width: 40, height: 40 },
   brandName: { fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
   featuredButton: {
+    ...CardShadowStrong,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,

@@ -21,12 +21,20 @@ export const Colors = {
   },
   dark: {
     text: '#eef4f7',
-    background: '#0a1826',
+    // Corrected 2026-12-15 (graphics pass): background/accent were close
+    // approximations, not the literal brand hex. The web app's own
+    // index.css :root defaults (the base look before any Settings theme
+    // override) are the real target -- confirmed exact:
+    // --color-primary: #00bcd4, --color-secondary: #0097a7,
+    // --color-background: #0d1b2a. Every accent-colored element across
+    // the whole app inherits from this one token, so this single fix is
+    // the highest-impact step toward "closely mirror the desktop."
+    background: '#0d1b2a',
     backgroundElement: '#122a3d',
     backgroundSelected: '#1a3750',
     textSecondary: '#9fb6c7',
-    accent: '#22c7dc',
-    accentDim: '#1a8fa0',
+    accent: '#00bcd4',
+    accentDim: '#0097a7',
   },
 } as const;
 
@@ -65,3 +73,44 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+/**
+ * Real elevation for card-style elements, replacing React Native's
+ * flat-by-default `borderWidth`-only look with something closer to the
+ * web app's own `.metric-card`/`.account-card`-style depth (Dashboard.css:
+ * `box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.15)` + a soft border, on a
+ * translucent/blurred background). React Native has no `backdrop-filter`
+ * and iOS/Android render shadows through completely different APIs
+ * (the shadow family of props, or elevation, not one `boxShadow` string), so this is the closest
+ * honest equivalent rather than a literal port -- real shadow depth on
+ * iOS, Android's own `elevation` (which draws its own shadow and ignores
+ * the shadow* properties entirely) as the parity mechanism there.
+ * Added 2026-12-15 in a graphics pass specifically asked to bring mobile
+ * closer to web's visual depth -- previously every card across every
+ * screen was a flat 1px border with no shadow at all.
+ */
+export const CardShadow = Platform.select({
+  ios: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+  },
+  android: { elevation: 5 },
+  default: {},
+}) as object;
+
+// A stronger version for the single most prominent element on a screen
+// (a "latest reading" hero card, the featured Ask Iris button) -- same
+// spirit as web occasionally using a deeper shadow for one standout
+// element rather than applying the same weight everywhere.
+export const CardShadowStrong = Platform.select({
+  ios: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 22,
+  },
+  android: { elevation: 9 },
+  default: {},
+}) as object;

@@ -33,7 +33,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Search, Star, ChevronLeft } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadow } from '../constants/theme';
 import { FOOD_DATABASE, searchFoods, FoodItem as DbFoodItem } from '../data/foodDatabase';
 
 type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
-  totalsCard: { borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  totalsCard: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
   totalsRow: { flexDirection: 'row', gap: Spacing.three },
   totalStat: { flex: 1 },
   totalValue: { fontSize: 18, fontWeight: '700' },

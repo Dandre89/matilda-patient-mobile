@@ -28,7 +28,7 @@ import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, useCol
 import { ShieldCheck, ShieldOff } from 'lucide-react-native';
 import { associateSoftwareToken, verifySoftwareToken, setTotpMfaPreference } from '../api/cognitoMfa';
 import { getAccessToken } from '../api/auth';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadow } from '../constants/theme';
 
 export default function TwoFactorSection() {
   const scheme = useColorScheme() ?? 'dark';
@@ -176,7 +176,7 @@ export default function TwoFactorSection() {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
+  card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
   description: { fontSize: 13, lineHeight: 18 },
   label: { fontSize: 12.5, marginTop: 2 },
   secretBox: { borderRadius: 8, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },

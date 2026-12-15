@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2 } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadow } from '../constants/theme';
 import TwoFactorSection from './two-factor-section';
 
 interface EmergencyContact {
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  card: { borderRadius: 12, padding: Spacing.three, gap: Spacing.two, marginBottom: Spacing.two },
+  card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: Spacing.two, marginBottom: Spacing.two },
   contactCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
   infoLabel: { fontSize: 13 },

@@ -19,7 +19,7 @@
     "android": {
       "package": "com.activatedmobilesolutions.matilda",
       "adaptiveIcon": {
-        "backgroundColor": "#0a1826",
+        "backgroundColor": "#0d1b2a",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -41,7 +41,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0a1826",
+          "backgroundColor": "#0d1b2a",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
