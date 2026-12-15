@@ -37,6 +37,7 @@ import InsightsScreen from '../components/insights-screen';
 import FoodLogScreen from '../components/food-log-screen';
 import ActivityLogScreen from '../components/activity-log-screen';
 import BloodPressureScreen from '../components/blood-pressure-screen';
+import DailyProgressScreen from '../components/daily-progress-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
@@ -46,7 +47,6 @@ const Drawer = createDrawerNavigator();
 
 const DocumentsScreen = () => <ComingSoonScreen title="My Documents" />;
 const AccountScreen = () => <ComingSoonScreen title="Account Management" />;
-const ProgressScreen = () => <ComingSoonScreen title="Daily Progress" />;
 const SleepScreen = () => <ComingSoonScreen title="Sleep Tracking" />;
 const ChartsScreen = () => <ComingSoonScreen title="Charts & Metrics" />;
 const SettingsScreen = () => <ComingSoonScreen title="Settings" />;
@@ -56,7 +56,7 @@ const MENU_ITEMS = [
   { name: 'Insights', label: 'Insights', icon: Lightbulb, component: InsightsScreen, showBadge: true },
   { name: 'Documents', label: 'My Documents', icon: FileText, component: DocumentsScreen },
   { name: 'Account', label: 'Account', icon: UserCog, component: AccountScreen },
-  { name: 'Progress', label: 'Daily Progress', icon: TrendingUp, component: ProgressScreen },
+  { name: 'Progress', label: 'Daily Progress', icon: TrendingUp, component: DailyProgressScreen },
   { name: 'ActivityLog', label: 'Activity Log', icon: Activity, component: ActivityLogScreen },
   { name: 'Sleep', label: 'Sleep Tracking', icon: Moon, component: SleepScreen },
   { name: 'BloodPressure', label: 'Blood Pressure', icon: HeartPulse, component: BloodPressureScreen },
