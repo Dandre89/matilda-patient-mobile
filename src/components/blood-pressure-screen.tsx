@@ -3,8 +3,16 @@
 // verbatim, same thresholds). Readings are timestamp-keyed (not one per
 // day) since multiple readings a day -- morning/evening -- are normal
 // for blood pressure, same as the web app's own design.
+//
+// Trend chart + CSV export added 2026-12-15 (parity re-audit): web has
+// a 14-reading systolic/diastolic line chart (Recharts) and a CSV
+// download button -- neither existed on mobile. Chart hand-rolled with
+// react-native-svg (already linked for the 2FA QR code -- no new
+// native module) as two polylines, same colors as web's real
+// <Line stroke> values. CSV export via RN's core Share API, same
+// column order as web's own exportToCSV.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,11 +23,16 @@ import {
   Modal,
   ActivityIndicator,
   useColorScheme,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X, HeartPulse } from 'lucide-react-native';
+import Svg, { Polyline, Circle, Line as SvgLine } from 'react-native-svg';
+import { Plus, Trash2, X, HeartPulse, Download } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
+
+const SYSTOLIC_COLOR = '#e91e63';
+const DIASTOLIC_COLOR = '#00bcd4';
 
 interface BpReading {
   id: number;
@@ -42,6 +55,48 @@ function classify(systolic: number, diastolic: number) {
   if (systolic >= 130 || diastolic >= 80) return { label: 'High (Stage 1)', color: '#ff9800' };
   if (systolic >= 120) return { label: 'Elevated', color: '#ff9800' };
   return { label: 'Normal', color: '#4caf50' };
+}
+
+// Hand-rolled dual-line SVG trend chart -- same 14-point window, same
+// systolic/diastolic colors as web's real Recharts <Line>s.
+function TrendChart({
+  data,
+  gridColor,
+  labelColor,
+}: {
+  data: { label: string; systolic: number; diastolic: number }[];
+  gridColor: string;
+  labelColor: string;
+}) {
+  const W = 320;
+  const H = 150;
+  const padTop = 10;
+  const padBottom = 20;
+  const padX = 8;
+  const allValues = data.flatMap((d) => [d.systolic, d.diastolic]);
+  const min = Math.min(...allValues) - 5;
+  const max = Math.max(...allValues) + 5;
+  const range = Math.max(1, max - min);
+  const stepX = data.length > 1 ? (W - padX * 2) / (data.length - 1) : 0;
+  const xFor = (i: number) => padX + i * stepX;
+  const yFor = (v: number) => padTop + (1 - (v - min) / range) * (H - padTop - padBottom);
+
+  const sysPoints = data.map((d, i) => `${xFor(i)},${yFor(d.systolic)}`).join(' ');
+  const diaPoints = data.map((d, i) => `${xFor(i)},${yFor(d.diastolic)}`).join(' ');
+
+  return (
+    <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
+      <SvgLine x1={0} y1={H - padBottom} x2={W} y2={H - padBottom} stroke={gridColor} strokeWidth={1} />
+      <Polyline points={sysPoints} fill="none" stroke={SYSTOLIC_COLOR} strokeWidth={2} />
+      <Polyline points={diaPoints} fill="none" stroke={DIASTOLIC_COLOR} strokeWidth={2} />
+      {data.map((d, i) => (
+        <Circle key={`s${i}`} cx={xFor(i)} cy={yFor(d.systolic)} r={2.5} fill={SYSTOLIC_COLOR} />
+      ))}
+      {data.map((d, i) => (
+        <Circle key={`d${i}`} cx={xFor(i)} cy={yFor(d.diastolic)} r={2.5} fill={DIASTOLIC_COLOR} />
+      ))}
+    </Svg>
+  );
 }
 
 export default function BloodPressureScreen() {
@@ -94,6 +149,42 @@ export default function BloodPressureScreen() {
 
   const latest = readings[0];
 
+  // Last 14 readings, oldest first, for the trend chart -- same window
+  // and shape as web's own `trendData` memo in BloodPressure.tsx.
+  const trendData = useMemo(() => {
+    return [...readings]
+      .sort((a, b) => (a.measured_at < b.measured_at ? -1 : 1))
+      .slice(-14)
+      .map((r) => ({
+        label: new Date(r.measured_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        systolic: r.systolic,
+        diastolic: r.diastolic,
+      }));
+  }, [readings]);
+
+  const exportCsv = async () => {
+    const headers = ['Date', 'Time', 'Systolic', 'Diastolic', 'Pulse', 'Category', 'Notes'];
+    const rows = readings.map((r) => {
+      const d = new Date(r.measured_at);
+      const cat = classify(r.systolic, r.diastolic).label;
+      return [
+        d.toLocaleDateString(),
+        d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+        String(r.systolic),
+        String(r.diastolic),
+        r.pulse != null ? String(r.pulse) : '',
+        cat,
+        `"${(r.notes ?? '').replace(/"/g, '""')}"`,
+      ];
+    });
+    const csv = [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
+    try {
+      await Share.share({ message: csv, title: 'blood_pressure_logs.csv' });
+    } catch {
+      // User dismissed the share sheet.
+    }
+  };
+
   if (isLoading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }]}>
@@ -121,6 +212,29 @@ export default function BloodPressureScreen() {
             </View>
           ) : (
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No readings logged yet.</Text>
+          )}
+
+          {trendData.length > 1 && (
+            <View style={[styles.chartCard, CardShadow, { backgroundColor: colors.backgroundElement }]}>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Trend</Text>
+                <Pressable style={styles.exportButton} onPress={exportCsv} hitSlop={8}>
+                  <Download size={14} color={colors.accent} />
+                  <Text style={[styles.exportButtonText, { color: colors.accent }]}>Export CSV</Text>
+                </Pressable>
+              </View>
+              <TrendChart data={trendData} gridColor={colors.backgroundSelected} labelColor={colors.textSecondary} />
+              <View style={styles.chartLegend}>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: SYSTOLIC_COLOR }]} />
+                  <Text style={[styles.legendText, { color: colors.textSecondary }]}>Systolic</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: DIASTOLIC_COLOR }]} />
+                  <Text style={[styles.legendText, { color: colors.textSecondary }]}>Diastolic</Text>
+                </View>
+              </View>
+            </View>
           )}
 
           <View style={styles.sectionHeader}>
@@ -218,6 +332,13 @@ const styles = StyleSheet.create({
   latestUnit: { fontSize: 14, fontWeight: '500' },
   latestCategory: { fontSize: 13, fontWeight: '700' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
+  chartCard: { borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  exportButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  exportButtonText: { fontSize: 12, fontWeight: '700' },
+  chartLegend: { flexDirection: 'row', gap: 14 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
+  legendText: { fontSize: 11.5 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
