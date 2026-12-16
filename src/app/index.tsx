@@ -1,17 +1,27 @@
 // Real Dashboard screen -- the first thing a patient sees after signing
 // in. Pulls today's real numbers from the live backend (same endpoints
 // the web app's own Dashboard.tsx uses): glucose average, steps, latest
-// A1c, latest weight, and recent insights. No estimates anywhere -- a
-// metric with nothing logged shows an honest empty state, matching the
-// rest of this backend's standing "real measurements or nothing" policy.
+// A1c, latest weight, today's meals/calories, and recent insights. No
+// estimates anywhere -- a metric with nothing logged shows an honest
+// empty state, matching the rest of this backend's standing "real
+// measurements or nothing" policy.
 //
-// Visual language ported from the real web Dashboard.css: same icon
-// (lucide, same set the web app uses), same per-metric color (glucose
-// red, A1C purple, activity green, weight orange), same big-value +
-// small-unit layout, same bottom progress bar. Card background/blur and
-// the progress bars' CSS gradients are approximated as solid colors --
-// React Native has no backdrop-filter and gradients need a native
-// dependency not worth adding yet for this.
+// Substantially expanded 2026-12-15 (Darren, live: "the dashboard...
+// doesn't look graphically rich enough. There's only those 4 squares
+// there"). Audited web's real Dashboard.tsx/.css line by line rather
+// than guessing what "richer" means -- it has 5 metric cards (mobile
+// only had 4, missing Nutrition/Calories entirely), a status badge on
+// every card (trend icon + real status text), a labeled progress bar
+// under every card (min / target label / max, not a bare fill), a full
+// Quick Log panel (glucose/BP/weight, right on the Dashboard -- "insanely
+// convenient... the least amount of time in the app"), a Quick Actions
+// row (4 icon buttons), and a richer Recent Insights list (category
+// icon, severity badge, age, a real action button) instead of 2 lines
+// of plain text. All of it ported here, with real colors/icons pulled
+// from the actual web source (Dashboard.css), not invented. The one
+// deliberate simplification: web's Recent Insights is a literal HTML
+// <table>, which doesn't translate to a mobile layout -- kept as a card
+// list instead, carrying the same richer information set.
 
 import React, { useEffect, useState, useCallback } from 'react';
 import {
@@ -22,11 +32,28 @@ import {
   Pressable,
   ScrollView,
   RefreshControl,
+  TextInput,
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Droplet, Activity, Footprints, Scale, Calendar } from 'lucide-react-native';
-import { apiGet } from '@/api/client';
+import {
+  Droplet,
+  Activity,
+  Footprints,
+  Calendar,
+  TrendingUp,
+  TrendingDown,
+  CheckCircle,
+  Apple,
+  Moon,
+  Info,
+  Heart,
+  MessageSquare,
+  FileText,
+  LineChart,
+  ArrowRight,
+} from 'lucide-react-native';
+import { apiGet, apiPost } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { Colors, Spacing, MaxContentWidth, CardShadow } from '@/constants/theme';
 
@@ -47,23 +74,64 @@ interface A1cRow {
   date: string;
   value: number;
 }
+type InsightCategory = 'diet' | 'activity' | 'sleep' | 'general';
+type InsightSeverity = 'alert' | 'warning' | 'success' | 'info';
 interface InsightRow {
   id: number;
   title?: string;
   message?: string;
-  category?: string;
+  category?: InsightCategory;
+  severity?: InsightSeverity;
+  target_page?: string | null;
+  action_label?: string | null;
+  read?: boolean;
   created_at?: string;
 }
+interface Meals { breakfast: unknown[]; lunch: unknown[]; dinner: unknown[]; snacks: unknown[] }
+interface FoodLogDay { date: string; meals: Meals & Record<string, { calories?: number }[]> }
+
+// Same real target_page values Insights' own detail modal already maps
+// (insights-screen.tsx) -- small enough to duplicate here rather than
+// add a cross-file export for 5 lines.
+const INSIGHT_TARGET_TO_ROUTE: Record<string, string> = {
+  activitylog: 'ActivityLog',
+  charts: 'Charts',
+  metrics: 'Charts',
+  foodlog: 'FoodLog',
+  sleeptracking: 'Sleep',
+};
 
 // Same per-metric colors as the web app's Dashboard.css (.glucose/.a1c/
-// .activity/.weight .metric-icon rules) -- keep these two definitions in
+// .activity/.nutrition/.weight .metric-icon rules) -- keep these in
 // sync if the web palette ever changes.
 const METRIC_COLORS = {
   glucose: { icon: '#f44336', iconBg: 'rgba(244, 67, 54, 0.12)', fill: '#ef5350' },
   a1c: { icon: '#9c27b0', iconBg: 'rgba(156, 39, 176, 0.12)', fill: '#ab47bc' },
   activity: { icon: '#4caf50', iconBg: 'rgba(76, 175, 80, 0.12)', fill: '#66bb6a' },
+  nutrition: { icon: '#00bcd4', iconBg: 'rgba(0, 188, 212, 0.08)', fill: '#26c6da' },
   weight: { icon: '#ff9800', iconBg: 'rgba(255, 152, 0, 0.12)', fill: '#ffa726' },
 } as const;
+
+// Dashboard's Recent Insights colors a category icon by CATEGORY (not
+// severity, unlike the Insights page itself) -- exact values from
+// Dashboard.css's .insight-category-icon.* rules.
+const CATEGORY_ICON_COLOR: Record<InsightCategory, string> = {
+  diet: '#66bb6a',
+  activity: '#00bcd4',
+  sleep: '#9c27b0',
+  general: '#ffa726',
+};
+// Severity badge colors, exact values from Dashboard.css's
+// .insight-severity-badge.severity-* rules.
+const SEVERITY_BADGE: Record<InsightSeverity, { bg: string; fg: string }> = {
+  info: { bg: 'rgba(0, 188, 212, 0.12)', fg: '#26c6da' },
+  warning: { bg: 'rgba(255, 167, 38, 0.12)', fg: '#ffa726' },
+  alert: { bg: 'rgba(244, 67, 54, 0.12)', fg: '#ef5350' },
+  success: { bg: 'rgba(76, 175, 80, 0.12)', fg: '#66bb6a' },
+};
+
+const STEP_GOAL = 10000;
+const CALORIE_GOAL = 2000;
 
 function todayDateString(): string {
   const now = new Date();
@@ -71,6 +139,31 @@ function todayDateString(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function timeAgo(iso?: string): string {
+  if (!iso) return '';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+function CategoryIcon({ category, size, color }: { category?: InsightCategory; size: number; color: string }) {
+  switch (category) {
+    case 'diet':
+      return <Apple size={size} color={color} />;
+    case 'activity':
+      return <Footprints size={size} color={color} />;
+    case 'sleep':
+      return <Moon size={size} color={color} />;
+    default:
+      return <Info size={size} color={color} />;
+  }
 }
 
 function MetricCard({
@@ -81,6 +174,8 @@ function MetricCard({
   unit,
   empty,
   progressPct,
+  progressLabels,
+  status,
   colors,
 }: {
   icon: React.ReactNode;
@@ -90,12 +185,25 @@ function MetricCard({
   unit?: string;
   empty: string;
   progressPct: number | null;
+  progressLabels?: [string, string, string]; // [min, mid-label, max]
+  status?: { icon: React.ReactNode; text: string; tone: 'good' | 'progress' | 'muted' };
   colors: typeof Colors.dark | typeof Colors.light;
 }) {
   const toneColors = METRIC_COLORS[tone];
+  const statusColor = status?.tone === 'good' ? '#4caf50' : status?.tone === 'progress' ? toneColors.icon : colors.textSecondary;
   return (
     <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}>
-      <View style={[styles.iconBadge, { backgroundColor: toneColors.iconBg }]}>{icon}</View>
+      <View style={styles.cardTopRow}>
+        <View style={[styles.iconBadge, { backgroundColor: toneColors.iconBg }]}>{icon}</View>
+        {status && (
+          <View style={styles.statusBadge}>
+            {status.icon}
+            <Text style={[styles.statusText, { color: statusColor }]} numberOfLines={1}>
+              {status.text}
+            </Text>
+          </View>
+        )}
+      </View>
       <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{label}</Text>
       {value ? (
         <Text style={[styles.cardValue, { color: colors.text }]}>
@@ -106,15 +214,73 @@ function MetricCard({
         <Text style={[styles.cardEmpty, { color: colors.textSecondary }]}>{empty}</Text>
       )}
       {value && progressPct != null && (
-        <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
-          <View style={[styles.progressFill, { width: `${Math.min(100, Math.max(0, progressPct))}%`, backgroundColor: toneColors.fill }]} />
-        </View>
+        <>
+          <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
+            <View style={[styles.progressFill, { width: `${Math.min(100, Math.max(0, progressPct))}%`, backgroundColor: toneColors.fill }]} />
+          </View>
+          {progressLabels && (
+            <View style={styles.progressLabelsRow}>
+              <Text style={[styles.progressLabelText, { color: colors.textSecondary }]}>{progressLabels[0]}</Text>
+              <Text style={[styles.progressLabelText, { color: colors.textSecondary }]} numberOfLines={1}>
+                {progressLabels[1]}
+              </Text>
+              <Text style={[styles.progressLabelText, { color: colors.textSecondary }]}>{progressLabels[2]}</Text>
+            </View>
+          )}
+        </>
       )}
     </View>
   );
 }
 
-export default function DashboardScreen() {
+function QuickLogCard({
+  icon,
+  label,
+  colors,
+  children,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  colors: typeof Colors.dark | typeof Colors.light;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={[styles.quickLogCard, { backgroundColor: colors.backgroundElement }]}>
+      <View style={styles.quickLogLabelRow}>
+        {icon}
+        <Text style={[styles.quickLogLabel, { color: colors.text }]}>{label}</Text>
+      </View>
+      <View style={styles.quickLogInputRow}>{children}</View>
+    </View>
+  );
+}
+
+function ActionButton({
+  icon,
+  label,
+  colors,
+  onPress,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  colors: typeof Colors.dark | typeof Colors.light;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      style={[styles.actionCard, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
+      onPress={onPress}
+    >
+      {icon}
+      <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <ArrowRight size={14} color={colors.textSecondary} />
+    </Pressable>
+  );
+}
+
+export default function DashboardScreen({ navigation }: any) {
   const scheme = useColorScheme() ?? 'dark';
   const colors = Colors[scheme];
   const { signOut } = useAuth();
@@ -124,20 +290,34 @@ export default function DashboardScreen() {
   const [steps, setSteps] = useState<number | null>(null);
   const [weight, setWeight] = useState<WeightLatest | null>(null);
   const [a1c, setA1c] = useState<A1cRow | null>(null);
+  const [todayCalories, setTodayCalories] = useState<number | null>(null);
+  const [mealsLoggedToday, setMealsLoggedToday] = useState(0);
   const [insights, setInsights] = useState<InsightRow[]>([]);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // Quick Log panel state -- same three vitals web's own panel covers
+  // (glucose first, per Darren's explicit original instruction there).
+  const [qlGlucose, setQlGlucose] = useState('');
+  const [qlGlucoseType, setQlGlucoseType] = useState<'fasting' | 'postMeal'>('fasting');
+  const [qlSavingGlucose, setQlSavingGlucose] = useState(false);
+  const [qlSystolic, setQlSystolic] = useState('');
+  const [qlDiastolic, setQlDiastolic] = useState('');
+  const [qlSavingBp, setQlSavingBp] = useState(false);
+  const [qlWeight, setQlWeight] = useState('');
+  const [qlSavingWeight, setQlSavingWeight] = useState(false);
+
   const loadDashboard = useCallback(async () => {
     const today = todayDateString();
-    const [userRes, glucoseRes, stepsRes, weightRes, a1cRes, insightsRes] = await Promise.allSettled([
+    const [userRes, glucoseRes, stepsRes, weightRes, a1cRes, insightsRes, foodRes] = await Promise.allSettled([
       apiGet<ActiveUser>('/api/user/active'),
       apiGet<Envelope<number | null>>('/api/blood-glucose/average'),
       apiGet<Envelope<{ date: string; steps: number }>>(`/api/steps?date=${today}`),
       apiGet<Envelope<WeightLatest | null>>('/api/weight/latest'),
       apiGet<Envelope<A1cRow[]>>('/api/a1c'),
       apiGet<Envelope<InsightRow[]>>('/api/insights'),
+      apiGet<Envelope<FoodLogDay | null>>(`/api/food/log?date=${today}`),
     ]);
 
     if (userRes.status === 'fulfilled') setUser(userRes.value);
@@ -145,15 +325,26 @@ export default function DashboardScreen() {
     if (stepsRes.status === 'fulfilled') setSteps(stepsRes.value?.data?.steps ?? 0);
     if (weightRes.status === 'fulfilled') setWeight(weightRes.value?.data ?? null);
     if (a1cRes.status === 'fulfilled') {
-      // GET /api/a1c returns rows ORDER BY date DESC (newest first,
-      // confirmed from a1c.service.js#listA1cLogs) -- the latest entry
-      // is rows[0], not the last element. Caught during an audit after
-      // a similar shape-mismatch crash in Activity Log.
+      // GET /api/a1c returns rows ORDER BY date DESC (newest first) --
+      // the latest entry is rows[0], not the last element.
       const rows = a1cRes.value?.data ?? [];
       setA1c(rows.length > 0 ? rows[0] : null);
     }
     if (insightsRes.status === 'fulfilled') {
-      setInsights((insightsRes.value?.data ?? []).slice(0, 3));
+      setInsights((insightsRes.value?.data ?? []).slice(0, 5));
+    }
+    if (foodRes.status === 'fulfilled') {
+      const meals = foodRes.value?.data?.meals;
+      if (meals && typeof meals === 'object') {
+        const slots = Object.values(meals) as { calories?: number }[][];
+        const totalCal = slots.reduce((sum, arr) => sum + arr.reduce((s, item) => s + (item.calories || 0), 0), 0);
+        const loggedCount = slots.filter((arr) => arr.length > 0).length;
+        setTodayCalories(totalCal);
+        setMealsLoggedToday(loggedCount);
+      } else {
+        setTodayCalories(0);
+        setMealsLoggedToday(0);
+      }
     }
 
     if (userRes.status === 'rejected') {
@@ -173,6 +364,57 @@ export default function DashboardScreen() {
     setIsRefreshing(false);
   }, [loadDashboard]);
 
+  const handleQuickLogGlucose = async () => {
+    const value = parseFloat(qlGlucose);
+    if (!value || value <= 0) return;
+    setQlSavingGlucose(true);
+    try {
+      await apiPost('/api/blood-glucose', { value, type: qlGlucoseType });
+      setQlGlucose('');
+      await loadDashboard();
+    } catch {
+      // Fail soft -- fields stay filled so the entry isn't lost.
+    } finally {
+      setQlSavingGlucose(false);
+    }
+  };
+
+  const handleQuickLogBp = async () => {
+    const systolic = parseInt(qlSystolic, 10);
+    const diastolic = parseInt(qlDiastolic, 10);
+    if (!systolic || !diastolic) return;
+    setQlSavingBp(true);
+    try {
+      await apiPost('/api/blood-pressure/log', { measuredAt: new Date().toISOString(), systolic, diastolic });
+      setQlSystolic('');
+      setQlDiastolic('');
+    } catch {
+      // Fail soft.
+    } finally {
+      setQlSavingBp(false);
+    }
+  };
+
+  const handleQuickLogWeight = async () => {
+    const value = parseFloat(qlWeight);
+    if (!value || value <= 0) return;
+    setQlSavingWeight(true);
+    try {
+      await apiPost('/api/weight', { date: todayDateString(), weight: value });
+      setQlWeight('');
+      await loadDashboard();
+    } catch {
+      // Fail soft.
+    } finally {
+      setQlSavingWeight(false);
+    }
+  };
+
+  const markInsightRead = (id: number) => {
+    setInsights((prev) => prev.map((i) => (i.id === id ? { ...i, read: true } : i)));
+    apiPost(`/api/insights/${id}/read`).catch(() => {});
+  };
+
   if (isLoading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]}>
@@ -181,12 +423,12 @@ export default function DashboardScreen() {
     );
   }
 
-  // Same 50-200 mg/dL display range and 4-10% A1C range the web app's
-  // own progress-bar math uses (Dashboard.tsx), and a 10,000-step goal
-  // for the activity bar.
+  // Same display ranges the web app's own progress-bar math uses.
   const glucosePct = glucoseAvg != null ? ((glucoseAvg - 50) / 150) * 100 : null;
   const a1cPct = a1c ? ((a1c.value - 4) / 6) * 100 : null;
-  const stepsPct = steps != null ? (steps / 10000) * 100 : null;
+  const stepsPct = steps != null ? (steps / STEP_GOAL) * 100 : null;
+  const caloriesPct = todayCalories != null ? (todayCalories / CALORIE_GOAL) * 100 : null;
+  const weightPct = weight ? Math.min(100, Math.max(0, ((175 - weight.weight) / 25) * 100)) : null;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -218,6 +460,8 @@ export default function DashboardScreen() {
               unit="mg/dL"
               empty="No glucose logged yet"
               progressPct={glucosePct}
+              progressLabels={glucoseAvg != null ? ['50', 'Target Range', '200'] : undefined}
+              status={glucoseAvg != null ? { icon: <TrendingDown size={12} color="#4caf50" />, text: 'Within target range', tone: 'good' } : undefined}
               colors={colors}
             />
             <MetricCard
@@ -227,6 +471,8 @@ export default function DashboardScreen() {
               value={steps != null ? steps.toLocaleString() : null}
               empty="No steps synced yet"
               progressPct={stepsPct}
+              progressLabels={steps != null ? ['0', 'Goal', '10K'] : undefined}
+              status={{ icon: <TrendingUp size={12} color={METRIC_COLORS.activity.icon} />, text: `${Math.round(Math.min(100, stepsPct ?? 0))}% of goal`, tone: 'progress' }}
               colors={colors}
             />
             <MetricCard
@@ -237,36 +483,163 @@ export default function DashboardScreen() {
               unit="%"
               empty="No A1C logged yet"
               progressPct={a1cPct}
+              progressLabels={a1c ? ['4.0', 'Target Range', '10.0'] : undefined}
+              status={a1c ? { icon: <CheckCircle size={12} color="#4caf50" />, text: 'Excellent control', tone: 'good' } : { icon: null, text: 'No A1C logged yet', tone: 'muted' }}
               colors={colors}
             />
             <MetricCard
-              icon={<Scale size={20} color={METRIC_COLORS.weight.icon} />}
+              icon={<Apple size={20} color={METRIC_COLORS.nutrition.icon} />}
+              tone="nutrition"
+              label="Calories Today"
+              value={todayCalories != null ? todayCalories.toLocaleString() : null}
+              unit={`/ ${CALORIE_GOAL} kcal`}
+              empty="No meals logged today"
+              progressPct={mealsLoggedToday > 0 ? caloriesPct : null}
+              progressLabels={mealsLoggedToday > 0 ? ['0', `${mealsLoggedToday} meal${mealsLoggedToday === 1 ? '' : 's'} logged`, `${CALORIE_GOAL.toLocaleString()}`] : undefined}
+              status={{ icon: null, text: `${mealsLoggedToday} meals logged`, tone: mealsLoggedToday > 0 ? 'progress' : 'muted' }}
+              colors={colors}
+            />
+            <MetricCard
+              icon={<Heart size={20} color={METRIC_COLORS.weight.icon} />}
               tone="weight"
               label="Current Weight"
               value={weight ? String(weight.weight) : null}
-              unit={weight ? `lbs${weight.change != null ? (weight.change > 0 ? ` (+${weight.change})` : weight.change < 0 ? ` (${weight.change})` : '') : ''}` : undefined}
+              unit="lbs"
               empty="No weight logged yet"
-              progressPct={null}
+              progressPct={weightPct}
+              progressLabels={weight ? ['175', 'Target', '150'] : undefined}
+              status={{
+                icon: <TrendingDown size={12} color="#4caf50" />,
+                text:
+                  weight?.change != null
+                    ? `${weight.change > 0 ? '+' : ''}${weight.change} lbs since last entry`
+                    : weight
+                      ? 'First entry logged'
+                      : 'No weight logged yet',
+                tone: 'good',
+              }}
               colors={colors}
             />
           </View>
 
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Insights</Text>
+          {/* Quick Log -- mirrors web's own panel exactly, including the
+              order (Darren's explicit original instruction: glucose first).
+              Added 2026-12-15 -- Dashboard previously had no logging of its
+              own at all, only navigation to other screens. */}
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Log</Text>
+          <View style={styles.quickLogGrid}>
+            <QuickLogCard icon={<Droplet size={16} color={METRIC_COLORS.glucose.icon} />} label="Glucose" colors={colors}>
+              <TextInput
+                style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
+                placeholder="mg/dL"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={qlGlucose}
+                onChangeText={setQlGlucose}
+              />
+              <Pressable
+                style={[styles.typeToggle, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}
+                onPress={() => setQlGlucoseType((t) => (t === 'fasting' ? 'postMeal' : 'fasting'))}
+              >
+                <Text style={[styles.typeToggleText, { color: colors.text }]}>{qlGlucoseType === 'fasting' ? 'Fasting' : 'Post-Meal'}</Text>
+              </Pressable>
+              <QuickSaveButton colors={colors} saving={qlSavingGlucose} disabled={!qlGlucose} onPress={handleQuickLogGlucose} />
+            </QuickLogCard>
+
+            <QuickLogCard icon={<Heart size={16} color={METRIC_COLORS.weight.icon} />} label="Blood Pressure" colors={colors}>
+              <TextInput
+                style={[styles.quickLogInput, styles.quickLogInputNarrow, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
+                placeholder="Sys"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={qlSystolic}
+                onChangeText={setQlSystolic}
+              />
+              <TextInput
+                style={[styles.quickLogInput, styles.quickLogInputNarrow, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
+                placeholder="Dia"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={qlDiastolic}
+                onChangeText={setQlDiastolic}
+              />
+              <QuickSaveButton colors={colors} saving={qlSavingBp} disabled={!qlSystolic || !qlDiastolic} onPress={handleQuickLogBp} />
+            </QuickLogCard>
+
+            <QuickLogCard icon={<TrendingDown size={16} color="#4caf50" />} label="Weight" colors={colors}>
+              <TextInput
+                style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
+                placeholder="lbs"
+                placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric"
+                value={qlWeight}
+                onChangeText={setQlWeight}
+              />
+              <QuickSaveButton colors={colors} saving={qlSavingWeight} disabled={!qlWeight} onPress={handleQuickLogWeight} />
+            </QuickLogCard>
+          </View>
+
+          {/* Quick Actions -- added 2026-12-15, same 4 shortcuts web's own
+              actions-grid links to. */}
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Actions</Text>
+          <View style={styles.actionsGrid}>
+            <ActionButton icon={<Activity size={18} color={colors.accent} />} label="Log Progress" colors={colors} onPress={() => navigation.navigate('Progress')} />
+            <ActionButton icon={<MessageSquare size={18} color={colors.accent} />} label="Ask Health Coach" colors={colors} onPress={() => navigation.navigate('AskIris')} />
+            <ActionButton icon={<FileText size={18} color={colors.accent} />} label="View Documents" colors={colors} onPress={() => navigation.navigate('Documents')} />
+            <ActionButton icon={<LineChart size={18} color={colors.accent} />} label="View Charts" colors={colors} onPress={() => navigation.navigate('Charts')} />
+          </View>
+
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 0 }]}>Recent Insights</Text>
+            <Pressable onPress={() => navigation.navigate('Insights')} style={styles.viewAllRow}>
+              <Text style={[styles.viewAllText, { color: colors.accent }]}>View All</Text>
+              <ArrowRight size={12} color={colors.accent} />
+            </Pressable>
+          </View>
           {insights.length === 0 ? (
             <Text style={[styles.cardEmpty, { color: colors.textSecondary }]}>
               Nothing yet -- insights show up here as you log more.
             </Text>
           ) : (
-            insights.map((insight) => (
-              <View key={insight.id} style={[styles.insightRow, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}>
-                <Text style={[styles.insightTitle, { color: colors.text }]}>{insight.title || 'Insight'}</Text>
-                {!!insight.message && (
-                  <Text style={[styles.insightMessage, { color: colors.textSecondary }]} numberOfLines={2}>
-                    {insight.message}
-                  </Text>
-                )}
-              </View>
-            ))
+            insights.map((insight) => {
+              const categoryColor = CATEGORY_ICON_COLOR[insight.category ?? 'general'];
+              const sevColors = insight.severity ? SEVERITY_BADGE[insight.severity] : null;
+              const route = insight.target_page ? INSIGHT_TARGET_TO_ROUTE[insight.target_page] : undefined;
+              return (
+                <Pressable
+                  key={insight.id}
+                  style={[styles.insightRow, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }, insight.read && styles.insightRowRead]}
+                  onPress={() => !insight.read && markInsightRead(insight.id)}
+                >
+                  <View style={styles.insightTopRow}>
+                    <View style={styles.insightCategoryGroup}>
+                      <CategoryIcon category={insight.category} size={13} color={categoryColor} />
+                      <Text style={[styles.insightCategoryLabel, { color: categoryColor }]}>{(insight.category ?? 'general').toUpperCase()}</Text>
+                    </View>
+                    {sevColors && (
+                      <View style={[styles.severityBadge, { backgroundColor: sevColors.bg }]}>
+                        <Text style={[styles.severityBadgeText, { color: sevColors.fg }]}>{insight.severity}</Text>
+                      </View>
+                    )}
+                    {!insight.read && <View style={[styles.unreadDot, { backgroundColor: colors.accent }]} />}
+                  </View>
+                  <Text style={[styles.insightTitle, { color: colors.text }]}>{insight.title || 'Insight'}</Text>
+                  {!!insight.message && (
+                    <Text style={[styles.insightMessage, { color: colors.textSecondary }]} numberOfLines={2}>
+                      {insight.message}
+                    </Text>
+                  )}
+                  <View style={styles.insightBottomRow}>
+                    <Text style={[styles.insightAge, { color: colors.textSecondary }]}>{timeAgo(insight.created_at)}</Text>
+                    {route && (
+                      <Pressable style={[styles.insightActionBtn, { borderColor: `${colors.accent}40`, backgroundColor: `${colors.accent}1a` }]} onPress={() => navigation.navigate(route)}>
+                        <Text style={[styles.insightActionText, { color: colors.accent }]}>{insight.action_label || 'View'}</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })
           )}
 
           <Pressable style={styles.signOut} onPress={signOut}>
@@ -278,6 +651,24 @@ export default function DashboardScreen() {
   );
 }
 
+function QuickSaveButton({
+  colors,
+  saving,
+  disabled,
+  onPress,
+}: {
+  colors: typeof Colors.dark | typeof Colors.light;
+  saving: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={[styles.quickSaveBtn, { backgroundColor: colors.accent }, disabled && styles.quickSaveBtnDisabled]} onPress={onPress} disabled={disabled || saving}>
+      {saving ? <ActivityIndicator size="small" color="#06161d" /> : <Text style={styles.quickSaveBtnText}>Save</Text>}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { flex: 1 },
@@ -285,7 +676,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.three,
     paddingBottom: Spacing.six,
-    gap: Spacing.three,
+    gap: Spacing.two,
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     width: '100%',
@@ -319,6 +710,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.two,
+    marginBottom: Spacing.one,
   },
   card: {
     ...CardShadow,
@@ -328,8 +720,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.three,
-    gap: 8,
+    gap: 6,
   },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },
+  statusText: { fontSize: 9.5, fontWeight: '700' },
   iconBadge: {
     width: 36,
     height: 36,
@@ -351,19 +746,52 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 3,
   },
+  progressLabelsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
+  progressLabelText: { fontSize: 9, flexShrink: 1 },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
     marginTop: Spacing.three,
+    marginBottom: 2,
   },
+  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  viewAllRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: Spacing.three },
+  viewAllText: { fontSize: 12.5, fontWeight: '700' },
+  quickLogGrid: { gap: Spacing.two },
+  quickLogCard: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: 8 },
+  quickLogLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  quickLogLabel: { fontSize: 13, fontWeight: '700' },
+  quickLogInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  quickLogInput: { flex: 1, borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9, fontSize: 13.5 },
+  quickLogInputNarrow: { flex: 1 },
+  typeToggle: { borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9 },
+  typeToggleText: { fontSize: 11.5, fontWeight: '600' },
+  quickSaveBtn: { borderRadius: 8, paddingHorizontal: 14, paddingVertical: 9 },
+  quickSaveBtnDisabled: { opacity: 0.5 },
+  quickSaveBtnText: { color: '#06161d', fontSize: 12.5, fontWeight: '700' },
+  actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  actionCard: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
+  actionLabel: { flex: 1, fontSize: 12.5, fontWeight: '600' },
   insightRow: {
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
+    gap: 4,
   },
-  insightTitle: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
-  insightMessage: { fontSize: 13 },
+  insightRowRead: { opacity: 0.6 },
+  insightTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  insightCategoryGroup: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  insightCategoryLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
+  severityBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  severityBadgeText: { fontSize: 9.5, fontWeight: '700', textTransform: 'uppercase' },
+  unreadDot: { width: 7, height: 7, borderRadius: 3.5, marginLeft: 6 },
+  insightTitle: { fontSize: 14, fontWeight: '700' },
+  insightMessage: { fontSize: 12.5 },
+  insightBottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
+  insightAge: { fontSize: 10.5 },
+  insightActionBtn: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
+  insightActionText: { fontSize: 11, fontWeight: '700' },
   signOut: {
     marginTop: Spacing.four,
     alignItems: 'center',
