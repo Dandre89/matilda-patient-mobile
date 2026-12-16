@@ -2,6 +2,44 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Fixed: keyboard hiding bottom-sheet modals app-wide + real per-category color pass on Activity Log (2026-12-15, same thread as the splash-screen fix above)
+
+Two more live reports from Darren, same session. Both fixed:
+
+**Keyboard hiding modal content.** Darren: Food Log's "Add to Lunch/
+Dinner" sheet gets covered by the keyboard when typing. Confirmed the
+real cause and, rather than patch only the one screen he hit, grepped
+for every screen sharing the same bottom-sheet modal pattern WITH a
+text field -- found the identical bug on Activity Log, Blood Pressure,
+My Documents, and Sleep Tracking too (5 screens total). Every one of
+these modals was a plain `View` with `justifyContent: 'flex-end'` and
+no `KeyboardAvoidingView` -- nothing ever pushed the sheet above the
+keyboard once it opened. Fixed all 5 the same way (iOS: `behavior:
+'padding'`; Android: `undefined`, since Android's own
+`windowSoftInputMode` already resizes the screen by default).
+
+**Color pass on Activity Log.** Darren: "all over the desktop patient
+UI there are plenty of colors assisting icons for things like HIIT,
+different types of workout activities... use a little bit more color
+in the mobile app, but only use inspiration from the desktop app."
+Activity Log was the clear gap -- web colors every entry, preset, and
+category selector by type (walk cyan `#00bcd4`/Footprints, workout
+orange `#ff9800`/Dumbbell, recreation purple `#9c27b0`/Sparkles --
+exact values and icons pulled from `ActivityLog.tsx`'s real
+`getCategoryIcon()` and `.activity-icon.*` CSS), while mobile's whole
+screen was monochrome with no icon at all. New `CATEGORY_META` map
+applied to logged entries (a colored icon circle), the category
+selector in the Log Activity form (colored icon + tint when selected),
+and the Quick Logs presets (icon + colored left border). Also audited
+Charts & Metrics, My Documents, and Dashboard's existing per-metric
+colors against their real web sources while doing this pass -- all
+three already matched exactly from earlier work tonight, no further
+gaps found there.
+
+Both typechecked clean. No new native module in either -- pure
+layout/style changes, hot-reload, no rebuild needed.
+
+
 ## Graphics pass: fixed an invented danger-red color + Voice Chat's active-state visual treatment (2026-12-15, same thread as the Voice Chat fix above)
 
 Continuing Darren's "work on [voice]... as you work on another
