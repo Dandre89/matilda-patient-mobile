@@ -29,6 +29,7 @@ import { Send, ArrowRight, Phone, PhoneOff, X } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { Colors, Spacing } from '../constants/theme';
 import { useVoiceChat } from '../hooks/useVoiceChat';
+import AnimatedPressable from './animated-pressable';
 
 interface ChatMessage {
   id: string;
@@ -434,17 +435,27 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
           )}
         </Pressable>
 
-        <Pressable
+        <AnimatedPressable
+          scaleTo={0.97}
           style={[styles.listenModeSwitch, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
           onPress={() => voiceChat.setKeepListening(!voiceChat.keepListening)}
         >
-          <Text style={[styles.listenModeOption, compact && styles.listenModeOptionCompact, { color: voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: voiceChat.keepListening ? '700' : '500' }]}>
-            {compact ? 'Keep' : 'Keep Listening'}
+          {/* Clearer compact wording, 2026-12-16 (Darren: "the word keep
+              by itself... isn't really descriptive enough. And once
+              could be a little more elaborate as well"). Bare "Keep"/
+              "Once" read as cryptic before you've learned what the
+              toggle does; "Keep On"/"One Reply" each add just one word
+              of real context (stays on vs. handles one reply and stops)
+              while staying about as compact. numberOfLines={1} is a
+              safety net so a tight fit ellipsizes instead of wrapping
+              to a second line and breaking the pill's layout. */}
+          <Text numberOfLines={1} style={[styles.listenModeOption, compact && styles.listenModeOptionCompact, { color: voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: voiceChat.keepListening ? '700' : '500' }]}>
+            {compact ? 'Keep On' : 'Keep Listening'}
           </Text>
-          <Text style={[styles.listenModeOption, compact && styles.listenModeOptionCompact, { color: !voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: !voiceChat.keepListening ? '700' : '500' }]}>
-            {compact ? 'Once' : 'Listen Once'}
+          <Text numberOfLines={1} style={[styles.listenModeOption, compact && styles.listenModeOptionCompact, { color: !voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: !voiceChat.keepListening ? '700' : '500' }]}>
+            {compact ? 'One Reply' : 'Listen Once'}
           </Text>
-        </Pressable>
+        </AnimatedPressable>
       </View>
 
       <FlatList

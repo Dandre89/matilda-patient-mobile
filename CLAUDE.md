@@ -2,6 +2,35 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Ask Iris's compact "Keep/Once" toggle wording clarified (2026-12-16)
+
+Darren, on the floating Ask Iris popup: "the word keep by itself...
+isn't really descriptive enough. And once could be a little more
+elaborate as well."
+
+Confirmed the compact popup was abbreviating all the way down to bare
+"Keep"/"Once" (`coach-chat-panel.tsx`'s own `compact ? 'Keep' :
+'Keep Listening'` / `compact ? 'Once' : 'Listen Once'` -- the full
+screen already shows the complete "Keep Listening"/"Listen Once" labels,
+only the compact popup was this terse). Changed the compact labels to
+**"Keep On"** and **"One Reply"** -- each adds one real word of context
+(stays on vs. handles one reply and stops) over the bare original while
+staying about as compact, rather than the full "Keep Listening"/
+"Listen Once" which was the original reason this got abbreviated in the
+first place (fitting the floating popup's narrower width). Also added
+`numberOfLines={1}` to both labels as a safety net, so if the new
+wording is still tight on some device width, it ellipsizes instead of
+wrapping to a second line and breaking the pill's layout -- and swapped
+the switch itself onto the new `AnimatedPressable` for a bit of press
+feedback while in this area.
+
+`npx tsc --noEmit` clean. **Not visually verified** -- I can't see how
+much horizontal room the compact popup actually has, so worth Darren
+specifically confirming "Keep On" and "One Reply" both read cleanly on
+one line, not clipped or wrapped, in the floating popup specifically
+(the full-screen Ask Iris view is unaffected, it already showed the
+full long-form labels).
+
 ## Same "Invalid Date" bug on Charts & Metrics -- found and fixed in the ONE shared helper backing all 7 metric trend charts, plus a full app-wide sweep (2026-12-16)
 
 Darren, right after the Sleep Tracking fix: same "Invalid Date" text
