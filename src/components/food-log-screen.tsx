@@ -261,7 +261,7 @@ export default function FoodLogScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <View style={[styles.totalsCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.calorieRow}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Daily Summary</Text>
@@ -352,7 +352,7 @@ export default function FoodLogScreen() {
                   <Text style={[styles.customFoodRowText, { color: colors.accent }]}>Custom Food</Text>
                 </Pressable>
 
-                <ScrollView style={styles.pickerResults} keyboardShouldPersistTaps="handled">
+                <ScrollView showsVerticalScrollIndicator={false} style={styles.pickerResults} keyboardShouldPersistTaps="handled">
                   {myFoodsResults.length > 0 && (
                     <>
                       <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>MY FOODS</Text>

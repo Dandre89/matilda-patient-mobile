@@ -269,7 +269,7 @@ export default function InsightsScreen({ navigation }: any) {
                     </Pressable>
                   </View>
 
-                  <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailScrollContent}>
+                  <ScrollView showsVerticalScrollIndicator={false} style={styles.detailScroll} contentContainerStyle={styles.detailScrollContent}>
                     <View style={[styles.summaryBox, { backgroundColor: colors.backgroundElement }]}>
                       <View style={styles.severityStatusRow}>
                         <SeverityIcon severity={selectedInsight.severity} size={13} color={severityColor} />

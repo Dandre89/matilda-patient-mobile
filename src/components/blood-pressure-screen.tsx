@@ -208,7 +208,7 @@ export default function BloodPressureScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           {latest ? (
             <View style={[styles.latestCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.latestHeader}>

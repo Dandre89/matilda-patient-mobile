@@ -226,7 +226,7 @@ export default function ActivityLogScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <View style={[styles.stepsCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.stepsRow}>
               <Footprints size={20} color={colors.accent} />
@@ -350,7 +350,7 @@ export default function ActivityLogScreen() {
           style={styles.modalOverlay}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <ScrollView style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+          <ScrollView showsVerticalScrollIndicator={false} style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Log Activity</Text>
               <Pressable onPress={() => setFormOpen(false)} hitSlop={8}>

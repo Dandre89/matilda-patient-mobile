@@ -108,7 +108,7 @@ function CustomDrawerContent({ navigation, state }: any) {
           </Text>
         </Pressable>
 
-        <ScrollView style={styles.navList} contentContainerStyle={{ paddingBottom: Spacing.two }}>
+        <ScrollView showsVerticalScrollIndicator={false} style={styles.navList} contentContainerStyle={{ paddingBottom: Spacing.two }}>
           {MENU_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeRouteName === item.name;

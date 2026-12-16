@@ -240,7 +240,7 @@ export default function DocumentsScreen() {
           })}
         </ScrollView>
 
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               {filtered.length} record{filtered.length === 1 ? '' : 's'}

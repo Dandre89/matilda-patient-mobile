@@ -195,7 +195,7 @@ export default function DailyProgressScreen() {
             <ActivityIndicator color={colors.accent} />
           </View>
         ) : (
-          <ScrollView contentContainerStyle={styles.scrollContent}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               {isViewingToday ? "Today's" : dateKey} Checklist ({completedChecklist} of {CHECKLIST_CATALOG.length})
             </Text>

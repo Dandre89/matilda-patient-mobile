@@ -2,6 +2,69 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Scroll indicator hidden app-wide (real fix attempt #2); key-prop warning STILL not located despite 3 exhaustive automated sweeps -- needs the expanded warning text (2026-12-15, same evening, Darren's screenshot)
+
+Darren sent a fresh screenshot on Charts & Metrics (all-empty-data state,
+no chart actually rendered) showing both a persistent thin vertical line
+running the full height of the screen -- NOT at the true left edge, but
+inset -- and the key-prop LogBox warning banner, confirming neither the
+earlier "remove the nested horizontal ScrollView" fix nor the earlier
+"no missing key found" conclusion actually resolved what he's seeing.
+
+**Vertical line, real fix attempt #2.** Since this screenshot shows zero
+chart data (every card reads "No ... logged yet"), `TrendLineChart`
+never even renders in this exact view -- ruling out the earlier nested-
+ScrollView theory as the active cause here specifically. Checked every
+`<ScrollView>` in the app (`grep -rn "<ScrollView"`): none of the main
+page-level vertical ScrollViews set `showsVerticalScrollIndicator`
+anywhere, while every HORIZONTAL ScrollView in the app already
+consistently sets `showsHorizontalScrollIndicator={false}` (Daily
+Progress's date strip, Documents' category/type rows). That's a real,
+confirmed inconsistency -- vertical indicators were never deliberately
+hidden anywhere, horizontal ones always were. Rather than keep guessing
+at why the native indicator might be rendering in the wrong place (iOS's
+UIScrollView draws it natively; RN doesn't expose a way to reposition
+it, and nothing in this app forces RTL -- checked, no `I18nManager`
+usage anywhere), **hid it outright** on every main-content
+`showsVerticalScrollIndicator={false}` across all 12 files with a
+page-level ScrollView (index.tsx, account/activity-log/blood-pressure/
+charts/daily-progress/documents/food-log/insights/settings/sleep
+screens, MatildaDrawer's nav list) -- same design choice already applied
+consistently to every horizontal scroll in this app, and a guaranteed
+fix for the reported symptom regardless of its exact native root cause.
+
+**Key-prop warning: still not found, despite three separate exhaustive
+passes now (two before this entry, one just now).** This pass ran an
+automated script over every `.tsx` file in `src/` that finds every
+`.map(` call, balances its parens to extract the full callback body, and
+flags any whose body contains JSX (a `<Tag` pattern) but no `key=`/`key:`
+anywhere in that body -- **zero results across the whole app.** Also
+separately scanned for the other ways this exact warning can fire: raw
+JSX array literals (`[<Foo/>, ...]` not built via `.map()`),
+`React.Children`/`cloneElement` usage, and `Object.entries/keys/values`
+iteration anywhere followed by unkeyed JSX -- all came back clean too.
+Manually re-verified `charts-screen.tsx` and `trend-line-chart.tsx`
+(the two files touched most recently, most likely to have introduced
+this) line by line -- every map (gridlines, data points, axis labels,
+range chips) already has a `key`. Re-checked `MatildaDrawer.tsx` (the one
+component mounted on literally every screen, so a strong candidate for
+"shows up on Blood Pressure AND Charts") -- both `MENU_ITEMS.map()` calls
+there are also keyed correctly.
+
+**Given three independent static-analysis passes have found nothing,
+this needs the warning's own expanded/full text or component stack to
+actually locate it** -- tapping the LogBox banner (rather than its X) in
+the dev client normally expands to show which component/file is
+responsible, which is real diagnostic information nothing here can
+substitute for. Flagged to Darren rather than continuing to guess
+blindly a fourth time.
+
+`npx tsc --noEmit` clean. Not yet clicked through live -- worth Darren
+specifically confirming the vertical line is gone (should be, now that
+the indicator's hidden outright) and, if he can, tapping the warning
+banner itself (not its X) to get the expanded stack trace for the still-
+open key-prop question.
+
 ## Teal card-border pop pass extended to the rest of the app; Iris's own data gap found and fixed (2026-12-15, same evening, two more follow-up messages)
 
 Darren confirmed the teal-border pass above looked good and, separately,

@@ -254,7 +254,7 @@ export default function ChartsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.rangeRow}>
           {RANGES.map((r) => (
             <Pressable
