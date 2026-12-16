@@ -2,6 +2,42 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Voice Chat: fixed earpiece routing on later turns + sentence-chunked TTS for faster replies (2026-12-15, live bug report)
+
+Darren, live, trying Voice Chat on his phone: "still too quiet... I
+think it's still going through the earpiece instead of the
+speakerphone" + "Iris is a little slow to respond." Both real,
+confirmed by reading `useVoiceChat.ts`, both fixed -- see the file's
+own header comment for the full technical writeup, short version here:
+
+1. **Earpiece routing**: `shouldRouteThroughEarpiece: false` was only
+   ever applied once, at the moment Voice Chat is first toggled on.
+   `ExpoSpeechRecognitionModule.start()` -- called again at the start
+   of every single listening turn -- configures its own recording
+   AVAudioSession on iOS, which very plausibly resets that route
+   override each time. So the first reply might have sounded right,
+   every reply after the mic re-engaged for a second turn was likely
+   routing back to the quiet earpiece speaker. Fixed by factoring the
+   override into a `forceSpeakerRoute()` helper and re-applying it
+   immediately before every playback, not just once per session.
+2. **Slow replies**: the whole reply was synthesized as one TTS
+   request, so nothing played until the ENTIRE reply had finished
+   synthesizing server-side. Ported web's own fix for this exact
+   problem (`CoachChatPanel.tsx`'s `splitForSpeech`/`speakCoachReply` --
+   see that app's own CLAUDE.md, "Seventeenth follow-up"): split the
+   reply into sentences (decimal-safe, won't fracture "98.6"), fire
+   every sentence's synthesis request concurrently, play them back in
+   order as each one's audio actually arrives. Time-to-first-sound now
+   tracks the first (usually short) sentence, not the whole reply.
+
+Typechecked clean. No new native module -- pure change inside the
+already-linked hook, hot-reloads, no rebuild needed. **Not yet
+re-confirmed live** -- worth Darren specifically testing a multi-turn
+Voice Chat conversation (not just one exchange) and confirming the
+second and later replies come through the speaker at full volume, and
+that a longer reply starts speaking noticeably sooner than before.
+
+
 ## Blood Pressure, Activity Log, My Documents: three more real parity gaps found and closed in the same re-audit pass (2026-12-15, same thread as the Insights/Settings/Sleep/Daily-Progress entry above)
 
 Continuing Darren's "keep going... getting closer in parity each time"
