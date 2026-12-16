@@ -43,7 +43,7 @@ import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
 } from 'expo-speech-recognition';
-import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, setIsAudioActiveAsync, AudioPlayer } from 'expo-audio';
 import * as SecureStore from 'expo-secure-store';
 import { fetchSpeechAudioUri } from '../api/speech';
 
@@ -79,6 +79,25 @@ async function forceSpeakerRoute() {
     allowsRecording: true,
     shouldRouteThroughEarpiece: false,
   });
+  // A category change alone doesn't always make iOS re-evaluate the
+  // output route on a session that's already active (confirmed by
+  // reading expo-audio's own native setAudioMode -- it only calls
+  // AVAudioSession.setCategory on this path, never setActive). This is
+  // very likely why the earpiece fix above wasn't enough on its own:
+  // expo-speech-recognition leaves its OWN session active (its default
+  // config is actually playAndRecord+defaultToSpeaker too -- confirmed
+  // by reading its native source -- but under `.measurement` mode,
+  // which our category change doesn't touch since it never resets
+  // `mode`). Forcing a real deactivate-then-reactivate cycle makes iOS
+  // evaluate the route fresh under OUR category/options instead of
+  // whatever was already active.
+  try {
+    await setIsAudioActiveAsync(false);
+  } catch {
+    // Some states refuse deactivation (e.g. nothing was active) --
+    // harmless either way, we still reactivate next.
+  }
+  await setIsAudioActiveAsync(true);
 }
 
 export type VoiceChatPhase = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -221,11 +240,19 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     }
 
     setPhase('thinking');
+    // Start re-asserting the speaker route NOW, in parallel with the
+    // network round trip for the reply -- not right before playback.
+    // This gives the route change the whole "thinking" phase (often a
+    // second or more) to actually settle on iOS before any audio needs
+    // to come out, instead of racing it against playback starting
+    // immediately after.
+    const routePromise = forceSpeakerRoute();
     onTranscriptReady(transcript)
       .then(async (replyText) => {
         if (!activeRef.current) return;
         setPhase('speaking');
         try {
+          await routePromise;
           // Fire every sentence's synthesis request now, concurrently --
           // this is what lets sentence 2's audio be ready and waiting by
           // the time sentence 1 finishes playing, instead of only
