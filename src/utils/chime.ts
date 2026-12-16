@@ -104,29 +104,53 @@ function getChimeUri(key: string, frequencies: number[], toneMs: number, volume:
   return cachedChimeUris[key];
 }
 
-// Fire-and-forget -- a chime failure must never throw into, or block,
-// real Voice Chat functionality, same discipline as web's own
-// try/catch-wrapped playChime.
-async function playChime(key: string, frequencies: number[], toneMs: number, volume: number) {
+// Resolves once playback genuinely finishes (or at once, if nothing
+// could be played) -- never throws, never blocks real Voice Chat
+// functionality, same discipline as web's own try/catch-wrapped
+// playChime. Callers that need the chime to have actually finished
+// SOUNDING before doing anything else (see playStartListeningChime's
+// own comment) `await` this; callers that don't care can call it
+// without awaiting.
+async function playChime(key: string, frequencies: number[], toneMs: number, volume: number): Promise<void> {
   try {
     const uri = await getChimeUri(key, frequencies, toneMs, volume);
     if (!uri) return;
     const player = createAudioPlayer(uri);
-    player.addListener('playbackStatusUpdate', (status) => {
-      if (status.didJustFinish) {
-        try {
-          player.remove();
-        } catch {
-          // Already released -- fine.
+    await new Promise<void>((resolve) => {
+      player.addListener('playbackStatusUpdate', (status) => {
+        if (status.didJustFinish) {
+          try {
+            player.remove();
+          } catch {
+            // Already released -- fine.
+          }
+          resolve();
         }
-      }
+      });
+      player.play();
     });
-    player.play();
   } catch {
     // Never let a chime failure affect real voice functionality.
   }
 }
 
+// 2026-12-16, Darren's live follow-up: the "go ahead" chime was coming
+// through the quiet earpiece, not the speaker, even though the
+// "closing" chime and Iris's own replies correctly come through the
+// speaker. Real cause, confirmed by reading useVoiceChat.ts's own
+// existing comments on this exact class of bug: `startListening` calls
+// `ExpoSpeechRecognitionModule.start()` immediately after firing this
+// chime -- and that call configures its own recording AVAudioSession on
+// iOS (the same reset this file's header comment already documents for
+// playback), which can steal the route back before the chime's actual
+// audio has rendered through hardware, since starting a player and its
+// sound actually coming out aren't the same instant. The "closing"
+// chime never has this problem -- nothing calls recognition.start()
+// after it. Fixed at the call site in useVoiceChat.ts by awaiting this
+// function's playback-finished promise BEFORE calling
+// ExpoSpeechRecognitionModule.start(), so the chime is guaranteed to
+// have finished sounding, in the speaker route, before anything gets a
+// chance to reset it.
 export const playStartListeningChime = () => playChime('start', [660, 880], 90, 0.12);
 export const playStopListeningChime = () => playChime('stop', [440], 140, 0.12);
 export const playVoiceChatEndedChime = () => playChime('ended', [880, 660], 90, 0.12);

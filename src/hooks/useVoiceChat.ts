@@ -205,10 +205,27 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     if (wasActive) playVoiceChatEndedChime();
   }, [stopPlayback]);
 
-  const startListening = useCallback(() => {
+  // 2026-12-16, Darren's live follow-up: the "go ahead" chime was
+  // routing through the quiet earpiece instead of the speaker, even
+  // though the "closing" chime and Iris's own replies correctly use the
+  // speaker. Real cause: `ExpoSpeechRecognitionModule.start()` (below)
+  // configures its own recording AVAudioSession on iOS -- the exact
+  // same route-reset this file's header comment already documents --
+  // and it was being called essentially in the same tick as the chime,
+  // so recognition's own session setup could steal the route back
+  // before the chime's audio had actually rendered through hardware.
+  // Fixed by re-forcing the speaker route immediately before the chime
+  // (not relying on whatever route was already active, same "re-apply
+  // before every playback" discipline as the TTS path), then genuinely
+  // AWAITING the chime's own playback-finished promise before calling
+  // recognition.start() at all -- so the chime is guaranteed to have
+  // already finished sounding, in the speaker route, before anything
+  // gets a chance to reset it out from under it.
+  const startListening = useCallback(async () => {
     transcriptRef.current = '';
     setPhase('listening');
-    playStartListeningChime();
+    await forceSpeakerRoute();
+    await playStartListeningChime();
     ExpoSpeechRecognitionModule.start({
       lang: 'en-US',
       interimResults: true,
