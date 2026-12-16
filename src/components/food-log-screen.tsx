@@ -57,6 +57,7 @@ interface FoodItem {
   protein: number;
   carbs: number;
   fat: number;
+  fiber?: number;
 }
 type Meals = Record<MealType, FoodItem[]>;
 interface Envelope<T> { success: boolean; data: T }
@@ -78,7 +79,7 @@ const MEALS: { id: MealType; label: string; emoji: string }[] = [
   { id: 'snacks', label: 'Snacks', emoji: '🍎' },
 ];
 
-const DAILY_TARGETS = { calories: 2000, carbs: 250, protein: 150, fat: 65 };
+const DAILY_TARGETS = { calories: 2000, carbs: 250, protein: 150, fat: 65, fiber: 30 };
 
 const EMPTY_MEALS: Meals = { breakfast: [], lunch: [], dinner: [], snacks: [] };
 
@@ -113,7 +114,7 @@ export default function FoodLogScreen() {
   const [customFoods, setCustomFoods] = useState<CustomFood[]>([]);
   const [servingSource, setServingSource] = useState<ServingSource | null>(null);
   const [servings, setServings] = useState('1');
-  const [form, setForm] = useState({ name: '', calories: '', carbs: '', protein: '', fat: '' });
+  const [form, setForm] = useState({ name: '', calories: '', carbs: '', protein: '', fat: '', fiber: '' });
   const [saveToMyFoods, setSaveToMyFoods] = useState(true);
 
   useEffect(() => {
@@ -180,11 +181,12 @@ export default function FoodLogScreen() {
       carbs: Math.round(base.carbs * mult * 10) / 10,
       protein: Math.round(base.protein * mult * 10) / 10,
       fat: Math.round(base.fat * mult * 10) / 10,
+      fiber: Math.round((base.fiber ?? 0) * mult * 10) / 10,
     });
   };
 
   const openCustomForm = () => {
-    setForm({ name: '', calories: '', carbs: '', protein: '', fat: '' });
+    setForm({ name: '', calories: '', carbs: '', protein: '', fat: '', fiber: '' });
     setSaveToMyFoods(true);
     setPickerView('custom');
   };
@@ -198,6 +200,7 @@ export default function FoodLogScreen() {
       carbs: Number(form.carbs) || 0,
       protein: Number(form.protein) || 0,
       fat: Number(form.fat) || 0,
+      fiber: Number(form.fiber) || 0,
     };
     if (saveToMyFoods) {
       apiPost('/api/custom-foods', {
@@ -206,6 +209,7 @@ export default function FoodLogScreen() {
         protein: item.protein,
         carbs: item.carbs,
         fat: item.fat,
+        fiber: item.fiber,
       }).catch(() => {});
     }
     addItemToMeal(item);
@@ -237,10 +241,11 @@ export default function FoodLogScreen() {
         acc.carbs += item.carbs || 0;
         acc.protein += item.protein || 0;
         acc.fat += item.fat || 0;
+        acc.fiber += item.fiber || 0;
       });
       return acc;
     },
-    { calories: 0, carbs: 0, protein: 0, fat: 0 },
+    { calories: 0, carbs: 0, protein: 0, fat: 0, fiber: 0 },
   );
 
   if (isLoading) {
@@ -258,14 +263,23 @@ export default function FoodLogScreen() {
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={[styles.totalsCard, { backgroundColor: colors.backgroundElement }]}>
-            <View style={styles.totalsRow}>
-              <TotalStat label="Calories" value={totals.calories} target={DAILY_TARGETS.calories} colors={colors} />
-              <TotalStat label="Carbs (g)" value={totals.carbs} target={DAILY_TARGETS.carbs} colors={colors} />
+            <View style={styles.calorieRow}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Daily Summary</Text>
+              <Text style={[styles.calorieBadge, { color: colors.accent, backgroundColor: `${colors.accent}1a` }]}>
+                {Math.round(totals.calories)} / {DAILY_TARGETS.calories} kcal
+              </Text>
             </View>
-            <View style={styles.totalsRow}>
-              <TotalStat label="Protein (g)" value={totals.protein} target={DAILY_TARGETS.protein} colors={colors} />
-              <TotalStat label="Fat (g)" value={totals.fat} target={DAILY_TARGETS.fat} colors={colors} />
-            </View>
+            {/* Real per-macro colors ported from web's own FoodLog.tsx macro
+                bars (#60a5fa/#34d399/#fbbf24/#a78bfa) -- 2026-12-15, Darren's
+                explicit "use a little more color... inspiration from the
+                desktop app" request. Fiber is a real 4th tracked macro web
+                has that mobile never tracked at all before this -- the data
+                already existed in foodDatabase.ts, it just wasn't wired
+                through the add/save/totals path. */}
+            <MacroBar label="Protein" color="#60a5fa" value={totals.protein} target={DAILY_TARGETS.protein} colors={colors} />
+            <MacroBar label="Carbs" color="#34d399" value={totals.carbs} target={DAILY_TARGETS.carbs} colors={colors} />
+            <MacroBar label="Fat" color="#fbbf24" value={totals.fat} target={DAILY_TARGETS.fat} colors={colors} />
+            <MacroBar label="Fiber" color="#a78bfa" value={totals.fiber} target={DAILY_TARGETS.fiber} colors={colors} />
           </View>
 
           {MEALS.map((meal) => (
@@ -474,6 +488,14 @@ export default function FoodLogScreen() {
                     onChangeText={(v) => setForm((f) => ({ ...f, fat: v }))}
                   />
                 </View>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                  placeholder="Fiber (g, optional)"
+                  placeholderTextColor={colors.textSecondary}
+                  keyboardType="numeric"
+                  value={form.fiber}
+                  onChangeText={(v) => setForm((f) => ({ ...f, fiber: v }))}
+                />
 
                 <Pressable style={styles.checkboxRow} onPress={() => setSaveToMyFoods((v) => !v)}>
                   <View style={[styles.checkbox, { borderColor: colors.accent }, saveToMyFoods && { backgroundColor: colors.accent }]} />
@@ -496,13 +518,31 @@ export default function FoodLogScreen() {
   );
 }
 
-function TotalStat({ label, value, target, colors }: { label: string; value: number; target: number; colors: typeof Colors.dark | typeof Colors.light }) {
+function MacroBar({
+  label,
+  color,
+  value,
+  target,
+  colors,
+}: {
+  label: string;
+  color: string;
+  value: number;
+  target: number;
+  colors: typeof Colors.dark | typeof Colors.light;
+}) {
+  const pct = target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
   return (
-    <View style={styles.totalStat}>
-      <Text style={[styles.totalValue, { color: colors.text }]}>
-        {Math.round(value)} <Text style={[styles.totalTarget, { color: colors.textSecondary }]}>/ {target}</Text>
-      </Text>
-      <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>{label}</Text>
+    <View style={styles.macroRow}>
+      <View style={styles.macroMeta}>
+        <Text style={[styles.macroLabel, { color }]}>{label}</Text>
+        <Text style={[styles.macroValue, { color: colors.textSecondary }]}>
+          {Math.round(value)}g / {target}g
+        </Text>
+      </View>
+      <View style={[styles.macroBarTrack, { backgroundColor: colors.backgroundSelected }]}>
+        <View style={[styles.macroBarFill, { width: `${pct}%`, backgroundColor: color }]} />
+      </View>
     </View>
   );
 }
@@ -512,11 +552,15 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   totalsCard: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
-  totalsRow: { flexDirection: 'row', gap: Spacing.three },
-  totalStat: { flex: 1 },
-  totalValue: { fontSize: 18, fontWeight: '700' },
-  totalTarget: { fontSize: 13, fontWeight: '500' },
-  totalLabel: { fontSize: 11.5, marginTop: 2 },
+  sectionTitle: { fontSize: 15, fontWeight: '700' },
+  calorieRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
+  calorieBadge: { fontSize: 12.5, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  macroRow: { gap: 4 },
+  macroMeta: { flexDirection: 'row', justifyContent: 'space-between' },
+  macroLabel: { fontSize: 12.5, fontWeight: '700' },
+  macroValue: { fontSize: 11.5 },
+  macroBarTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  macroBarFill: { height: '100%', borderRadius: 3 },
   mealSection: { gap: Spacing.two },
   mealHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   mealTitle: { fontSize: 16, fontWeight: '700' },
