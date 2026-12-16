@@ -47,6 +47,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 
 type ActivityCategory = 'walk' | 'workout' | 'recreation';
@@ -353,9 +354,9 @@ export default function ActivityLogScreen() {
           <ScrollView showsVerticalScrollIndicator={false} style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Log Activity</Text>
-              <Pressable onPress={() => setFormOpen(false)} hitSlop={8}>
-                <X size={20} color={colors.textSecondary} />
-              </Pressable>
+              <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+                <X size={20} color={colors.text} strokeWidth={2.5} />
+              </AnimatedPressable>
             </View>
 
             <View style={styles.chipRow}>
@@ -484,6 +485,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.two },
+  closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },
   chipRow: { flexDirection: 'row', gap: Spacing.two, marginBottom: Spacing.two },
   chip: { flex: 1, borderRadius: 999, paddingVertical: 9, alignItems: 'center' },

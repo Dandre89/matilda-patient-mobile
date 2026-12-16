@@ -298,7 +298,14 @@ const styles = StyleSheet.create({
   dateChip: { width: 54, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', paddingVertical: 9, gap: 4 },
   dateChipTop: { fontSize: 10, fontWeight: '600', textAlign: 'center' },
   dateChipNum: { fontSize: 16, fontWeight: '700' },
-  scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
+  // FIXED 2026-12-16 (Darren: "some of the daily progress tasks with
+  // the checkboxes are stacked a little bit too close together...
+  // thinking maybe they should have a little bit more vertical
+  // spacing"). gap was Spacing.two (8px) between every row AND every
+  // section title -- bumped to Spacing.three (16px) for real breathing
+  // room between rows, matching his "more pop/more fluid" direction
+  // for this pass generally, not just a one-off number.
+  scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

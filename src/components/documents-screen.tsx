@@ -47,6 +47,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { Plus, Trash2, X, FileText, Activity, HeartPulse, Pill, ClipboardList, Download, Pencil, FolderInput } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import AnimatedPressable from './animated-pressable';
 import { API_BASE_URL } from '../api/config';
 import { getAccessToken } from '../api/auth';
 import { Colors, Spacing } from '../constants/theme';
@@ -313,9 +314,9 @@ export default function DocumentsScreen() {
           <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>{editingId ? 'Edit Record' : 'New Record'}</Text>
-              <Pressable onPress={() => setFormOpen(false)} hitSlop={8}>
-                <X size={20} color={colors.textSecondary} />
-              </Pressable>
+              <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+                <X size={20} color={colors.text} strokeWidth={2.5} />
+              </AnimatedPressable>
             </View>
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
@@ -404,6 +405,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
+  closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },
   input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 15 },
   inputMultiline: { minHeight: 70, textAlignVertical: 'top' },

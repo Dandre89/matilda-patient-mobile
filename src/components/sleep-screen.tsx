@@ -34,6 +34,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Moon, Download } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 
 type Quality = 'Excellent' | 'Good' | 'Fair' | 'Poor';
@@ -301,9 +302,9 @@ export default function SleepScreen() {
           <ScrollView showsVerticalScrollIndicator={false} style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Log Last Night</Text>
-              <Pressable onPress={() => setFormOpen(false)} hitSlop={8}>
-                <X size={20} color={colors.textSecondary} />
-              </Pressable>
+              <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+                <X size={20} color={colors.text} strokeWidth={2.5} />
+              </AnimatedPressable>
             </View>
 
             <View style={styles.formRow}>
@@ -401,6 +402,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.two },
+  closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },
   formRow: { flexDirection: 'row', gap: Spacing.two, marginBottom: Spacing.two },
   input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 15, marginBottom: Spacing.two },

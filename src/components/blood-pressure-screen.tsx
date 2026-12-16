@@ -41,6 +41,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Polyline, Circle, Line as SvgLine } from 'react-native-svg';
 import { Plus, Trash2, X, HeartPulse, Download } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 
 const SYSTOLIC_COLOR = '#e91e63';
@@ -285,9 +286,9 @@ export default function BloodPressureScreen() {
           <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Log Blood Pressure</Text>
-              <Pressable onPress={() => setFormOpen(false)} hitSlop={8}>
-                <X size={20} color={colors.textSecondary} />
-              </Pressable>
+              <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+                <X size={20} color={colors.text} strokeWidth={2.5} />
+              </AnimatedPressable>
             </View>
             <View style={styles.formRow}>
               <TextInput
@@ -364,6 +365,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
+  closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },
   input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 15 },
   formRow: { flexDirection: 'row', gap: Spacing.two },

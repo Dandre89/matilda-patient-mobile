@@ -2,6 +2,45 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Every modal close button app-wide rebuilt as a real tap target; Daily Progress rows given more breathing room (2026-12-16)
+
+Darren, on the Ask Iris popup's X: "feels like those tiny X's someone
+uses to close a pop-up ad... make these slightly larger, maybe a little
+bit more bold... let's see if we can use some better practices... for a
+little bit more pop and easier usability," plus Daily Progress's
+checklist/sub-goal rows "stacked a little bit too close together," and
+"little things like that globally throughout the app."
+
+**Close buttons.** Fixed the Ask Iris popup's X first (the one he
+screenshotted), then checked for the same pattern everywhere else in the
+app rather than treating it as a one-off -- found the IDENTICAL bare-
+icon-no-background close button on every single modal header in the app:
+Activity Log, Blood Pressure, Documents, Sleep's "Log ___" sheets,
+Food Log's three (Add to Meal / serving-confirm / Custom Food), and
+Insights' detail-card header -- 9 instances total across 7 files, every
+one just an 18-20px icon sitting in open space with no real tap target.
+All rebuilt the same way: a real 34px circular button with a subtle
+tinted background (`${textSecondary}20`, the same tint-badge pattern
+already used elsewhere in the app), a bolder stroke width on the X
+itself, and `AnimatedPressable` instead of plain `Pressable` for real
+press feedback -- matches standard modal-close UX (a clearly
+discoverable, properly-sized target), not just a visual bump. Left
+Activity Log's OTHER small X (the "clear custom minutes" button inside
+the preset form, 14px) alone -- that's a different control, not a modal
+close, and sizing it the same way would read as over-emphasized for
+what it does.
+
+**Daily Progress spacing.** `scrollContent`'s `gap` (which spaces every
+row AND section title apart) was `Spacing.two` (8px) -- widened to
+`Spacing.three` (16px) for real breathing room between the checklist and
+sub-goal rows.
+
+`npx tsc --noEmit` clean. Not yet clicked through live -- worth Darren
+confirming the close buttons read as clearly bigger/bolder on at least a
+couple of the affected screens (Food Log and Sleep are good spot-checks,
+being two different modal shapes), and that Daily Progress's rows now
+have visibly more room between them.
+
 ## Ask Iris's compact "Keep/Once" toggle wording clarified (2026-12-16)
 
 Darren, on the floating Ask Iris popup: "the word keep by itself...

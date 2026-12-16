@@ -21,6 +21,7 @@ import { View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, Modal, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Apple, Footprints, Moon, Lightbulb, AlertCircle, AlertTriangle, CheckCircle, Info, X, ChevronRight } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
+import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing } from '../constants/theme';
 
 type InsightCategory = 'diet' | 'activity' | 'sleep' | 'general';
@@ -264,9 +265,9 @@ export default function InsightsScreen({ navigation }: any) {
                       </View>
                       <Text style={[styles.detailTitle, { color: colors.text }]}>{selectedInsight.title}</Text>
                     </View>
-                    <Pressable onPress={() => setSelectedInsight(null)} hitSlop={10}>
-                      <X size={20} color={colors.textSecondary} />
-                    </Pressable>
+                    <AnimatedPressable onPress={() => setSelectedInsight(null)} hitSlop={2} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+                      <X size={20} color={colors.text} strokeWidth={2.5} />
+                    </AnimatedPressable>
                   </View>
 
                   <ScrollView showsVerticalScrollIndicator={false} style={styles.detailScroll} contentContainerStyle={styles.detailScrollContent}>
@@ -358,6 +359,7 @@ const styles = StyleSheet.create({
   catTag: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   catTagText: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
   detailTitle: { fontSize: 17, fontWeight: '700' },
+  closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   detailScroll: { paddingHorizontal: Spacing.three },
   detailScrollContent: { paddingBottom: Spacing.three, gap: Spacing.three },
   summaryBox: { borderRadius: 12, padding: Spacing.three, gap: 8 },

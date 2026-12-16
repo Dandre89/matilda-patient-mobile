@@ -406,9 +406,19 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
       {compact && (
         <View style={[styles.compactHeader, { borderBottomColor: colors.backgroundSelected }]}>
           <Text style={[styles.compactTitle, { color: colors.text }]}>Ask Iris</Text>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <X size={18} color={colors.textSecondary} />
-          </Pressable>
+          {/* FIXED 2026-12-16 (Darren: "feels like those tiny X's someone
+              uses to close a pop-up ad... make these slightly larger,
+              maybe a little bit more bold"). A bare 18px icon with no
+              background and no real padding -- correct per his read,
+              standard UX practice for a close control is a clear,
+              discoverable circular tap target, not just an icon sitting
+              in open space. Now a real 34px circular button with a
+              subtle tint background (same ${color}20-tint pattern this
+              app already uses for icon badges elsewhere) and a bigger,
+              bolder icon. */}
+          <AnimatedPressable onPress={onClose} hitSlop={6} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+            <X size={20} color={colors.text} strokeWidth={2.5} />
+          </AnimatedPressable>
         </View>
       )}
 
@@ -545,6 +555,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   compactTitle: { fontSize: 14.5, fontWeight: '700' },
+  closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   voiceControls: {
     flexDirection: 'row',
     alignItems: 'center',

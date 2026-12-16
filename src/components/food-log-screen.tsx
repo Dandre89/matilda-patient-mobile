@@ -45,6 +45,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Search, Star, ChevronLeft } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 import { FOOD_DATABASE, searchFoods, FoodItem as DbFoodItem } from '../data/foodDatabase';
 
@@ -332,9 +333,9 @@ export default function FoodLogScreen() {
               <>
                 <View style={styles.modalHeader}>
                   <Text style={[styles.modalTitle, { color: colors.text }]}>Add to {mealLabel}</Text>
-                  <Pressable onPress={closePicker} hitSlop={8}>
-                    <X size={20} color={colors.textSecondary} />
-                  </Pressable>
+                  <AnimatedPressable onPress={closePicker} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+                    <X size={20} color={colors.text} strokeWidth={2.5} />
+                  </AnimatedPressable>
                 </View>
                 <View style={[styles.searchBox, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <Search size={15} color={colors.textSecondary} />
@@ -400,9 +401,9 @@ export default function FoodLogScreen() {
                     <ChevronLeft size={18} color={colors.textSecondary} />
                     <Text style={[styles.modalTitle, { color: colors.text }]}>{servingSource.item.name}</Text>
                   </Pressable>
-                  <Pressable onPress={closePicker} hitSlop={8}>
-                    <X size={20} color={colors.textSecondary} />
-                  </Pressable>
+                  <AnimatedPressable onPress={closePicker} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+                    <X size={20} color={colors.text} strokeWidth={2.5} />
+                  </AnimatedPressable>
                 </View>
                 <TextInput
                   style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
@@ -441,9 +442,9 @@ export default function FoodLogScreen() {
                     <ChevronLeft size={18} color={colors.textSecondary} />
                     <Text style={[styles.modalTitle, { color: colors.text }]}>Custom Food</Text>
                   </Pressable>
-                  <Pressable onPress={closePicker} hitSlop={8}>
-                    <X size={20} color={colors.textSecondary} />
-                  </Pressable>
+                  <AnimatedPressable onPress={closePicker} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
+                    <X size={20} color={colors.text} strokeWidth={2.5} />
+                  </AnimatedPressable>
                 </View>
                 <TextInput
                   style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
@@ -574,6 +575,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
+  closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 },
   modalTitle: { fontSize: 17, fontWeight: '700' },
   input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 15 },
