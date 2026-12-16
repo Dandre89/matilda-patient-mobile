@@ -122,3 +122,27 @@ export const CardShadowStrong = Platform.select({
   android: { elevation: 9 },
   default: {},
 }) as object;
+
+// A soft teal glow, added 2026-12-16 (Darren: "is it possible we can
+// also implement the glow effect with the very subtle teal glow we had
+// all over the patient app" -- the Ocean theme's web app original
+// styling, where several accent-colored controls carry a faint
+// colored halo rather than a plain black drop shadow). Same honest
+// platform split as CardShadow above: iOS gets a real colored glow
+// (shadowColor set to the brand teal, shadowOffset zeroed so it
+// spreads evenly on every side like a halo instead of reading as a
+// directional drop shadow); Android's `elevation` draws its own
+// fixed-gray shadow and ignores shadowColor entirely -- a true
+// colored glow isn't achievable there without a different technique
+// (a blurred background layer, not attempted here), so Android gets a
+// modest elevation bump instead of a fabricated effect.
+export const TealGlow = Platform.select({
+  ios: {
+    shadowColor: '#00bcd4',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+  },
+  android: { elevation: 6 },
+  default: {},
+}) as object;

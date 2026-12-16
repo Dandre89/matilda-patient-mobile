@@ -42,7 +42,7 @@ import Svg, { Polyline, Circle, Line as SvgLine } from 'react-native-svg';
 import { Plus, Trash2, X, HeartPulse, Download } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
 
 const SYSTOLIC_COLOR = '#e91e63';
 const DIASTOLIC_COLOR = '#00bcd4';
@@ -252,9 +252,9 @@ export default function BloodPressureScreen() {
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>History</Text>
-            <Pressable style={[styles.addButton, { backgroundColor: colors.accent }]} onPress={() => setFormOpen(true)}>
-              <Plus size={16} color="#06161d" />
-            </Pressable>
+            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={() => setFormOpen(true)}>
+              <Plus size={18} color="#06161d" strokeWidth={2.5} />
+            </AnimatedPressable>
           </View>
 
           {readings.map((r) => {
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   legendText: { fontSize: 11.5 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   entryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderLeftWidth: 3, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   entryInfo: { flex: 1 },
   entryValue: { fontSize: 14.5, fontWeight: '600' },

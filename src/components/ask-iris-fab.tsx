@@ -167,10 +167,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#000',
+    // Teal glow, 2026-12-16 (Darren: "implement the glow effect with
+    // the very subtle teal glow we had all over the patient app"). Kept
+    // the directional offset (not a flat zero-offset halo like
+    // theme.ts's TealGlow) so this still reads as floating above the
+    // page, which matters for a draggable button -- just recolored from
+    // plain black to the brand teal and widened slightly so the glow is
+    // actually visible against the dark background. Android's
+    // `elevation` can't take a color (a platform limitation, not an
+    // oversight -- see TealGlow's own comment in theme.ts), so it keeps
+    // its default shadow there.
+    shadowColor: '#00bcd4',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowOpacity: 0.55,
+    shadowRadius: 12,
     elevation: 8,
   },
   icon: { width: '100%', height: '100%' },

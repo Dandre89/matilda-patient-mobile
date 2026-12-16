@@ -50,7 +50,7 @@ import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { API_BASE_URL } from '../api/config';
 import { getAccessToken } from '../api/auth';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, TealGlow } from '../constants/theme';
 
 interface HealthRecord {
   id: number;
@@ -246,9 +246,9 @@ export default function DocumentsScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               {filtered.length} record{filtered.length === 1 ? '' : 's'}
             </Text>
-            <Pressable style={[styles.addButton, { backgroundColor: colors.accent }]} onPress={openNew}>
-              <Plus size={16} color="#06161d" />
-            </Pressable>
+            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={openNew}>
+              <Plus size={18} color="#06161d" strokeWidth={2.5} />
+            </AnimatedPressable>
           </View>
 
           {filtered.length === 0 && (
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 15, fontWeight: '700' },
-  addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic', marginTop: Spacing.two },
   entryCard: { borderRadius: 10, borderLeftWidth: 3, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 4 },
   entryTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },

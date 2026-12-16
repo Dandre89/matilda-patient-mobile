@@ -46,7 +46,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Search, Star, ChevronLeft } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
 import { FOOD_DATABASE, searchFoods, FoodItem as DbFoodItem } from '../data/foodDatabase';
 
 type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
@@ -289,9 +289,9 @@ export default function FoodLogScreen() {
                 <Text style={[styles.mealTitle, { color: colors.text }]}>
                   {meal.emoji} {meal.label}
                 </Text>
-                <Pressable style={[styles.addButton, { backgroundColor: colors.accent }]} onPress={() => openPicker(meal.id)}>
-                  <Plus size={16} color="#06161d" />
-                </Pressable>
+                <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={() => openPicker(meal.id)}>
+                  <Plus size={18} color="#06161d" strokeWidth={2.5} />
+                </AnimatedPressable>
               </View>
 
               {meals[meal.id].length === 0 ? (
@@ -565,7 +565,7 @@ const styles = StyleSheet.create({
   mealSection: { gap: Spacing.two },
   mealHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   mealTitle: { fontSize: 16, fontWeight: '700' },
-  addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   emptyMealText: { fontSize: 13, fontStyle: 'italic' },
   foodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   foodInfo: { flex: 1 },

@@ -2,6 +2,52 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Teal glow brought back; every "+" add button and the drawer's hamburger menu enlarged with real tap targets (2026-12-16)
+
+Darren, continuing the same graphics pass: the "+" add button in Sleep
+Tracking should get the same treatment as the close buttons just fixed,
+the hamburger menu icon at top-left "looks a little small," wants
+buttons across the app collectively bigger with more pop, and asked
+directly whether the Ocean theme's "very subtle teal glow... all over
+the patient app" could come back.
+
+**New `TealGlow` constant (`theme.ts`)**, same honest `Platform.select`
+split as the existing `CardShadow`: a real colored shadow on iOS
+(`shadowColor: '#00bcd4'`, zero offset so it spreads evenly like a halo
+rather than reading as a directional drop shadow), a modest `elevation`
+bump on Android since `elevation` draws its own fixed-gray shadow and
+ignores `shadowColor` entirely there -- a true colored glow on Android
+isn't achievable without a different technique (a blurred background
+layer), not attempted here; documented plainly rather than faked.
+
+**Hamburger menu**, never customized before -- every screen was using
+React Navigation's own unstyled default button. Built a real
+`HeaderMenuButton` (`MatildaDrawer.tsx`, wired into the
+`Drawer.Navigator`'s `screenOptions.headerLeft`): a 38px circular tap
+target, teal-tinted background, `TealGlow`, and `AnimatedPressable` for
+press feedback -- same treatment as everything else fixed this pass, now
+also covering the one control that's visible on literally every screen
+in the app.
+
+**Every "+" add button app-wide** (Sleep, Documents, Activity Log, Food
+Log, Blood Pressure -- 5 instances, all sharing the identical
+`addButton: { width: 30, height: 30, borderRadius: 15 }` style) enlarged
+to 36px, icon bumped 16->18px with a bolder stroke, `TealGlow` added, and
+swapped onto `AnimatedPressable`.
+
+**Iris FAB's own shadow recolored** from plain black to the brand teal
+(kept its directional offset rather than switching to the flat
+zero-offset `TealGlow`, since this one specifically needs to keep
+reading as floating above the page -- it's draggable).
+
+`npx tsc --noEmit` clean (one duplicate `AnimatedPressable` import
+caught and fixed along the way, from an earlier pass that had already
+added it to this same file). Not yet clicked through live -- worth
+Darren specifically confirming the glow actually reads as a halo rather
+than invisible against the dark background (a subjective call about
+`shadowOpacity`/`shadowRadius` only a real device can settle), and that
+the hamburger button and every "+" button now feel clearly bigger.
+
 ## Every modal close button app-wide rebuilt as a real tap target; Daily Progress rows given more breathing room (2026-12-16)
 
 Darren, on the Ask Iris popup's X: "feels like those tiny X's someone

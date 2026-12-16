@@ -14,7 +14,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView, Image, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { NavigationContainer, DefaultTheme, DarkTheme, createNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme, createNavigationContainerRef, DrawerActions, useNavigation } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import {
   LayoutDashboard,
@@ -29,6 +29,7 @@ import {
   Lightbulb,
   LogOut,
   HeartPulse,
+  Menu,
 } from 'lucide-react-native';
 import AskIrisFab from '../components/ask-iris-fab';
 import AnimatedPressable from '../components/animated-pressable';
@@ -48,7 +49,7 @@ import DocumentsScreen from '../components/documents-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
-import { Colors, Spacing, CardShadowStrong } from '../constants/theme';
+import { Colors, Spacing, CardShadowStrong, TealGlow } from '../constants/theme';
 
 const Drawer = createDrawerNavigator();
 
@@ -67,6 +68,40 @@ const MENU_ITEMS = [
 ];
 
 interface InsightsUnread { success: boolean; data: number }
+
+// Custom hamburger/menu button, added 2026-12-16 (Darren: "the icon for
+// the drawer menu at the top left, I think looks a little small...
+// collectively make any of the buttons in the app a little bit larger
+// and give them a little bit more pop"). This app never customized
+// React Navigation's Drawer header at all -- every screen was using the
+// library's own DEFAULT hamburger button, which is deliberately
+// minimal/unstyled since it's meant to be themed by the app. Same
+// treatment as every other button fixed this pass: a real circular tap
+// target (38px, bigger than the 34px close buttons since this is a
+// permanent, always-visible primary nav control, not a dismiss action),
+// a tinted background, and -- per Darren's explicit ask to bring back
+// "the very subtle teal glow we had all over the patient app" -- a real
+// TealGlow shadow (see theme.ts) rather than CardShadow's plain black
+// one, since this is a persistent brand-colored control, not a card.
+function HeaderMenuButton() {
+  const navigation = useNavigation();
+  const scheme = useColorScheme() ?? 'dark';
+  const colors = Colors[scheme];
+  return (
+    <AnimatedPressable
+      onPress={() => navigation.dispatch(DrawerActions.toggleDrawer())}
+      scaleTo={0.9}
+      hitSlop={6}
+      style={[
+        styles.headerMenuButton,
+        TealGlow,
+        { backgroundColor: `${colors.accent}1f`, marginLeft: Spacing.two },
+      ]}
+    >
+      <Menu size={22} color={colors.accent} strokeWidth={2.4} />
+    </AnimatedPressable>
+  );
+}
 
 function CustomDrawerContent({ navigation, state }: any) {
   const scheme = useColorScheme() ?? 'dark';
@@ -221,6 +256,7 @@ export default function MatildaDrawer() {
             headerTintColor: colors.text,
             headerTitleStyle: { color: colors.text },
             drawerStyle: { backgroundColor: colors.background },
+            headerLeft: () => <HeaderMenuButton />,
           }}
         >
           {MENU_ITEMS.map((item) => (
@@ -263,6 +299,7 @@ export default function MatildaDrawer() {
 }
 
 const styles = StyleSheet.create({
+  headerMenuButton: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   popupWrap: {
     position: 'absolute',
     left: 16,

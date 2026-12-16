@@ -48,7 +48,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
 
 type ActivityCategory = 'walk' | 'workout' | 'recreation';
 type Intensity = 'Low' | 'Medium' | 'High';
@@ -308,15 +308,16 @@ export default function ActivityLogScreen() {
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Today's Activities</Text>
-            <Pressable
-              style={[styles.addButton, { backgroundColor: colors.accent }]}
+            <AnimatedPressable
+              scaleTo={0.9}
+              style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]}
               onPress={() => {
                 resetForm();
                 setFormOpen(true);
               }}
             >
-              <Plus size={16} color="#06161d" />
-            </Pressable>
+              <Plus size={18} color="#06161d" strokeWidth={2.5} />
+            </AnimatedPressable>
           </View>
 
           {entries.length === 0 ? (
@@ -473,7 +474,7 @@ const styles = StyleSheet.create({
   stepsSaveText: { color: '#06161d', fontSize: 14, fontWeight: '700' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
   entryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   entryIconCircle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

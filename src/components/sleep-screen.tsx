@@ -35,7 +35,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Moon, Download } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
 
 type Quality = 'Excellent' | 'Good' | 'Fair' | 'Poor';
 interface SleepLog {
@@ -232,15 +232,16 @@ export default function SleepScreen() {
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Nightly Logs</Text>
-            <Pressable
-              style={[styles.addButton, { backgroundColor: colors.accent }]}
+            <AnimatedPressable
+              scaleTo={0.9}
+              style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]}
               onPress={() => {
                 setForm({ deep: '', light: '', rem: '', awake: '', quality: 'Good', notes: '' });
                 setFormOpen(true);
               }}
             >
-              <Plus size={16} color="#06161d" />
-            </Pressable>
+              <Plus size={18} color="#06161d" strokeWidth={2.5} />
+            </AnimatedPressable>
           </View>
 
           {logs.length === 0 ? (
@@ -380,7 +381,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
   weeklyCard: { borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
   exportButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
