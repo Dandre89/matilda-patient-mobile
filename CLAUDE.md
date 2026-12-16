@@ -2,6 +2,54 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Voice Chat chimes: never existed on mobile, now built from scratch (2026-12-16)
+
+Darren: "the chime in / chime out for talking to or closing out Iris is
+not present. Can we stitch that in?" Confirmed these never existed on
+mobile at all -- web's three audio cues (`CoachChatPanel.tsx`'s
+`playStartListeningChime`/`playStopListeningChime`/
+`playVoiceChatEndedChime`, documented at length in that app's own
+CLAUDE.md across several 2026-11-17/11-18 entries) are synthesized live
+with the Web Audio API, which doesn't exist in React Native -- nothing
+to port 1:1, this needed a real equivalent built from the ground up.
+
+**New `src/utils/chime.ts`**: generates the same three cues as plain
+16-bit PCM mono WAV files -- same frequencies, durations, and volume as
+web (`[660,880]`/90ms "go ahead", `[440]`/140ms "closed",
+`[880,660]`/90ms "closing", all at volume 0.12), including the same
+exponential-decay envelope within each tone web's
+`gain.exponentialRampToValueAtTime` produces, so a tone fades instead
+of clicking off at its cutoff. Each one is written once to a real file
+in the OS cache directory via `expo-file-system`'s `File` API (same
+module already used for document downloads), cached by key so it's
+synthesized at most once per app session, then played with
+`expo-audio`'s `createAudioPlayer` -- the exact same module Voice
+Chat's own TTS replies already use, so the audio-session/routing story
+was already proven working, nothing new to debug there.
+
+**Wired into `useVoiceChat.ts`** at the same trigger points as web's
+own `recognition.onstart`/`onend`/session-end logic:
+- `playStartListeningChime` -- every turn, from inside `startListening`
+  (covers the initial tap and every resumed "Keep Listening" turn).
+- `playStopListeningChime` -- the ordinary "this turn has a real
+  transcript and is about to be sent" case inside the `'end'` event
+  handler.
+- `playVoiceChatEndedChime` -- moved inside `stopVoiceChat()` itself
+  (gated on `wasActive`, so a defensive/no-op call -- e.g. the unmount
+  effect -- never fires a stray chime), so it fires exactly once for
+  every real way the session ends: the manual toggle-off, the
+  no-transcript branch, the error handler, and the keepListening-false
+  branch after a reply finishes. The no-transcript branch deliberately
+  skips `playStopListeningChime` -- same split web's own comments call
+  out explicitly, so a session close is never double-chimed with both
+  cues.
+
+`npx tsc --noEmit` clean. Not yet live-confirmed by Darren -- worth him
+specifically testing a full Keep Listening round (should hear "go
+ahead" -> speak -> "closed" -> Iris replies -> "go ahead" again) and a
+manual stop/no-speech-timeout (should hear the descending "closing"
+tone, not the plain "closed" one).
+
 ## Header: real extra height, not another margin nudge, for the menu-icon-to-divider gap (2026-12-16)
 
 Darren, live, after the earlier marginTop/marginBottom nudge on
