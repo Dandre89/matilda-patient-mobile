@@ -23,10 +23,41 @@
 // every other bottom-sheet-style modal in the app that has a text field):
 // the modal was a plain View with justifyContent:'flex-end', so nothing
 // ever pushed its content above the keyboard once it opened -- the save
-// button/lower fields would end up hidden underneath it. Wrapped the
-// modal's outer View in a KeyboardAvoidingView (iOS: 'padding', Android:
-// undefined -- Android's windowSoftInputMode already resizes the screen
-// by default, so 'padding' there would double-shift the content).
+// button/lower fields would end up hidden underneath it. Originally
+// wrapped the modal's outer View in a KeyboardAvoidingView.
+//
+// REPLACED 2026-12-16 (Darren, two live rounds in a row, same screen):
+// first report was a visible "squeeze then expand" animation glitch
+// every time this modal opened; a fix that moved the search field's
+// autoFocus to the Modal's own onShow callback (avoiding a race with
+// the keyboard's own entrance animation) did NOT fully resolve it, and
+// a second report added a real functional bug on top: "the close
+// button in the upper right does not work when it's slid up [the
+// keyboard being shown], meaning you can't exit the expanded food log
+// entry card unless you press Enter on the keyboard." Both symptoms
+// point at the same real cause: KeyboardAvoidingView's 'padding'
+// behavior doesn't just shift the view -- it triggers its OWN internal
+// layout reflow (padding insertion) each time the keyboard's frame
+// changes, running on a SEPARATE timer/measurement pass from the
+// Modal's native slide-in and the keyboard's own native animation. Three
+// independent animations racing for the same screen region is exactly
+// what reads as "squeeze then expand," and the brief window where RN
+// is still recomputing that reflow is a known source of stale touch
+// targets -- a tap landing in that window can be swallowed entirely,
+// which is consistent with the X button only ever working once the
+// keyboard (and the reflow it triggers) has fully settled.
+//
+// Fixed by removing KeyboardAvoidingView from this modal entirely and
+// tracking the keyboard's real height directly via Keyboard.addListener
+// (keyboardWillShow/Hide on iOS -- pre-emptive, fires before the
+// keyboard animation starts, so the content shift can run in sync with
+// it rather than reacting after the fact; keyboardDidShow/Hide on
+// Android, since the iOS-only "will" events never fire there). That
+// height becomes a single, directly-controlled paddingBottom on the
+// overlay -- one deliberate state update per keyboard transition,
+// instead of KeyboardAvoidingView's own internal heuristics repeatedly
+// recomputing layout as the keyboard's frame reports intermediate
+// values during its animation.
 
 // Full parity audit against web's real FoodLog.tsx, 2026-12-16 (same
 // page-by-page series as Activity Log). Real gaps found and closed:
@@ -69,8 +100,8 @@ import {
   Modal,
   ActivityIndicator,
   useColorScheme,
-  KeyboardAvoidingView,
   Platform,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Text as SvgText } from 'react-native-svg';
@@ -199,6 +230,22 @@ export default function FoodLogScreen() {
   // animation has actually finished) instead of autoFocus (fires on
   // mount, before any animation has settled).
   const searchInputRef = useRef<any>(null);
+
+  // Real keyboard-height tracking, replacing KeyboardAvoidingView for
+  // this modal -- see the top-of-file comment for why. Gives this
+  // screen direct, single-source control over how much the overlay
+  // shifts, instead of KeyboardAvoidingView's own internal reflow.
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => setKeyboardHeight(e.endCoordinates.height));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -544,10 +591,7 @@ export default function FoodLogScreen() {
       </SafeAreaView>
 
       <Modal visible={activeMeal !== null} transparent animationType="slide" onRequestClose={closePicker} onShow={() => { if (pickerView === 'search') searchInputRef.current?.focus(); }}>
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+        <View style={[styles.modalOverlay, { paddingBottom: keyboardHeight }]}>
           <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             {/* ---- Search / pick step ---- */}
             {pickerView === 'search' && (
@@ -754,7 +798,7 @@ export default function FoodLogScreen() {
               </>
             )}
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
     </View>
   );

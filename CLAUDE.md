@@ -2,6 +2,60 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Food Log modal: real fix for the keyboard animation glitch AND a genuine functional bug (close button unresponsive while keyboard shown) (2026-12-16)
+
+Third round on the same modal, same day. Darren's two reports, together:
+"still doing its own expansion" (the earlier onShow-focus fix didn't
+fully resolve the squeeze-then-settle animation), plus a real
+functional bug found alongside it: "there was no way to exit out of
+the expanded food log entry card unless you press enter on the
+keyboard, meaning the close button in the upper right does not work
+when it's slid up."
+
+**Real root cause, confirmed by reasoning through what both symptoms
+have in common**: `KeyboardAvoidingView`'s `'padding'` behavior doesn't
+just shift the view -- it runs its OWN internal layout reflow every
+time the keyboard's reported frame changes, on a separate
+timer/measurement pass from the Modal's native slide-in animation AND
+the keyboard's own native animation. Three independent animations
+racing for the same screen region is exactly what reads as "squeeze
+then expand" (the earlier `onShow`-based autoFocus fix addressed one
+source of that race, not the only one). The same reflow window is also
+a known source of stale touch targets in React Native -- a tap landing
+while RN is still recomputing layout from a padding change can be
+silently swallowed, which lines up exactly with the X button only
+working once the keyboard (and the reflow it triggers) has fully
+settled, i.e. after pressing the keyboard's own Return key dismisses
+it first.
+
+**Fixed by removing `KeyboardAvoidingView` from this modal entirely**
+and replacing it with direct keyboard-height tracking:
+`Keyboard.addListener('keyboardWillShow'/'keyboardWillHide', ...)` on
+iOS (pre-emptive -- fires before the keyboard's own animation starts,
+so the one deliberate state update can run in sync with it rather than
+reacting after the fact), `'keyboardDidShow'/'keyboardDidHide'` on
+Android (the "will" events are iOS-only). The resulting height becomes
+a single `paddingBottom` on the modal overlay -- one state update per
+keyboard transition, not an internal heuristic recomputing layout
+repeatedly as the keyboard's frame reports intermediate values during
+its own animation.
+
+**Scoped to this one modal for now, not yet swept across the app.**
+Every other bottom-sheet modal in the app (Sleep Tracking, Blood
+Pressure, My Documents, Daily Progress's date form, etc.) still uses
+the same `KeyboardAvoidingView` pattern this replaces -- they may carry
+the same latent squeeze/stale-touch risk, just not yet reported live
+on those screens. Worth sweeping the same fix to the rest once this is
+confirmed working, rather than guessing it's needed everywhere before
+Darren's actually hit it elsewhere.
+
+Verified: `npx tsc --noEmit` clean. Not yet re-confirmed live on
+device -- this is the real structural fix after two lighter attempts
+on the same screen; worth Darren specifically re-checking both
+symptoms: no visible squeeze/settle when "Add to X" first opens, and
+the X button closes the modal on the first tap even while the keyboard
+is still up.
+
 ## Real root-cause fix: AnimatedPressable's style-split, drawer icon-over-text regression, Food Log modal squeeze-then-settle animation, hamburger icon color (2026-12-16)
 
 Darren's second round of live feedback on the same day's earlier fixes
