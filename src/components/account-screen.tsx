@@ -17,6 +17,24 @@
 // separate piece of work rather than rushed into this pass; the
 // progress display itself is fully real either way.
 //
+// Full parity audit against web's real AccountManagement.tsx,
+// 2026-12-16 (ninth page in the page-by-page series). One real gap:
+// Date of Birth had no way to ever be edited on mobile -- the edit
+// form only had firstName/lastName/phone/address fields, and
+// saveProfile always sent `user.dateOfBirth` straight back unchanged.
+// Web's own DOB field IS genuinely editable (a calendar-picker
+// `<input readOnly>` whose VALUE is set by clicking dates in a popup
+// calendar, not typed -- the `readOnly` only blocks typing, not
+// editing). Added a plain YYYY-MM-DD text field to mobile's edit form
+// instead of porting a full calendar-picker UI -- same established
+// pattern as Blood Pressure/Sleep Tracking's own date fields, since
+// no date-picker native dependency exists anywhere in this app yet.
+// "My Devices" (Bluetooth/Da Fit watch pairing) remains out of scope,
+// per this file's own standing note above -- a phone's native
+// Bluetooth/HealthKit integration is a different, better-fitting
+// approach than porting the watch-specific BLE protocol work, not an
+// oversight.
+//
 // Emergency contacts share the SAME save action as the rest of the
 // profile -- the backend's updateProfile is this app's one catch-all
 // "save everything" endpoint (POST /api/user/profile, required fields
@@ -105,7 +123,7 @@ export default function AccountScreen() {
   const [links, setLinks] = useState<ClinicianLink[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
-  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', address: '' });
+  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', address: '', dateOfBirth: '' });
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [medications, setMedications] = useState<PatientMedication[]>([]);
@@ -134,6 +152,7 @@ export default function AccountScreen() {
           lastName: userRes.value.lastName || '',
           phone: userRes.value.phone || '',
           address: userRes.value.address || '',
+          dateOfBirth: userRes.value.dateOfBirth || '',
         });
         setContacts(normalizeContacts(userRes.value.emergencyContacts));
       }
@@ -163,7 +182,7 @@ export default function AccountScreen() {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         email: user.email,
-        dateOfBirth: user.dateOfBirth,
+        dateOfBirth: form.dateOfBirth.trim() || user.dateOfBirth,
         phone: form.phone.trim(),
         address: form.address.trim(),
         emergencyContacts: cleanContacts,
@@ -266,6 +285,13 @@ export default function AccountScreen() {
                   onChangeText={(v) => setForm((f) => ({ ...f, lastName: v }))}
                 />
               </View>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
+                placeholder="Date of Birth (YYYY-MM-DD)"
+                placeholderTextColor={colors.textSecondary}
+                value={form.dateOfBirth}
+                onChangeText={(v) => setForm((f) => ({ ...f, dateOfBirth: v }))}
+              />
               <TextInput
                 style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
                 placeholder="Phone"

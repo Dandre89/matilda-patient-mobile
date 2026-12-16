@@ -2,6 +2,33 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Account Management parity audit against web (ninth of the page-by-page series) -- 1 real gap closed (2026-12-16)
+
+Same methodology as the eight prior pages. This screen had already
+been through two real parity passes (Existing Conditions+Medications,
+Matilda's Learning Progress, Messages from Clinician, the Clinician
+Access redesign earlier today) -- confirmed every real section web has
+except "My Devices" (Bluetooth/Da Fit watch pairing, already
+deliberately and reasonably deferred in this file's own standing
+comment: a phone's native Bluetooth/HealthKit integration is a
+different, better-fitting approach than porting the watch-specific BLE
+protocol work, not an oversight).
+
+One real gap found: **Date of Birth had no way to ever be edited.**
+The edit form only had firstName/lastName/phone/address fields;
+`saveProfile` always sent `user.dateOfBirth` straight back unchanged,
+silently discarding any correction. Web's own DOB field IS genuinely
+editable -- a calendar-picker `<input readOnly>` whose VALUE changes
+when a date is clicked in a popup calendar (the `readOnly` only blocks
+typing into that specific input, not editing the field). Added a
+plain YYYY-MM-DD text field to mobile's edit form instead of porting a
+full calendar-picker UI -- same established pattern Blood Pressure and
+Sleep Tracking's own date fields already use, since no date-picker
+native dependency exists anywhere in this app.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device.
+
 ## Food Log modal: real fix for the keyboard animation glitch AND a genuine functional bug (close button unresponsive while keyboard shown) (2026-12-16)
 
 Third round on the same modal, same day. Darren's two reports, together:
