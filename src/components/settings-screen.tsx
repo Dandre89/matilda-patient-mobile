@@ -1,18 +1,40 @@
 // Settings -- real preferences against the live backend's /api/settings:
-// email notification toggles, the clinician-privacy opt-in, a language
-// preference, and the daily chat-usage indicator. Theme/text-size/
-// voice-selection are skipped for v1 -- the app already follows the
-// system's light/dark setting automatically, and the web app removed
-// its own voice-selection picker outright (Iris is the only real
-// voice), so there's nothing to port there. The Voice Chat pause-length
-// control is DELIBERATELY left out of this pass -- it has nothing to
-// attach to yet. useVoiceChat.ts runs in continuous:false mode (the
-// OS's own natural end-of-speech detection, no exposed tunable
-// duration); making this setting mean anything needs switching to
-// continuous:true plus a custom JS silence timer, a real follow-up
-// change to the voice chat hook, not a Settings-screen-only addition.
-// Shipping a toggle that stores a value but changes nothing would be
-// worse than not having it.
+// email notification toggles, the Ask-Iris section (daily chat-usage
+// indicator + the clinician-summary-sharing opt-in), and General
+// (language). Section layout audited against the real web Settings.tsx
+// 2026-12-15 (Darren: "make sure everything in the settings menu is
+// supposed to be there") -- found and fixed one real structural
+// mismatch: this screen previously had its own invented "Privacy"
+// section holding just the clinician-sharing toggle. Web has no
+// separate Privacy section at all -- that toggle actually lives inside
+// web's own "Ask Iris" section (the same section, renamed from "Voice
+// Selection," that also holds the daily usage indicator and a Voice
+// Chat silence-length slider). Restructured to match: usage indicator
+// + clinician-sharing toggle are now both under one real "Ask Iris"
+// heading, General now holds only language.
+//
+// Deliberately still not ported, each for its own real reason, not
+// overlooked:
+// - Theme (Appearance) -- web's "theme" is 6 full named dark color
+//   palettes, not a light/dark toggle. A real port means either
+//   threading a ThemeContext through every screen (cross-cutting, needs
+//   its own pass) or a smaller System/Light/Dark reinterpretation --
+//   Darren should pick the scope, not have one assumed. See CLAUDE.md.
+// - Text size (Display Settings) -- web scales via a CSS custom
+//   property with no React Native equivalent; needs a fontScale
+//   multiplier threaded through every screen's styles, same
+//   cross-cutting shape as the theme question above.
+// - Voice Chat silence-length slider -- has nothing to attach to yet.
+//   useVoiceChat.ts runs in continuous:false mode (the OS's own natural
+//   end-of-speech detection, no exposed tunable duration); making this
+//   setting mean anything needs switching to continuous:true plus a
+//   custom JS silence timer, a real change to the voice chat hook
+//   itself, not a Settings-screen-only addition. Shipping a toggle that
+//   stores a value but changes nothing would be worse than not having it.
+// - autoSave (General) -- web's own toggle with no clear mobile
+//   equivalent (there's no "unsaved changes" state on any mobile screen
+//   the way a web form page can have); skipped rather than ship a
+//   setting that wouldn't actually do anything here.
 //
 // Language picker added 2026-12-15: mobile's own UI chrome stays
 // English-only for now (a full i18n port is its own real pass, not
@@ -125,7 +147,26 @@ export default function SettingsScreen() {
             colors={colors}
           />
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Privacy</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Ask Iris</Text>
+          {usage ? (
+            <View style={[styles.usageCard, CardShadow, { backgroundColor: colors.backgroundElement }]}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>Today's Chats with Iris</Text>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary, marginBottom: Spacing.two }]}>
+                {usage.used} of {usage.cap} messages used today
+              </Text>
+              <View style={[styles.usageBarTrack, { backgroundColor: colors.backgroundSelected }]}>
+                <View
+                  style={[
+                    styles.usageBarFill,
+                    {
+                      backgroundColor: usage.used >= usage.cap ? '#f44336' : colors.accent,
+                      width: `${Math.min(100, (usage.used / Math.max(1, usage.cap)) * 100)}%`,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : null}
           <Row
             label="Share Ask Iris Summaries with My Clinician"
             description="Off by default -- your conversations with Iris stay private unless you turn this on"
@@ -165,26 +206,6 @@ export default function SettingsScreen() {
               })}
             </View>
           </View>
-
-          {usage ? (
-            <View style={[styles.usageCard, CardShadow, { backgroundColor: colors.backgroundElement, marginTop: Spacing.three }]}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Today's Chats with Iris</Text>
-              <Text style={[styles.rowDescription, { color: colors.textSecondary, marginBottom: Spacing.two }]}>
-                {usage.used} of {usage.cap} messages used today
-              </Text>
-              <View style={[styles.usageBarTrack, { backgroundColor: colors.backgroundSelected }]}>
-                <View
-                  style={[
-                    styles.usageBarFill,
-                    {
-                      backgroundColor: usage.used >= usage.cap ? '#f44336' : colors.accent,
-                      width: `${Math.min(100, (usage.used / Math.max(1, usage.cap)) * 100)}%`,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          ) : null}
 
         </ScrollView>
       </SafeAreaView>
