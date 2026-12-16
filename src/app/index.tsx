@@ -468,7 +468,18 @@ export default function DashboardScreen({ navigation }: any) {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {/* FIXED 2026-12-15 (Darren: "Top margin is too big... blank space
+          before the top border... Other pages are ok"). Real, confirmed
+          cause, found by comparing this screen's SafeAreaView against
+          every sibling screen's: Dashboard was the ONLY screen in the
+          app applying edges={['top']} -- every other screen
+          (account-screen.tsx, etc.) correctly uses edges={['bottom']}
+          only, since MatildaDrawer.tsx's own Drawer.Navigator already
+          renders a real header (headerShown: true) that accounts for
+          the top safe area on every screen. Dashboard was applying that
+          top inset a SECOND time on top of the header's own, pushing
+          everything down by an extra ~50pt that no other page has. */}
+        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         <ScrollView showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
@@ -484,7 +495,6 @@ export default function DashboardScreen({ navigation }: any) {
               {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </Text>
           </View>
-
 
           <View style={styles.grid}>
             <MetricCard
@@ -732,7 +742,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: Spacing.two,
   },
   dateText: {
     fontSize: 13,

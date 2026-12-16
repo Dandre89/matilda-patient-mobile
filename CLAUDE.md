@@ -2,6 +2,34 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Dashboard's top margin fixed -- a real double-applied safe-area inset, unique to this screen (2026-12-15, same evening)
+
+Darren: "Top margin is too big. You can see the blank space before the
+top border. Other pages are ok."
+
+**Real, confirmed cause, found by direct comparison, not guessed.**
+`src/app/index.tsx` (Dashboard) was the only screen in the entire app
+wrapping its content in `<SafeAreaView edges={['top']}>`. Every sibling
+screen (`account-screen.tsx` and the rest) correctly uses
+`edges={['bottom']}` only -- because `MatildaDrawer.tsx`'s
+`Drawer.Navigator` already renders a real header (`headerShown: true`,
+the "Dashboard"/"Account"/etc. title bar every screen already has) which
+accounts for the top safe-area inset on its own. Dashboard was applying
+that same top inset a SECOND time on top of the header's own, pushing
+its content down by an extra ~50pt that no other page in the app has.
+Fixed: `edges={['top']}` -> `edges={['bottom']}`, matching every other
+screen's convention exactly.
+
+While investigating, also found and fixed a smaller, real, redundant
+spacing issue in the same area: `dateRow`'s own `marginBottom:
+Spacing.two` was stacking on top of `scrollContent`'s flex `gap`
+(which already adds spacing between every child in that column) --
+removed the now-redundant `marginBottom`.
+
+`npx tsc --noEmit` clean. Not yet clicked through live -- worth Darren
+confirming Dashboard's content now starts right under the header, same
+gap as every other page.
+
 ## Key-prop warning FOUND AND FIXED, via the expanded LogBox stack trace Darren sent (2026-12-15, same evening)
 
 Closes out the item flagged across the last several entries as
