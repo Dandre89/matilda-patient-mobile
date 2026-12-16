@@ -2,6 +2,82 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Big live-testing bug/polish batch (2026-12-15, Darren's long list after the Dashboard/Charts richness pass)
+
+Darren tested everything live after tonight's richness passes and sent
+a long list of bugs + polish items in one message. All addressed:
+
+**Real bugs:**
+- **Dashboard showed stale data** after Iris logged his weight via chat
+  -- it appeared correctly on Charts but Dashboard's Weight card still
+  said "No weight logged yet." Confirmed the backend is consistent
+  (Iris's log_weight tool and the manual POST both call the same
+  upsertWeightLog) -- Dashboard just never re-fetched after its initial
+  mount, and React Navigation's Drawer keeps screens mounted across
+  navigation. Fixed with `useFocusEffect` (replacing the old mount-only
+  effect) -- Dashboard now refreshes every time it gains focus.
+- **Charts & Metrics' vertical scrollbar rendered wrong** (cut off on
+  the left) -- a direct regression from the richer-trend-chart commit
+  earlier tonight, which had wrapped each of 6 charts in its own
+  horizontal ScrollView. Nested horizontal ScrollViews inside one outer
+  vertical ScrollView is a known source of exactly this kind of
+  scroll-indicator confusion on iOS. Fixed by dropping the nested
+  scroll entirely -- back to a fixed-width chart with up to 5
+  intelligently-sampled x-axis labels instead of either only-first/last
+  or every-single-one.
+- **Daily Progress's "Eat Breakfast"/"Track Carbohydrate Intake"
+  checkboxes "don't work"** -- confirmed this is intentional, matching
+  web exactly (both are auto-derived from real Food Log data, not meant
+  to be tapped). The real problem was clarity, not logic: the only
+  signal was a tiny italic tag, easy to mistake for "the checkbox is
+  broken." Made the row visually distinct (outlined, not filled) when
+  derived, with an icon + a clearer "Auto, from Food Log" label.
+
+**Graphics/polish:**
+- Ask Iris: real 3-dot "thinking" animation (bouncing, staggered,
+  ported exactly from web's .typing-indicator spec) replacing a plain
+  spinner; the floating popup now fades + slides in over 240ms instead
+  of appearing instantly.
+- Account: Clinician Access status text ("accepted," etc.) now uses
+  real per-status colors (amber/cyan/gray, exact values from
+  AccountManagement.css) plus a small status dot, instead of always
+  being plain gray.
+- App-wide: widened the gap between a bright label and its muted
+  secondary text from a flat 2px to 4-5px across 7 files (Settings'
+  row descriptions -- Darren's own literal example -- Account, Activity
+  Log, Blood Pressure, My Documents, Food Log, 2FA).
+- Daily Progress: fixed the date-strip chip text sizing ("Yesterday"
+  was tight enough to wrap/crowd against the day number below it,
+  inconsistent with the short 3-letter weekday chips around it) --
+  auto-shrink + wider chip + bigger internal gap.
+- Settings: audited every section against the real, current web
+  Settings.tsx rather than assuming the existing mobile structure was
+  right. Found and fixed one real mismatch -- the clinician-sharing
+  toggle was under an invented "Privacy" heading; web has no such
+  section, that toggle actually lives in web's real "Ask Iris" section
+  alongside the usage indicator. Restructured to match. Every other
+  still-missing web Settings item (theme, text size, the Voice Chat
+  silence slider, autoSave) is now documented in the file's own header
+  comment with the real reason it isn't a quick add, confirming nothing
+  was silently missed.
+- Charts & Metrics: every card header icon now sits in a colored badge
+  circle (matching Dashboard's own treatment), closing the last
+  bare-icon gap -- the richer trend chart (gridlines + gradient fill)
+  already renders inside each of these same cards, not separately.
+
+**Known limitation, explained rather than attempted:** My Documents
+still can't upload a file from the phone -- this needs
+`expo-document-picker`, a native module not in the current dev build,
+which means another EAS build-and-reinstall cycle, not a quick fix.
+Already flagged in this file's own parity backlog as the next
+native-module batch item; download/manual-entry/edit/delete/category
+all already work without it.
+
+All typechecked clean. No new native module in any of this -- every
+fix hot-reloads, no rebuild needed except (eventually) the file-upload
+item above.
+
+
 ## Dashboard + Charts & Metrics: major graphics/richness pass (2026-12-15, Darren's "get better with the graphics in line with the desktop app" direction)
 
 Darren, live, after the Activity Log/Food Log color pass: "continue
