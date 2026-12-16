@@ -46,6 +46,7 @@ import {
 import { createAudioPlayer, setAudioModeAsync, setIsAudioActiveAsync, AudioPlayer } from 'expo-audio';
 import * as SecureStore from 'expo-secure-store';
 import { fetchSpeechAudioUri } from '../api/speech';
+import { playStartListeningChime, playStopListeningChime, playVoiceChatEndedChime } from '../utils/chime';
 
 // Persisted across screens/app restarts via the same SecureStore module
 // already linked for auth tokens -- reused here rather than pulling in a
@@ -188,6 +189,10 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   }, []);
 
   const stopVoiceChat = useCallback(() => {
+    // Only chime if a session was actually active -- stopVoiceChat() is
+    // also called defensively (e.g. the unmount effect below) when
+    // nothing was running, and that's not a real "closing" moment.
+    const wasActive = activeRef.current;
     activeRef.current = false;
     transcriptRef.current = '';
     try {
@@ -197,11 +202,13 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     }
     stopPlayback();
     setPhase('idle');
+    if (wasActive) playVoiceChatEndedChime();
   }, [stopPlayback]);
 
   const startListening = useCallback(() => {
     transcriptRef.current = '';
     setPhase('listening');
+    playStartListeningChime();
     ExpoSpeechRecognitionModule.start({
       lang: 'en-US',
       interimResults: true,
@@ -257,11 +264,13 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
 
     if (!transcript) {
       // Nothing was said this turn -- end the session rather than
-      // silently looping forever.
+      // silently looping forever. stopVoiceChat() plays the "closing"
+      // chime itself; no separate "closed" tone here, same as web.
       stopVoiceChat();
       return;
     }
 
+    playStopListeningChime();
     setPhase('thinking');
     // Start re-asserting the speaker route NOW, in parallel with the
     // network round trip for the reply -- not right before playback.
