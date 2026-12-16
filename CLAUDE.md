@@ -2,6 +2,42 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Sleep Tracking parity audit against web (fourth of the page-by-page series) -- 4 real gaps closed (2026-12-16)
+
+Same methodology as the three prior pages. Real gaps found and closed:
+
+1. **No edit, only delete** -- web has a pencil-icon edit per row.
+   Added `openForm(log?)` + an edit button on each night card, same
+   pattern as the Food Log/Blood Pressure edit flows built earlier in
+   this series.
+2. **The add form always stamped today's date**, with no way to log
+   or correct an earlier night. Added a date field to the form.
+   `sleep_logs` upserts on `(user, date)` server-side (confirmed in
+   `sleep.service.js`) -- editing a log's date here follows the exact
+   same behavior web itself has (upserts into the new date's row,
+   leaves the old date's row as whatever it was before; web has no
+   special dedup for this case either, so this isn't a gap beyond
+   parity, just matching reality).
+3. **No "% of 8h goal" shown** -- web displays this next to each
+   night's total duration. Worth noting: this is NOT the same thing
+   as the "Sleep Score" that was removed app-wide back on 2026-10-27
+   under the no-estimates policy -- that was a blended duration+quality
+   composite being presented as a single number. A plain ratio of two
+   real numbers (logged minutes / 480) is not an estimate of anything,
+   and web itself kept it after that cleanup. Added the same line.
+4. **Notes were captured on entry but never displayed** -- added to
+   each card (italic, 2-line clamp), matching the same gap found and
+   fixed on the two prior pages.
+
+**Deliberately not changed, not a gap**: mobile's per-night card list
+(every logged night visible via scroll) vs. web's single
+selected-night view with a dropdown picker -- an intentional,
+already-established mobile-appropriate divergence, same category as
+Food Log's inline My Foods picker vs. web's separate step.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device.
+
 ## Full Blood Pressure parity audit against web (third of the page-by-page series) -- 4 real gaps closed (2026-12-16)
 
 Same methodology as Activity Log/Food Log. This screen was already in

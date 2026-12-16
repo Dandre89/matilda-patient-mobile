@@ -16,6 +16,29 @@
 // undefined -- Android's windowSoftInputMode already resizes the screen
 // by default, so 'padding' there would double-shift the content).
 
+// Full parity audit against web's real SleepTracking.tsx, 2026-12-16
+// (fourth page in the page-by-page series). Real gaps closed: (1) no
+// edit, only delete -- web has a pencil-icon edit per row that
+// reopens the modal pre-filled; (2) the add form always stamped
+// today's date, with no way to log (or correct) an earlier night --
+// added a date field; (3) web shows a real "X% of 8h goal" line next
+// to each night's total duration (removed from this app's "Sleep
+// Score" concept back on 2026-10-27 per the no-estimates policy, but
+// the goal-percentage itself is a plain, honest ratio of two real
+// numbers, not an estimate -- it survived that cleanup on web and
+// belongs here too); (4) notes were captured on entry but never shown
+// anywhere. One thing deliberately NOT changed: mobile's per-night
+// card list (every logged night shown at once) vs. web's single
+// selected-night view with a dropdown picker -- this is an
+// intentional, already-established mobile-appropriate divergence
+// (same category as Food Log's My Foods picker being inline instead
+// of a separate step), not a gap. `sleep_logs` upserts on (user,
+// date) server-side (confirmed in sleep.service.js) -- editing a
+// log's date here follows the exact same behavior web itself has: it
+// upserts into the new date's row and leaves the old date's row as
+// whatever it was before, no special dedup. Not a bug to fix beyond
+// what web already does.
+
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -32,7 +55,7 @@ import {
   Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X, Moon, Download } from 'lucide-react-native';
+import { Plus, Trash2, X, Moon, Download, Pencil } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
@@ -83,7 +106,11 @@ export default function SleepScreen() {
   const [logs, setLogs] = useState<SleepLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState({ deep: '', light: '', rem: '', awake: '', quality: 'Good' as Quality, notes: '' });
+  // Set when the form was opened to edit an existing night rather than
+  // log a new one -- submit() posts with this log's real id-bearing
+  // date so the backend's (user, date) upsert replaces it in place.
+  const [editingLog, setEditingLog] = useState<SleepLog | null>(null);
+  const [form, setForm] = useState({ date: todayDateString(), deep: '', light: '', rem: '', awake: '', quality: 'Good' as Quality, notes: '' });
 
   const load = useCallback(() => {
     return apiGet<Envelope<SleepLog[]>>('/api/sleep/log')
@@ -95,6 +122,25 @@ export default function SleepScreen() {
     load().finally(() => setIsLoading(false));
   }, [load]);
 
+  const openForm = (log?: SleepLog) => {
+    if (log) {
+      setEditingLog(log);
+      setForm({
+        date: log.date,
+        deep: String(log.deep),
+        light: String(log.light),
+        rem: String(log.rem),
+        awake: String(log.awake),
+        quality: (log.quality ?? 'Good') as Quality,
+        notes: log.notes ?? '',
+      });
+    } else {
+      setEditingLog(null);
+      setForm({ date: todayDateString(), deep: '', light: '', rem: '', awake: '', quality: 'Good', notes: '' });
+    }
+    setFormOpen(true);
+  };
+
   const submit = async () => {
     const deep = Number(form.deep) || 0;
     const light = Number(form.light) || 0;
@@ -103,7 +149,7 @@ export default function SleepScreen() {
     if (deep + light + rem + awake === 0) return;
     try {
       await apiPost('/api/sleep/log', {
-        date: todayDateString(),
+        date: form.date,
         deep,
         light,
         rem,
@@ -112,7 +158,8 @@ export default function SleepScreen() {
         notes: form.notes.trim() || null,
       });
       setFormOpen(false);
-      setForm({ deep: '', light: '', rem: '', awake: '', quality: 'Good', notes: '' });
+      setEditingLog(null);
+      setForm({ date: todayDateString(), deep: '', light: '', rem: '', awake: '', quality: 'Good', notes: '' });
       load();
     } catch {
       // Fail soft -- modal stays open.
@@ -235,10 +282,7 @@ export default function SleepScreen() {
             <AnimatedPressable
               scaleTo={0.9}
               style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]}
-              onPress={() => {
-                setForm({ deep: '', light: '', rem: '', awake: '', quality: 'Good', notes: '' });
-                setFormOpen(true);
-              }}
+              onPress={() => openForm()}
             >
               <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
@@ -262,13 +306,22 @@ export default function SleepScreen() {
                         {new Date(log.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                       </Text>
                     </View>
-                    <Pressable onPress={() => deleteLog(log.id)} hitSlop={8}>
-                      <Trash2 size={18} color={colors.textSecondary} />
-                    </Pressable>
+                    <View style={styles.cardHeaderActions}>
+                      <Pressable onPress={() => openForm(log)} hitSlop={8}>
+                        <Pencil size={16} color={colors.textSecondary} />
+                      </Pressable>
+                      <Pressable onPress={() => deleteLog(log.id)} hitSlop={8}>
+                        <Trash2 size={18} color={colors.textSecondary} />
+                      </Pressable>
+                    </View>
                   </View>
                   <Text style={[styles.cardTotal, { color: colors.text }]}>
                     {formatMinutes(total)} total {log.quality ? `· ${log.quality}` : ''}
+                    {total > 0 ? ` · ${Math.round((total / 480) * 100)}% of 8h goal` : ''}
                   </Text>
+                  {!!log.notes && (
+                    <Text style={[styles.cardNotes, { color: colors.textSecondary }]} numberOfLines={2}>{log.notes}</Text>
+                  )}
                   {total > 0 && (
                     <View style={styles.compositionBar}>
                       {(['deep', 'light', 'rem', 'awake'] as const).map((stage) =>
@@ -302,11 +355,19 @@ export default function SleepScreen() {
         >
           <ScrollView showsVerticalScrollIndicator={false} style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Log Last Night</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{editingLog ? 'Edit Night' : 'Log a Night'}</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
                 <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
             </View>
+
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.textSecondary}
+              value={form.date}
+              onChangeText={(v) => setForm((f) => ({ ...f, date: v }))}
+            />
 
             <View style={styles.formRow}>
               <TextInput
@@ -366,7 +427,7 @@ export default function SleepScreen() {
             />
 
             <Pressable style={[styles.saveButton, { backgroundColor: colors.accent }]} onPress={submit}>
-              <Text style={styles.saveButtonText}>Save</Text>
+              <Text style={styles.saveButtonText}>{editingLog ? 'Save Changes' : 'Save'}</Text>
             </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -393,8 +454,10 @@ const styles = StyleSheet.create({
   card: { ...CardShadow, borderRadius: 12, borderWidth: 1.5, padding: Spacing.three, gap: 8 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cardHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   cardDate: { fontSize: 14, fontWeight: '700' },
   cardTotal: { fontSize: 15, fontWeight: '600' },
+  cardNotes: { fontSize: 12, fontStyle: 'italic' },
   compositionBar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden' },
   legendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
