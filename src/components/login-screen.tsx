@@ -371,17 +371,34 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // 2026-12-16, Darren's live report: "the previous screen looked
+  // better... maybe because it's truncating the username... widen the
+  // boxes." Real cause: the card added its OWN paddingHorizontal on top
+  // of scrollContent's, stacking two padding layers (Spacing.four +
+  // Spacing.five = 56px per side, 112px total) before the input's own
+  // internal padding even started -- far more than the rest of this
+  // app's single-layer convention (every other screen's own
+  // `scrollContent` is just `padding: Spacing.three`, no second card
+  // layer on top, confirmed by checking account-screen.tsx's identical
+  // pattern). Fixed by dropping back to that same single-layer
+  // convention for the horizontal dimension -- scrollContent matches
+  // the rest of the app (Spacing.three) and the card's own horizontal
+  // padding is now minimal (Spacing.two) rather than a second full
+  // layer, so the input boxes get real width back. Vertical padding
+  // (Spacing.five on the card) is untouched -- that part wasn't the
+  // complaint, and keeps the card from feeling cramped top-to-bottom.
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
+    paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.five,
   },
   card: {
     ...CardShadow,
     borderWidth: 1.5,
     borderRadius: 20,
-    padding: Spacing.five,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.five,
     gap: Spacing.three,
   },
   brand: {
