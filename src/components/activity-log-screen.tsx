@@ -45,7 +45,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles, Pencil } from 'lucide-react-native';
+import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles, Pencil, ChevronLeft, ChevronRight, Clock, Flame, HeartPulse, Info } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
@@ -62,8 +62,24 @@ interface ActivityEntry {
   distance?: number | null;
   calories?: number | null;
   notes?: string | null;
+  logged_at?: string | null;
+}
+interface HeartRateSummary {
+  hasReadings: boolean;
+  avg: number | null;
+  min: number | null;
+  max: number | null;
+  latest: number | null;
 }
 interface Envelope<T> { success: boolean; data: T }
+
+// Parity targets, verbatim from web's real ActivityLog.tsx (DAILY_MINUTE_TARGET/
+// DAILY_CALORIE_TARGET/STEP_GOAL) -- mobile never had Active Minutes or
+// Calories Burned as tracked goals at all before this pass, confirmed by
+// reading that file in full rather than assumed.
+const STEP_GOAL = 10000;
+const DAILY_MINUTE_TARGET = 45;
+const DAILY_CALORIE_TARGET = 300;
 
 const CATEGORIES: { id: ActivityCategory; label: string }[] = [
   { id: 'walk', label: 'Walk' },
@@ -91,20 +107,53 @@ const PRESETS: { name: string; category: ActivityCategory; duration: number; int
   { name: 'Evening Yoga', category: 'recreation', duration: 40, intensity: 'Low', notes: 'Mindfulness and flexibility practice' },
 ];
 
-function todayDateString(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+// ADDED 2026-12-16 parity pass: web's Log Activity modal has a real
+// Activity Type selector (10 options) that ALSO drives category, with a
+// separate, still-editable "Specific Name" field alongside it -- mobile
+// only ever had the free-text name field plus 3 broad category chips,
+// meaning there was no quick way to pick "Running" or "Cycling" without
+// typing it out by hand. Verbatim port of web's ACTIVITY_TYPES list.
+const ACTIVITY_TYPES: { label: string; value: string; category: ActivityCategory }[] = [
+  { label: 'Walk / Power Walk', value: 'Walk', category: 'walk' },
+  { label: 'Running / Jogging', value: 'Running', category: 'workout' },
+  { label: 'Weightlifting / Strength', value: 'Weightlifting', category: 'workout' },
+  { label: 'Cycling / Spin Class', value: 'Cycling', category: 'workout' },
+  { label: 'Swimming', value: 'Swimming', category: 'workout' },
+  { label: 'Yoga / Pilates', value: 'Yoga', category: 'recreation' },
+  { label: 'Hiking / Outdoors', value: 'Hiking', category: 'recreation' },
+  { label: 'Dance / Zumba', value: 'Dance', category: 'recreation' },
+  { label: 'Sports (Tennis, Basketball, etc.)', value: 'Sports', category: 'recreation' },
+  { label: 'Other Active Recreation', value: 'Other', category: 'recreation' },
+];
+
+function formatDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export default function ActivityLogScreen() {
   const scheme = useColorScheme() ?? 'dark';
   const colors = Colors[scheme];
-  const today = todayDateString();
+  // Date navigation, 2026-12-16 parity pass -- confirmed by reading web's
+  // real ActivityLog.tsx that this whole screen (steps/heart-rate/
+  // activity-log, even the Quick Logs presets which only show for
+  // isToday) is scoped to a navigable `currentDate`, with prev/next-day
+  // arrows (next disabled once you're viewing today). Mobile had none of
+  // this at all -- every call was hardcoded to literally today, with no
+  // way to see or log a past day's activity from this screen.
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const today = formatDateStr(currentDate);
+  const isToday = today === formatDateStr(new Date());
+  const changeDate = (deltaDays: number) => {
+    const d = new Date(currentDate);
+    d.setDate(d.getDate() + deltaDays);
+    setCurrentDate(d);
+  };
 
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
+  const [heartRate, setHeartRate] = useState<HeartRateSummary | null>(null);
   const [steps, setSteps] = useState<number | null>(null);
   const [stepsInput, setStepsInput] = useState('');
   // Add/Set steps mode, 2026-12-16 (Darren: "I remember in the sleep
@@ -138,15 +187,42 @@ export default function ActivityLogScreen() {
       // method, crashing the render the first time this screen opened.
       apiGet<Envelope<{ date: string; entries: ActivityEntry[] }>>(`/api/activity/log?date=${today}`),
       apiGet<Envelope<{ date: string; steps: number }>>(`/api/steps?date=${today}`),
-    ]).then(([actRes, stepsRes]) => {
+      // ADDED 2026-12-16 parity pass: web's ActivityLog.tsx also shows a
+      // real Heart Rate widget sourced from devices/heart-rate.service.js
+      // (synced from the watch, heart_rate_logs) -- mobile never fetched
+      // or displayed this at all.
+      apiGet<Envelope<HeartRateSummary>>(`/api/devices/heart-rate?date=${today}`),
+    ]).then(([actRes, stepsRes, hrRes]) => {
       if (actRes.status === 'fulfilled') setEntries(actRes.value?.data?.entries ?? []);
       if (stepsRes.status === 'fulfilled') setSteps(stepsRes.value?.data?.steps ?? 0);
+      if (hrRes.status === 'fulfilled') setHeartRate(hrRes.value?.data ?? null);
+      else setHeartRate(null);
     });
   }, [today]);
 
   useEffect(() => {
+    setIsLoading(true);
     load().finally(() => setIsLoading(false));
   }, [load]);
+
+  // Real per-day totals computed from the actually-loaded entries --
+  // verbatim port of web's own `totals` useMemo (minutes/calories/per-
+  // category minutes), backing the Active Minutes/Calories Burned
+  // widgets and the category breakdown bar below. Mobile never computed
+  // any of this before this pass; entries just listed with nothing
+  // rolled up.
+  const totals = React.useMemo(() => {
+    return {
+      minutes: entries.reduce((sum, e) => sum + (e.duration || 0), 0),
+      calories: entries.reduce((sum, e) => sum + (e.calories || 0), 0),
+      walkMinutes: entries.filter((e) => e.category === 'walk').reduce((sum, e) => sum + (e.duration || 0), 0),
+      workoutMinutes: entries.filter((e) => e.category === 'workout').reduce((sum, e) => sum + (e.duration || 0), 0),
+      recreationMinutes: entries.filter((e) => e.category === 'recreation').reduce((sum, e) => sum + (e.duration || 0), 0),
+    };
+  }, [entries]);
+  const stepsPct = steps != null ? Math.min(100, Math.round((steps / STEP_GOAL) * 100)) : 0;
+  const minutesPct = Math.min(100, Math.round((totals.minutes / DAILY_MINUTE_TARGET) * 100));
+  const caloriesPct = Math.min(100, Math.round((totals.calories / DAILY_CALORIE_TARGET) * 100));
 
   const resetForm = () =>
     setForm({ name: '', category: 'walk', duration: '', intensity: 'Medium', distance: '', calories: '', notes: '' });
@@ -242,44 +318,183 @@ export default function ActivityLogScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          {/* Date navigation, 2026-12-16 parity pass -- see the state
+              comment above for why this screen needed it at all. */}
+          <View style={styles.dateNav}>
+            <AnimatedPressable scaleTo={0.9} onPress={() => changeDate(-1)} hitSlop={8} style={styles.navArrow}>
+              <ChevronLeft size={20} color={colors.text} />
+            </AnimatedPressable>
+            <Text style={[styles.dateLabel, { color: colors.text }]}>
+              {isToday ? 'Today, ' : ''}
+              {currentDate.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
+            </Text>
+            <AnimatedPressable scaleTo={0.9} onPress={() => changeDate(1)} hitSlop={8} disabled={isToday} style={[styles.navArrow, isToday && { opacity: 0.3 }]}>
+              <ChevronRight size={20} color={colors.text} />
+            </AnimatedPressable>
+          </View>
+
+          {/* "Daily Progress" overview card, 2026-12-16 parity pass --
+              verbatim port of web's metric-overview-card: Steps/Active
+              Minutes/Calories Burned widgets (each with a real progress
+              bar against a daily target) plus a real synced Heart Rate
+              widget (no bar -- it's not a target metric), then the
+              category breakdown bar + legend below them. Mobile
+              previously only ever showed the Steps number with no goal,
+              no bar, and nothing else from this whole card. */}
           <View style={[styles.stepsCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-            <View style={styles.stepsRow}>
-              <Footprints size={20} color={colors.accent} />
-              <Text style={[styles.stepsValue, { color: colors.text }]}>{(steps ?? 0).toLocaleString()} steps today</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Daily Progress</Text>
+
+            <View style={styles.widget}>
+              <View style={styles.widgetHeader}>
+                <View style={[styles.widgetIconBox, { backgroundColor: `${colors.accent}20` }]}>
+                  <Footprints size={18} color={colors.accent} />
+                </View>
+                <View style={styles.widgetInfo}>
+                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Today's Steps</Text>
+                  <Text style={[styles.widgetCount, { color: colors.text }]}>
+                    {(steps ?? 0).toLocaleString()} / {STEP_GOAL.toLocaleString()} <Text style={styles.widgetUnit}>steps</Text>
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
+                <View style={[styles.progressFill, { width: `${stepsPct}%`, backgroundColor: colors.accent }]} />
+              </View>
+              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{stepsPct}% of goal met</Text>
+
+              <View style={[styles.stepsModeToggle, { borderColor: colors.cardBorder }]}>
+                <AnimatedPressable
+                  scaleTo={0.96}
+                  style={[styles.stepsModeBtn, stepsMode === 'add' && { backgroundColor: colors.accent }]}
+                  onPress={() => setStepsMode('add')}
+                >
+                  <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'add' ? '#06161d' : colors.textSecondary }]}>Add</Text>
+                </AnimatedPressable>
+                <AnimatedPressable
+                  scaleTo={0.96}
+                  style={[styles.stepsModeBtn, stepsMode === 'set' && { backgroundColor: colors.accent }]}
+                  onPress={() => setStepsMode('set')}
+                >
+                  <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'set' ? '#06161d' : colors.textSecondary }]}>Correct Total</Text>
+                </AnimatedPressable>
+              </View>
+              <View style={styles.stepsInputRow}>
+                <TextInput
+                  style={[styles.stepsInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
+                  placeholder={stepsMode === 'add' ? 'Steps to add' : "This day's real total"}
+                  placeholderTextColor={colors.textSecondary}
+                  keyboardType="numeric"
+                  value={stepsInput}
+                  onChangeText={setStepsInput}
+                  onSubmitEditing={saveSteps}
+                />
+                <AnimatedPressable scaleTo={0.94} style={[styles.stepsSaveButton, TealGlow, { backgroundColor: colors.accent }]} onPress={saveSteps}>
+                  {stepsMode === 'add' ? <Plus size={14} color="#06161d" /> : <Pencil size={14} color="#06161d" />}
+                  <Text style={styles.stepsSaveText}>{stepsMode === 'add' ? 'Add' : 'Save'}</Text>
+                </AnimatedPressable>
+              </View>
             </View>
-            <View style={[styles.stepsModeToggle, { borderColor: colors.cardBorder }]}>
-              <AnimatedPressable
-                scaleTo={0.96}
-                style={[styles.stepsModeBtn, stepsMode === 'add' && { backgroundColor: colors.accent }]}
-                onPress={() => setStepsMode('add')}
-              >
-                <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'add' ? '#06161d' : colors.textSecondary }]}>Add</Text>
-              </AnimatedPressable>
-              <AnimatedPressable
-                scaleTo={0.96}
-                style={[styles.stepsModeBtn, stepsMode === 'set' && { backgroundColor: colors.accent }]}
-                onPress={() => setStepsMode('set')}
-              >
-                <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'set' ? '#06161d' : colors.textSecondary }]}>Correct Total</Text>
-              </AnimatedPressable>
+
+            <View style={styles.widget}>
+              <View style={styles.widgetHeader}>
+                <View style={[styles.widgetIconBox, { backgroundColor: `${colors.accent}20` }]}>
+                  <Clock size={18} color={colors.accent} />
+                </View>
+                <View style={styles.widgetInfo}>
+                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Active Time</Text>
+                  <Text style={[styles.widgetCount, { color: colors.text }]}>
+                    {totals.minutes} / {DAILY_MINUTE_TARGET} <Text style={styles.widgetUnit}>mins</Text>
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
+                <View style={[styles.progressFill, { width: `${minutesPct}%`, backgroundColor: colors.accent }]} />
+              </View>
+              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{minutesPct}% of goal met</Text>
             </View>
-            <View style={styles.stepsInputRow}>
-              <TextInput
-                style={[styles.stepsInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
-                placeholder={stepsMode === 'add' ? 'Steps to add' : "Today's real total"}
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                value={stepsInput}
-                onChangeText={setStepsInput}
-                onSubmitEditing={saveSteps}
-              />
-              <AnimatedPressable scaleTo={0.94} style={[styles.stepsSaveButton, TealGlow, { backgroundColor: colors.accent }]} onPress={saveSteps}>
-                {stepsMode === 'add' ? <Plus size={14} color="#06161d" /> : <Pencil size={14} color="#06161d" />}
-                <Text style={styles.stepsSaveText}>{stepsMode === 'add' ? 'Add' : 'Save'}</Text>
-              </AnimatedPressable>
+
+            <View style={styles.widget}>
+              <View style={styles.widgetHeader}>
+                <View style={[styles.widgetIconBox, { backgroundColor: 'rgba(255, 152, 0, 0.16)' }]}>
+                  <Flame size={18} color="#ff9800" />
+                </View>
+                <View style={styles.widgetInfo}>
+                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Energy Burned</Text>
+                  <Text style={[styles.widgetCount, { color: colors.text }]}>
+                    {totals.calories} / {DAILY_CALORIE_TARGET} <Text style={styles.widgetUnit}>kcal</Text>
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
+                <View style={[styles.progressFill, { width: `${caloriesPct}%`, backgroundColor: '#ff9800' }]} />
+              </View>
+              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{caloriesPct}% of goal met</Text>
+            </View>
+
+            <View style={styles.widget}>
+              <View style={styles.widgetHeader}>
+                <View style={[styles.widgetIconBox, { backgroundColor: 'rgba(233, 30, 99, 0.16)' }]}>
+                  <HeartPulse size={18} color="#e91e63" />
+                </View>
+                <View style={styles.widgetInfo}>
+                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Heart Rate</Text>
+                  {heartRate?.hasReadings ? (
+                    <Text style={[styles.widgetCount, { color: colors.text }]}>
+                      {heartRate.avg} <Text style={styles.widgetUnit}>bpm avg</Text>
+                    </Text>
+                  ) : (
+                    <Text style={[styles.widgetCount, { color: colors.textSecondary, fontStyle: 'italic' }]}>No readings yet</Text>
+                  )}
+                </View>
+              </View>
+              {heartRate?.hasReadings ? (
+                <Text style={[styles.progressPct, { color: colors.textSecondary }]}>
+                  {heartRate.min}-{heartRate.max} bpm range, {heartRate.latest} bpm latest
+                </Text>
+              ) : (
+                <Text style={[styles.progressPct, { color: colors.textSecondary }]}>Synced from your watch</Text>
+              )}
+            </View>
+
+            {/* Category breakdown bar, verbatim port of web's own
+                visual (a single proportional bar split by category,
+                plus a legend of real minutes per category). */}
+            <View style={styles.breakdownSection}>
+              <Text style={[styles.breakdownTitle, { color: colors.text }]}>Category Breakdown</Text>
+              {totals.minutes === 0 ? (
+                <Text style={[styles.emptyBreakdownText, { color: colors.textSecondary }]}>No activities logged {isToday ? 'today' : 'this day'}.</Text>
+              ) : (
+                <>
+                  <View style={[styles.breakdownBar, { backgroundColor: colors.backgroundSelected }]}>
+                    {totals.walkMinutes > 0 && (
+                      <View style={{ flex: totals.walkMinutes, backgroundColor: CATEGORY_META.walk.color }} />
+                    )}
+                    {totals.workoutMinutes > 0 && (
+                      <View style={{ flex: totals.workoutMinutes, backgroundColor: CATEGORY_META.workout.color }} />
+                    )}
+                    {totals.recreationMinutes > 0 && (
+                      <View style={{ flex: totals.recreationMinutes, backgroundColor: CATEGORY_META.recreation.color }} />
+                    )}
+                  </View>
+                  <View style={styles.breakdownLegend}>
+                    <View style={styles.legendChip}>
+                      <View style={[styles.legendDot, { backgroundColor: CATEGORY_META.walk.color }]} />
+                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>Walks: {totals.walkMinutes} mins</Text>
+                    </View>
+                    <View style={styles.legendChip}>
+                      <View style={[styles.legendDot, { backgroundColor: CATEGORY_META.workout.color }]} />
+                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>Workouts: {totals.workoutMinutes} mins</Text>
+                    </View>
+                    <View style={styles.legendChip}>
+                      <View style={[styles.legendDot, { backgroundColor: CATEGORY_META.recreation.color }]} />
+                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>Recreation: {totals.recreationMinutes} mins</Text>
+                    </View>
+                  </View>
+                </>
+              )}
             </View>
           </View>
 
+          {isToday && (
           <View style={[styles.presetsCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Logs</Text>
             <Text style={[styles.presetsSubtitle, { color: colors.textSecondary }]}>Log a typical session with one tap</Text>
@@ -336,9 +551,10 @@ export default function ActivityLogScreen() {
               )}
             </View>
           </View>
+          )}
 
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Today's Activities</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{isToday ? "Today's Activities" : 'Activities Logged'}</Text>
             <AnimatedPressable
               scaleTo={0.9}
               style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]}
@@ -352,21 +568,41 @@ export default function ActivityLogScreen() {
           </View>
 
           {entries.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No activities logged yet today.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+              {isToday ? 'No activities logged yet today.' : 'No activities logged this day.'}
+            </Text>
           ) : (
             entries.map((entry) => {
               const meta = CATEGORY_META[entry.category];
+              // Real logged_at timestamp, 2026-12-16 parity pass -- web
+              // always shows both date and time for each entry
+              // (CLAUDE.md's own "2026-10-21" note on exactly this: a
+              // time-only label reads as "today" even for an entry
+              // actually logged a different day). Backend already
+              // returns this field (activity.service.js); mobile's own
+              // type/render just never captured or showed it before.
+              const loggedLabel = entry.logged_at
+                ? new Date(entry.logged_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                : '';
               return (
                 <View key={entry.id} style={[styles.entryRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <View style={[styles.entryIconCircle, { backgroundColor: `${meta.color}20` }]}>
                     <meta.Icon size={16} color={meta.color} />
                   </View>
                   <View style={styles.entryInfo}>
-                    <Text style={[styles.entryName, { color: colors.text }]}>{entry.name}</Text>
+                    <View style={styles.entryTitleRow}>
+                      <Text style={[styles.entryName, { color: colors.text }]}>{entry.name}</Text>
+                      <View style={[styles.categoryBadge, { backgroundColor: `${meta.color}20` }]}>
+                        <Text style={[styles.categoryBadgeText, { color: meta.color }]}>{CATEGORIES.find((c) => c.id === entry.category)?.label}</Text>
+                      </View>
+                    </View>
                     <Text style={[styles.entryMeta, { color: colors.textSecondary }]}>
                       {entry.duration} min · {entry.intensity} intensity
                       {entry.calories ? ` · ${entry.calories} cal` : ''}
+                      {entry.distance ? ` · ${entry.distance} mi` : ''}
                     </Text>
+                    {!!entry.notes && <Text style={[styles.entryNotes, { color: colors.textSecondary }]}>"{entry.notes}"</Text>}
+                    {!!loggedLabel && <Text style={[styles.entryTimestamp, { color: colors.textSecondary }]}>{loggedLabel}</Text>}
                   </View>
                   <Pressable onPress={() => deleteEntry(entry.id)} hitSlop={8}>
                     <Trash2 size={16} color={colors.textSecondary} />
@@ -391,6 +627,29 @@ export default function ActivityLogScreen() {
               </AnimatedPressable>
             </View>
 
+            {/* Activity Type picker, 2026-12-16 parity pass -- see the
+                ACTIVITY_TYPES comment above. Tapping one both fills the
+                name field AND sets the matching category, same as web's
+                handleTypeChange; the name below stays fully editable
+                afterward for a custom label. */}
+            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Activity Type</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.typeScroll} contentContainerStyle={styles.typeRow}>
+              {ACTIVITY_TYPES.map((t) => {
+                const active = form.name === t.value;
+                return (
+                  <Pressable
+                    key={t.value}
+                    style={[styles.typeChip, { backgroundColor: active ? colors.accent : colors.backgroundElement }]}
+                    onPress={() => setForm((f) => ({ ...f, name: t.value, category: t.category }))}
+                  >
+                    <Text style={{ color: active ? '#06161d' : colors.text, fontSize: 12.5, fontWeight: '600' }} numberOfLines={1}>
+                      {t.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
             <View style={styles.chipRow}>
               {CATEGORIES.map((c) => {
                 const meta = CATEGORY_META[c.id];
@@ -411,9 +670,10 @@ export default function ActivityLogScreen() {
               })}
             </View>
 
+            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Specific Name</Text>
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Activity name (e.g. Morning Walk)"
+              placeholder="e.g. Morning Jogging"
               placeholderTextColor={colors.textSecondary}
               value={form.name}
               onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
@@ -466,6 +726,18 @@ export default function ActivityLogScreen() {
               onChangeText={(v) => setForm((f) => ({ ...f, notes: v }))}
             />
 
+            {/* Verbatim port of web's modal-info-box, 2026-12-16 parity
+                pass -- ties directly to the standing no-estimates policy
+                (CLAUDE.md, 2026-10-27): makes explicit that leaving
+                calories blank means genuinely untracked, not silently
+                filled in. */}
+            <View style={[styles.infoBox, { backgroundColor: `${colors.accent}14` }]}>
+              <Info size={14} color={colors.accent} />
+              <Text style={[styles.infoBoxText, { color: colors.textSecondary }]}>
+                Calories is optional and manual -- Matilda doesn't estimate a figure for you if you leave it blank.
+              </Text>
+            </View>
+
             <Pressable
               style={[styles.saveButton, { backgroundColor: colors.accent }, (!form.name.trim() || !form.duration) && styles.saveButtonDisabled]}
               onPress={submitEntry}
@@ -484,6 +756,39 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
+  // Date nav + Daily Progress widget styles, 2026-12-16 parity pass.
+  dateNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  navArrow: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  dateLabel: { fontSize: 15, fontWeight: '700' },
+  widget: { marginTop: Spacing.two },
+  widgetHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  widgetIconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  widgetInfo: { flex: 1 },
+  widgetName: { fontSize: 12, fontWeight: '600' },
+  widgetCount: { fontSize: 16, fontWeight: '700', marginTop: 2 },
+  widgetUnit: { fontSize: 12, fontWeight: '500' },
+  progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4 },
+  progressPct: { fontSize: 11.5, marginTop: 4 },
+  breakdownSection: { marginTop: Spacing.three },
+  breakdownTitle: { fontSize: 13, fontWeight: '700', marginBottom: 8 },
+  emptyBreakdownText: { fontSize: 12.5, fontStyle: 'italic' },
+  breakdownBar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden' },
+  breakdownLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, marginTop: 8 },
+  legendChip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendDot: { width: 7, height: 7, borderRadius: 3.5 },
+  legendText: { fontSize: 11.5 },
+  entryTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  categoryBadge: { borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
+  categoryBadgeText: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
+  entryNotes: { fontSize: 12, fontStyle: 'italic', marginTop: 4 },
+  entryTimestamp: { fontSize: 11, marginTop: 2 },
+  inputLabel: { fontSize: 12.5, fontWeight: '600', marginBottom: 6 },
+  typeScroll: { marginBottom: Spacing.two },
+  typeRow: { gap: 8, paddingVertical: 2 },
+  typeChip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, maxWidth: 180 },
+  infoBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 10, padding: Spacing.two, marginTop: Spacing.two },
+  infoBoxText: { flex: 1, fontSize: 11.5, lineHeight: 16 },
   stepsCard: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
   presetsCard: { borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: 4 },
   presetsSubtitle: { fontSize: 12, marginBottom: 6 },
