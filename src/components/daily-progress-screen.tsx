@@ -182,7 +182,7 @@ export default function DailyProgressScreen() {
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <View style={styles.dateNav}>
           <Pressable onPress={goPrevDay} hitSlop={8} style={styles.navArrow}>
-            <ChevronLeft size={20} color={colors.text} />
+            <ChevronLeft size={22} color={colors.text} />
           </Pressable>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateStrip}>
             {dateRange.map((d, i) => {
@@ -215,7 +215,7 @@ export default function DailyProgressScreen() {
             })}
           </ScrollView>
           <Pressable onPress={goNextDay} hitSlop={8} disabled={isViewingToday} style={[styles.navArrow, isViewingToday && { opacity: 0.3 }]}>
-            <ChevronRight size={20} color={colors.text} />
+            <ChevronRight size={22} color={colors.text} />
           </Pressable>
         </View>
 
@@ -250,12 +250,12 @@ export default function DailyProgressScreen() {
                   disabled={derived}
                 >
                   <View style={[styles.checkbox, checked && { backgroundColor: colors.accent, borderColor: colors.accent }, !checked && { borderColor: colors.accentDim, borderWidth: 2 }]}>
-                    {checked && <Check size={14} color="#06161d" />}
+                    {checked && <Check size={16} color="#06161d" />}
                   </View>
                   <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{item.label}</Text>
                   {derived && (
                     <View style={styles.derivedTagRow}>
-                      <UtensilsCrossed size={11} color={colors.textSecondary} />
+                      <UtensilsCrossed size={13} color={colors.textSecondary} />
                       <Text style={[styles.derivedTag, { color: colors.textSecondary }]}>Auto, from Food Log</Text>
                     </View>
                   )}
@@ -276,7 +276,7 @@ export default function DailyProgressScreen() {
                   onPress={() => toggleItem(item, 'subgoal')}
                 >
                   <View style={[styles.checkbox, checked && { backgroundColor: colors.accent, borderColor: colors.accent }, !checked && { borderColor: colors.accentDim, borderWidth: 2 }]}>
-                    {checked && <Check size={14} color="#06161d" />}
+                    {checked && <Check size={16} color="#06161d" />}
                   </View>
                   <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{item.label}</Text>
                 </AnimatedPressable>

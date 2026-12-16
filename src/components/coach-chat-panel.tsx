@@ -389,7 +389,7 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
                 }}
               >
                 <Text style={styles.linkButtonText}>{parsed.link.label}</Text>
-                <ArrowRight size={14} color="#06161d" />
+                <ArrowRight size={16} color="#06161d" />
               </Pressable>
             )}
           </View>
@@ -417,7 +417,7 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
               app already uses for icon badges elsewhere) and a bigger,
               bolder icon. */}
           <AnimatedPressable onPress={onClose} hitSlop={6} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-            <X size={20} color={colors.text} strokeWidth={2.5} />
+            <X size={22} color={colors.text} strokeWidth={2.5} />
           </AnimatedPressable>
         </View>
       )}
@@ -437,7 +437,7 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
           ]}
           onPress={voiceChat.toggleVoiceChat}
         >
-          {voiceChat.voiceChatActive ? <PhoneOff size={16} color="#ff6b6b" /> : <Phone size={16} color={colors.accent} />}
+          {voiceChat.voiceChatActive ? <PhoneOff size={18} color="#ff6b6b" /> : <Phone size={18} color={colors.accent} />}
           {!compact && (
             <Text style={[styles.voiceChatLabel, { color: voiceChat.voiceChatActive ? '#ff6b6b' : colors.text }]}>
               {voiceChatLabel}

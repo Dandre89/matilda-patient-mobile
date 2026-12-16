@@ -227,7 +227,7 @@ export default function InsightsScreen({ navigation }: any) {
                 >
                   <View style={styles.cardHeader}>
                     <View style={[styles.categoryBadge, { backgroundColor: `${severityColor}1f` }]}>
-                      <CategoryIcon category={item.category} size={16} color={severityColor} />
+                      <CategoryIcon category={item.category} size={18} color={severityColor} />
                     </View>
                     <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
                       {item.title}
@@ -238,7 +238,7 @@ export default function InsightsScreen({ navigation }: any) {
                     {item.message}
                   </Text>
                   <View style={styles.severityRow}>
-                    <SeverityIcon severity={item.severity} size={12} color={severityColor} />
+                    <SeverityIcon severity={item.severity} size={14} color={severityColor} />
                     <Text style={[styles.severityLabel, { color: severityColor }]}>{item.severity}</Text>
                   </View>
                 </Pressable>
@@ -260,20 +260,20 @@ export default function InsightsScreen({ navigation }: any) {
                   <View style={styles.detailHeader}>
                     <View style={styles.detailHeaderText}>
                       <View style={[styles.catTag, { backgroundColor: `${severityColor}26` }]}>
-                        <CategoryIcon category={selectedInsight.category} size={13} color={severityColor} />
+                        <CategoryIcon category={selectedInsight.category} size={15} color={severityColor} />
                         <Text style={[styles.catTagText, { color: severityColor }]}>{selectedInsight.category}</Text>
                       </View>
                       <Text style={[styles.detailTitle, { color: colors.text }]}>{selectedInsight.title}</Text>
                     </View>
                     <AnimatedPressable onPress={() => setSelectedInsight(null)} hitSlop={2} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-                      <X size={20} color={colors.text} strokeWidth={2.5} />
+                      <X size={22} color={colors.text} strokeWidth={2.5} />
                     </AnimatedPressable>
                   </View>
 
                   <ScrollView showsVerticalScrollIndicator={false} style={styles.detailScroll} contentContainerStyle={styles.detailScrollContent}>
                     <View style={[styles.summaryBox, { backgroundColor: colors.backgroundElement }]}>
                       <View style={styles.severityStatusRow}>
-                        <SeverityIcon severity={selectedInsight.severity} size={13} color={severityColor} />
+                        <SeverityIcon severity={selectedInsight.severity} size={15} color={severityColor} />
                         <Text style={[styles.statusLabel, { color: severityColor }]}>SEVERITY: {selectedInsight.severity.toUpperCase()}</Text>
                       </View>
                       <Text style={[styles.summaryText, { color: colors.text }]}>&ldquo;{selectedInsight.message}&rdquo;</Text>
@@ -310,7 +310,7 @@ export default function InsightsScreen({ navigation }: any) {
                         }}
                       >
                         <Text style={styles.footerActionText}>{selectedInsight.action_label || 'Try this now'}</Text>
-                        <ChevronRight size={14} color="#06161d" />
+                        <ChevronRight size={16} color="#06161d" />
                       </Pressable>
                     )}
                   </View>
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
   severityRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   severityLabel: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: Spacing.three },
-  detailCard: { borderRadius: 18, borderWidth: 1, maxHeight: '82%', overflow: 'hidden' },
+  detailCard: { borderRadius: 18, borderWidth: 1.5, maxHeight: '82%', overflow: 'hidden' },
   detailHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', padding: Spacing.three, gap: Spacing.two },
   detailHeaderText: { flex: 1, gap: 6 },
   catTag: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },

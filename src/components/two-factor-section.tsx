@@ -105,7 +105,7 @@ export default function TwoFactorSection() {
           <Pressable style={[styles.actionButton, { backgroundColor: colors.accent }]} onPress={startEnrollment} disabled={submitting}>
             {submitting ? <ActivityIndicator color="#06161d" /> : (
               <>
-                <ShieldCheck size={16} color="#06161d" />
+                <ShieldCheck size={18} color="#06161d" />
                 <Text style={styles.actionButtonText}>Set Up Two-Factor Authentication</Text>
               </>
             )}
@@ -169,7 +169,7 @@ export default function TwoFactorSection() {
           <Pressable style={[styles.actionButton, styles.disableButton]} onPress={disable} disabled={submitting}>
             {submitting ? <ActivityIndicator color="#f44336" /> : (
               <>
-                <ShieldOff size={16} color="#f44336" />
+                <ShieldOff size={18} color="#f44336" />
                 <Text style={styles.disableButtonText}>Disable Two-Factor Authentication</Text>
               </>
             )}
@@ -181,7 +181,7 @@ export default function TwoFactorSection() {
 }
 
 const styles = StyleSheet.create({
-  card: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
+  card: { ...CardShadow, borderRadius: 12, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two },
   description: { fontSize: 13, lineHeight: 18 },
   label: { fontSize: 12.5, marginTop: 4 },
   qrWrap: { alignItems: 'center', marginVertical: 4 },

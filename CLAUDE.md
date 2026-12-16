@@ -2,6 +2,98 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## AnimatedPressable flex-layout bug fixed; Clinician Access card redesigned again; hamburger position, global icon size, Ask Iris dashboard icon, and card border thickness all fixed in one pass (2026-12-16)
+
+Darren's live screenshot report, verbatim highlights: "Massive graphic miss on the add correct bubble... the connection access card still just does not look good... I almost feel like we need to redesign the inside of that card... the bottom portion of the drawer menu icon is resting right up against the bottom of the header... I'm wondering if we should globally increase the icon size app-wide... the Ask Iris icon looks like a generic chat bubble icon... I'm thinking maybe we should increase the thickness of all of the card borders slightly... where are we on themes for appearance?"
+
+**1. AnimatedPressable -- real, structural bug, not a one-off miss.** The
+shared component's `style` prop was applied ONLY to the inner
+`Animated.View`, never the outer `Pressable`. `flex:1`/width-filling
+styles only work relative to an element's own parent, and the outer
+`Pressable` had no style at all (shrink-to-fit by default), so a
+flex-sized button like Activity Log's Add/Correct Total toggle
+collapsed to its content size -- exactly the "tiny teal circle
+overlapping text" Darren saw live. This affected every
+`AnimatedPressable` built with a flex/width-filling style so far
+(toggle buttons, category/intensity chips), not just that one screen.
+**Fixed**: moved `style` to the outer `Pressable`; the inner
+`Animated.View` now only ever carries the scale transform, no
+user-supplied style.
+
+**2. Clinician Access card -- second, real redesign, not a tweak.**
+Darren's first redesign attempt this series (badge-on-top, two-row
+layout) still didn't line up right for him. Read web's real
+`AccountManagement.tsx` directly this time instead of iterating blind
+-- it's a genuinely different, simpler shape: a two-column row (info
+stacked left: practice name, clinician label, a full descriptive
+status SENTENCE -- "Wants to connect to your MATILDA data" / "Connected
+-- can view your synced health data" / "Declined" / "Disconnected" --
+not a bare status word; actions right, vertically centered). Also
+ported two real things only found by reading that file: a
+`practiceName || 'A clinician practice'` fallback for a blank name
+(explains the literal blank space Darren saw -- not a mobile-only
+bug), and a confirmation dialog before Disconnect actually revokes an
+accepted link, matching web's own "this is a big deal (your doctor
+loses visibility)" comment on that action.
+
+**3. Hamburger button position.** TealGlow's shadow (radius 10, zero
+offset) bled evenly in every direction including downward past the
+header's bottom edge into the scrolled content below -- that, plus the
+button having no vertical nudge at all, is what read as "resting right
+up against the bottom of the header... touches things when
+scrolling." Fixed with `marginTop: 2, marginBottom: 8` on the button,
+shifting it up within the header's centered flex row to give the glow
+real clearance.
+
+**4. Global icon-size bump.** Audited every `size={N}` lucide icon
+prop app-wide (99 call sites across 16 files, sizes 11-22). Bumped
+every tier up by roughly 2px in one pass (11->13, 12->14, 13->15,
+14->16, 15->17, 16->18, 18->20, 20->22, 22->24) via a single regex
+substitution keyed off the original value, not cascading sed
+replacements, so nothing got double-bumped. The one non-icon
+`size={180}` (a QR code's pixel size on the 2FA screen) was correctly
+left untouched.
+
+**5. Dashboard's Ask Iris quick action.** Was the generic lucide
+`MessageSquare` icon -- Darren: "that should be the actual Iris icon
+itself." Swapped for the app's real `iris-icon.png` (the same avatar
+the floating Ask Iris button already uses), rendered as a small 20px
+circular image matching the other three action icons' size.
+
+**6. Card border thickness.** Darren compared directly to web: "the
+thickness of the teal border around the cards is thicker, so it pops
+out a little bit more." Scoped this to actual card-level containers
+(the ~26 styles that pair with `colors.cardBorder` -- main cards, row
+items inside them, modal sheets) rather than every `borderWidth: 1` in
+the app (inputs, toggles like the steps mode switch, chip outlines
+were deliberately left alone -- those aren't the "card" chrome Darren
+was pointing at). Bumped `borderWidth: 1` -> `1.5` across all of them,
+in app/index.tsx (Dashboard), account-screen, activity-log-screen,
+blood-pressure-screen, charts-screen, food-log-screen,
+settings-screen, sleep-screen, two-factor-section, documents-screen,
+and insights-screen.
+
+**7. Theme/text-size status -- answered directly, not silently built.**
+Checked web's real `theme.ts`: it has 6 full named dark palettes
+(Ocean/Midnight/Forest/Sunset/Nord/Dracula) plus a real text-size
+control (small/medium/large, 90/100/115% zoom via a CSS custom
+property). Mobile today only has the OS light/dark split
+(`useColorScheme()`), with no in-app theme picker or text-size control
+at all -- confirmed this is a real, known, already-documented gap
+(settings-screen.tsx's own header comment, written 2026-12-15, already
+flags exactly this and explains why it wasn't silently built: a real
+port means threading a ThemeContext through every screen's
+`Colors[scheme]` call site app-wide, the same cross-cutting-change
+shape as the already-deferred Spanish i18n work, not a Settings-screen
+-only addition). Not attempted in this pass -- flagged back to Darren
+as the next real architectural undertaking if he wants it, same as the
+language work.
+
+Verified: `npx tsc --noEmit` clean after each change (AnimatedPressable
++ Clinician Access redesign as one checkpoint, then icon size + border
+width + hamburger + Ask Iris icon as a second checkpoint). Not yet
+confirmed live on-device by Darren.
+
 ## Full Activity Log parity audit against web (first of a planned page-by-page series) -- real, substantial gaps found and closed (2026-12-16)
 
 Darren: "I want you to read all of that for every page on the desktop

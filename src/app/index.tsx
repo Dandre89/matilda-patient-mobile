@@ -34,6 +34,7 @@ import {
   ScrollView,
   RefreshControl,
   TextInput,
+  Image,
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -50,7 +51,6 @@ import {
   Moon,
   Info,
   Heart,
-  MessageSquare,
   FileText,
   LineChart,
   ArrowRight,
@@ -277,7 +277,7 @@ function ActionButton({
       <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={1}>
         {label}
       </Text>
-      <ArrowRight size={14} color={colors.textSecondary} />
+      <ArrowRight size={16} color={colors.textSecondary} />
     </AnimatedPressable>
   );
 }
@@ -491,7 +491,7 @@ export default function DashboardScreen({ navigation }: any) {
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Your health overview</Text>
           <View style={styles.dateRow}>
-            <Calendar size={16} color={colors.textSecondary} />
+            <Calendar size={18} color={colors.textSecondary} />
             <Text style={[styles.dateText, { color: colors.textSecondary }]}>
               {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </Text>
@@ -499,7 +499,7 @@ export default function DashboardScreen({ navigation }: any) {
 
           <View style={styles.grid}>
             <MetricCard
-              icon={<Droplet size={20} color={METRIC_COLORS.glucose.icon} />}
+              icon={<Droplet size={22} color={METRIC_COLORS.glucose.icon} />}
               tone="glucose"
               label="Avg Glucose Today"
               value={glucoseAvg != null ? String(glucoseAvg) : null}
@@ -507,22 +507,22 @@ export default function DashboardScreen({ navigation }: any) {
               empty="No glucose logged yet"
               progressPct={glucosePct}
               progressLabels={glucoseAvg != null ? ['50', 'Target Range', '200'] : undefined}
-              status={glucoseAvg != null ? { icon: <TrendingDown size={12} color="#4caf50" />, text: 'Within target range', tone: 'good' } : undefined}
+              status={glucoseAvg != null ? { icon: <TrendingDown size={14} color="#4caf50" />, text: 'Within target range', tone: 'good' } : undefined}
               colors={colors}
             />
             <MetricCard
-              icon={<Footprints size={20} color={METRIC_COLORS.activity.icon} />}
+              icon={<Footprints size={22} color={METRIC_COLORS.activity.icon} />}
               tone="activity"
               label="Steps Today"
               value={steps != null ? steps.toLocaleString() : null}
               empty="No steps synced yet"
               progressPct={stepsPct}
               progressLabels={steps != null ? ['0', 'Goal', '10K'] : undefined}
-              status={{ icon: <TrendingUp size={12} color={METRIC_COLORS.activity.icon} />, text: `${Math.round(Math.min(100, stepsPct ?? 0))}% of goal`, tone: 'progress' }}
+              status={{ icon: <TrendingUp size={14} color={METRIC_COLORS.activity.icon} />, text: `${Math.round(Math.min(100, stepsPct ?? 0))}% of goal`, tone: 'progress' }}
               colors={colors}
             />
             <MetricCard
-              icon={<Activity size={20} color={METRIC_COLORS.a1c.icon} />}
+              icon={<Activity size={22} color={METRIC_COLORS.a1c.icon} />}
               tone="a1c"
               label="Latest A1C"
               value={a1c ? a1c.value.toFixed(1) : null}
@@ -530,11 +530,11 @@ export default function DashboardScreen({ navigation }: any) {
               empty="No A1C logged yet"
               progressPct={a1cPct}
               progressLabels={a1c ? ['4.0', 'Target Range', '10.0'] : undefined}
-              status={a1c ? { icon: <CheckCircle size={12} color="#4caf50" />, text: 'Excellent control', tone: 'good' } : { icon: null, text: 'No A1C logged yet', tone: 'muted' }}
+              status={a1c ? { icon: <CheckCircle size={14} color="#4caf50" />, text: 'Excellent control', tone: 'good' } : { icon: null, text: 'No A1C logged yet', tone: 'muted' }}
               colors={colors}
             />
             <MetricCard
-              icon={<Apple size={20} color={METRIC_COLORS.nutrition.icon} />}
+              icon={<Apple size={22} color={METRIC_COLORS.nutrition.icon} />}
               tone="nutrition"
               label="Calories Today"
               value={todayCalories != null ? todayCalories.toLocaleString() : null}
@@ -546,7 +546,7 @@ export default function DashboardScreen({ navigation }: any) {
               colors={colors}
             />
             <MetricCard
-              icon={<Heart size={20} color={METRIC_COLORS.weight.icon} />}
+              icon={<Heart size={22} color={METRIC_COLORS.weight.icon} />}
               tone="weight"
               label="Current Weight"
               value={weight ? String(weight.weight) : null}
@@ -555,7 +555,7 @@ export default function DashboardScreen({ navigation }: any) {
               progressPct={weightPct}
               progressLabels={weight ? ['175', 'Target', '150'] : undefined}
               status={{
-                icon: <TrendingDown size={12} color="#4caf50" />,
+                icon: <TrendingDown size={14} color="#4caf50" />,
                 text:
                   weight?.change != null
                     ? `${weight.change > 0 ? '+' : ''}${weight.change} lbs since last entry`
@@ -574,7 +574,7 @@ export default function DashboardScreen({ navigation }: any) {
               own at all, only navigation to other screens. */}
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Log</Text>
           <View style={styles.quickLogGrid}>
-            <QuickLogCard icon={<Droplet size={16} color={METRIC_COLORS.glucose.icon} />} label="Glucose" colors={colors}>
+            <QuickLogCard icon={<Droplet size={18} color={METRIC_COLORS.glucose.icon} />} label="Glucose" colors={colors}>
               <TextInput
                 style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
                 placeholder="mg/dL"
@@ -592,7 +592,7 @@ export default function DashboardScreen({ navigation }: any) {
               <QuickSaveButton colors={colors} saving={qlSavingGlucose} disabled={!qlGlucose} onPress={handleQuickLogGlucose} />
             </QuickLogCard>
 
-            <QuickLogCard icon={<Heart size={16} color={METRIC_COLORS.weight.icon} />} label="Blood Pressure" colors={colors}>
+            <QuickLogCard icon={<Heart size={18} color={METRIC_COLORS.weight.icon} />} label="Blood Pressure" colors={colors}>
               <TextInput
                 style={[styles.quickLogInput, styles.quickLogInputNarrow, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
                 placeholder="Sys"
@@ -612,7 +612,7 @@ export default function DashboardScreen({ navigation }: any) {
               <QuickSaveButton colors={colors} saving={qlSavingBp} disabled={!qlSystolic || !qlDiastolic} onPress={handleQuickLogBp} />
             </QuickLogCard>
 
-            <QuickLogCard icon={<TrendingDown size={16} color="#4caf50" />} label="Weight" colors={colors}>
+            <QuickLogCard icon={<TrendingDown size={18} color="#4caf50" />} label="Weight" colors={colors}>
               <TextInput
                 style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
                 placeholder="lbs"
@@ -629,17 +629,18 @@ export default function DashboardScreen({ navigation }: any) {
               actions-grid links to. */}
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Actions</Text>
           <View style={styles.actionsGrid}>
-            <ActionButton icon={<Activity size={18} color={colors.accent} />} label="Log Progress" colors={colors} onPress={() => navigation.navigate('Progress')} />
-            <ActionButton icon={<MessageSquare size={18} color={colors.accent} />} label="Ask Health Coach" colors={colors} onPress={() => navigation.navigate('AskIris')} />
-            <ActionButton icon={<FileText size={18} color={colors.accent} />} label="View Documents" colors={colors} onPress={() => navigation.navigate('Documents')} />
-            <ActionButton icon={<LineChart size={18} color={colors.accent} />} label="View Charts" colors={colors} onPress={() => navigation.navigate('Charts')} />
+            <ActionButton icon={<Activity size={20} color={colors.accent} />} label="Log Progress" colors={colors} onPress={() => navigation.navigate('Progress')} />
+            // Darren, live: "the Ask Iris icon looks like a generic chat bubble icon... that should be the actual Iris icon itself." Swapped the lucide MessageSquare placeholder for the app's real Iris avatar (same asset the floating Ask Iris button already uses), sized to match the other three action icons.
+            <ActionButton icon={<Image source={require('../assets/iris-icon.png')} style={styles.irisActionIcon} resizeMode="cover" />} label="Ask Health Coach" colors={colors} onPress={() => navigation.navigate('AskIris')} />
+            <ActionButton icon={<FileText size={20} color={colors.accent} />} label="View Documents" colors={colors} onPress={() => navigation.navigate('Documents')} />
+            <ActionButton icon={<LineChart size={20} color={colors.accent} />} label="View Charts" colors={colors} onPress={() => navigation.navigate('Charts')} />
           </View>
 
           <View style={styles.sectionHeaderRow}>
             <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 0 }]}>Recent Insights</Text>
             <Pressable onPress={() => navigation.navigate('Insights')} style={styles.viewAllRow}>
               <Text style={[styles.viewAllText, { color: colors.accent }]}>View All</Text>
-              <ArrowRight size={12} color={colors.accent} />
+              <ArrowRight size={14} color={colors.accent} />
             </Pressable>
           </View>
           {insights.length === 0 ? (
@@ -659,7 +660,7 @@ export default function DashboardScreen({ navigation }: any) {
                 >
                   <View style={styles.insightTopRow}>
                     <View style={styles.insightCategoryGroup}>
-                      <CategoryIcon category={insight.category} size={13} color={categoryColor} />
+                      <CategoryIcon category={insight.category} size={15} color={categoryColor} />
                       <Text style={[styles.insightCategoryLabel, { color: categoryColor }]}>{(insight.category ?? 'general').toUpperCase()}</Text>
                     </View>
                     {sevColors && (
@@ -762,7 +763,7 @@ const styles = StyleSheet.create({
     flexBasis: '47%',
     flexGrow: 1,
     borderRadius: 16,
-    borderWidth: 1,
+    borderWidth: 1.5,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.three,
     gap: 6,
@@ -803,7 +804,7 @@ const styles = StyleSheet.create({
   viewAllRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: Spacing.three },
   viewAllText: { fontSize: 12.5, fontWeight: '700' },
   quickLogGrid: { gap: Spacing.two },
-  quickLogCard: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: 8 },
+  quickLogCard: { ...CardShadow, borderRadius: 12, borderWidth: 1.5, padding: Spacing.three, gap: 8 },
   quickLogLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   quickLogLabel: { fontSize: 13, fontWeight: '700' },
   quickLogInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
@@ -815,11 +816,12 @@ const styles = StyleSheet.create({
   quickSaveBtnDisabled: { opacity: 0.5 },
   quickSaveBtnText: { color: '#06161d', fontSize: 12.5, fontWeight: '700' },
   actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  actionCard: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
+  actionCard: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
+  irisActionIcon: { width: 20, height: 20, borderRadius: 10 },
   actionLabel: { flex: 1, fontSize: 12.5, fontWeight: '600' },
   insightRow: {
     borderRadius: 10,
-    borderWidth: 1,
+    borderWidth: 1.5,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     gap: 4,

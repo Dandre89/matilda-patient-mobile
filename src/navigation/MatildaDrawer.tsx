@@ -95,10 +95,21 @@ function HeaderMenuButton() {
       style={[
         styles.headerMenuButton,
         TealGlow,
-        { backgroundColor: `${colors.accent}1f`, marginLeft: Spacing.two },
+        // Darren, live: "the bottom portion of the drawer menu icon is
+        // resting right up against the bottom of the header... seems to
+        // touch things when scrolling." Two real causes, both fixed
+        // here: (1) the header's default vertical centering left no
+        // headroom below the button for TealGlow's own shadow (radius
+        // 10, zero offset -- it bleeds evenly in every direction) to
+        // clear the header's bottom edge before scrolled content
+        // starts, so the glow visually overlapped the page underneath;
+        // (2) nothing was nudging the button up at all. marginBottom >
+        // marginTop within the header's centered flex row shifts the
+        // whole button upward, giving the glow real clearance.
+        { backgroundColor: `${colors.accent}1f`, marginLeft: Spacing.two, marginTop: 2, marginBottom: 8 },
       ]}
     >
-      <Menu size={22} color={colors.accent} strokeWidth={2.4} />
+      <Menu size={24} color={colors.accent} strokeWidth={2.4} />
     </AnimatedPressable>
   );
 }
@@ -155,7 +166,7 @@ function CustomDrawerContent({ navigation, state }: any) {
                 style={[styles.navItem, isActive && { backgroundColor: colors.accent }]}
                 onPress={() => navigation.navigate(item.name)}
               >
-                <Icon size={18} color={isActive ? '#06161d' : colors.textSecondary} />
+                <Icon size={20} color={isActive ? '#06161d' : colors.textSecondary} />
                 <Text style={[styles.navLabel, { color: isActive ? '#06161d' : colors.text }]}>{item.label}</Text>
                 {item.showBadge && unreadCount > 0 && (
                   <View style={styles.badge}>
@@ -169,7 +180,7 @@ function CustomDrawerContent({ navigation, state }: any) {
 
         <View style={[styles.footer, { borderTopColor: colors.backgroundSelected }]}>
           <Pressable style={styles.navItem} onPress={signOut}>
-            <LogOut size={18} color={colors.textSecondary} />
+            <LogOut size={20} color={colors.textSecondary} />
             <Text style={[styles.navLabel, { color: colors.text }]}>Log Out</Text>
           </Pressable>
         </View>

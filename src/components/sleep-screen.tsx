@@ -195,7 +195,7 @@ export default function SleepScreen() {
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Weekly Sleep Stages</Text>
                 <Pressable style={styles.exportButton} onPress={exportCsv} hitSlop={8}>
-                  <Download size={14} color={colors.accent} />
+                  <Download size={16} color={colors.accent} />
                   <Text style={[styles.exportButtonText, { color: colors.accent }]}>Export CSV</Text>
                 </Pressable>
               </View>
@@ -240,7 +240,7 @@ export default function SleepScreen() {
                 setFormOpen(true);
               }}
             >
-              <Plus size={18} color="#06161d" strokeWidth={2.5} />
+              <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
           </View>
 
@@ -253,7 +253,7 @@ export default function SleepScreen() {
                 <View key={log.id} style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <View style={styles.cardHeader}>
                     <View style={styles.cardHeaderLeft}>
-                      <Moon size={16} color={colors.accent} />
+                      <Moon size={18} color={colors.accent} />
                       <Text style={[styles.cardDate, { color: colors.text }]}>
                         {/* FIXED 2026-12-16 (Darren: "that timestamp is huge
                             and needs to go") -- this was dumping the raw ISO
@@ -263,7 +263,7 @@ export default function SleepScreen() {
                       </Text>
                     </View>
                     <Pressable onPress={() => deleteLog(log.id)} hitSlop={8}>
-                      <Trash2 size={16} color={colors.textSecondary} />
+                      <Trash2 size={18} color={colors.textSecondary} />
                     </Pressable>
                   </View>
                   <Text style={[styles.cardTotal, { color: colors.text }]}>
@@ -304,7 +304,7 @@ export default function SleepScreen() {
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Log Last Night</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-                <X size={20} color={colors.text} strokeWidth={2.5} />
+                <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
             </View>
 
@@ -383,14 +383,14 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
-  weeklyCard: { borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
+  weeklyCard: { borderRadius: 12, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two },
   exportButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   exportButtonText: { fontSize: 12, fontWeight: '700' },
   weeklyChart: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 140, paddingTop: 20 },
   weeklyBarColumn: { flex: 1, alignItems: 'center', gap: 6 },
   weeklyBarStack: { width: 16, borderRadius: 4, overflow: 'hidden', flexDirection: 'column-reverse' },
   weeklyBarLabel: { fontSize: 10, fontWeight: '600' },
-  card: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: 8 },
+  card: { ...CardShadow, borderRadius: 12, borderWidth: 1.5, padding: Spacing.three, gap: 8 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardDate: { fontSize: 14, fontWeight: '700' },
@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   legendDot: { width: 8, height: 8, borderRadius: 4 },
   legendText: { fontSize: 11, textTransform: 'capitalize' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, maxHeight: '85%' },
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.two },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },

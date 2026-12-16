@@ -290,7 +290,7 @@ export default function FoodLogScreen() {
                   {meal.emoji} {meal.label}
                 </Text>
                 <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={() => openPicker(meal.id)}>
-                  <Plus size={18} color="#06161d" strokeWidth={2.5} />
+                  <Plus size={20} color="#06161d" strokeWidth={2.5} />
                 </AnimatedPressable>
               </View>
 
@@ -306,7 +306,7 @@ export default function FoodLogScreen() {
                       </Text>
                     </View>
                     <Pressable onPress={() => deleteItem(meal.id, item.id, index)} hitSlop={8}>
-                      <Trash2 size={16} color={colors.textSecondary} />
+                      <Trash2 size={18} color={colors.textSecondary} />
                     </Pressable>
                   </View>
                 ))
@@ -334,11 +334,11 @@ export default function FoodLogScreen() {
                 <View style={styles.modalHeader}>
                   <Text style={[styles.modalTitle, { color: colors.text }]}>Add to {mealLabel}</Text>
                   <AnimatedPressable onPress={closePicker} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-                    <X size={20} color={colors.text} strokeWidth={2.5} />
+                    <X size={22} color={colors.text} strokeWidth={2.5} />
                   </AnimatedPressable>
                 </View>
                 <View style={[styles.searchBox, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-                  <Search size={15} color={colors.textSecondary} />
+                  <Search size={17} color={colors.textSecondary} />
                   <TextInput
                     style={[styles.searchInput, { color: colors.text }]}
                     placeholder="Search foods..."
@@ -349,7 +349,7 @@ export default function FoodLogScreen() {
                   />
                 </View>
                 <Pressable style={[styles.customFoodRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]} onPress={openCustomForm}>
-                  <Plus size={15} color={colors.accent} />
+                  <Plus size={17} color={colors.accent} />
                   <Text style={[styles.customFoodRowText, { color: colors.accent }]}>Custom Food</Text>
                 </Pressable>
 
@@ -360,14 +360,14 @@ export default function FoodLogScreen() {
                       {myFoodsResults.map((f) => (
                         <View key={`cf-${f.id}`} style={[styles.resultRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                           <Pressable style={styles.resultRowMain} onPress={() => openServingConfirm({ kind: 'custom', item: f })}>
-                            <Star size={14} color={colors.accent} />
+                            <Star size={16} color={colors.accent} />
                             <View style={styles.resultInfo}>
                               <Text style={[styles.resultName, { color: colors.text }]}>{f.name}</Text>
                               <Text style={[styles.resultMeta, { color: colors.textSecondary }]}>{f.calories} cal</Text>
                             </View>
                           </Pressable>
                           <Pressable onPress={() => deleteCustomFood(f.id)} hitSlop={8}>
-                            <Trash2 size={14} color={colors.textSecondary} />
+                            <Trash2 size={16} color={colors.textSecondary} />
                           </Pressable>
                         </View>
                       ))}
@@ -398,11 +398,11 @@ export default function FoodLogScreen() {
               <>
                 <View style={styles.modalHeader}>
                   <Pressable onPress={() => setPickerView('search')} hitSlop={8} style={styles.backRow}>
-                    <ChevronLeft size={18} color={colors.textSecondary} />
+                    <ChevronLeft size={20} color={colors.textSecondary} />
                     <Text style={[styles.modalTitle, { color: colors.text }]}>{servingSource.item.name}</Text>
                   </Pressable>
                   <AnimatedPressable onPress={closePicker} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-                    <X size={20} color={colors.text} strokeWidth={2.5} />
+                    <X size={22} color={colors.text} strokeWidth={2.5} />
                   </AnimatedPressable>
                 </View>
                 <TextInput
@@ -439,11 +439,11 @@ export default function FoodLogScreen() {
               <>
                 <View style={styles.modalHeader}>
                   <Pressable onPress={() => setPickerView('search')} hitSlop={8} style={styles.backRow}>
-                    <ChevronLeft size={18} color={colors.textSecondary} />
+                    <ChevronLeft size={20} color={colors.textSecondary} />
                     <Text style={[styles.modalTitle, { color: colors.text }]}>Custom Food</Text>
                   </Pressable>
                   <AnimatedPressable onPress={closePicker} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-                    <X size={20} color={colors.text} strokeWidth={2.5} />
+                    <X size={22} color={colors.text} strokeWidth={2.5} />
                   </AnimatedPressable>
                 </View>
                 <TextInput
@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
-  totalsCard: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
+  totalsCard: { ...CardShadow, borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two },
   sectionTitle: { fontSize: 15, fontWeight: '700' },
   calorieRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
   calorieBadge: { fontSize: 12.5, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
@@ -567,13 +567,13 @@ const styles = StyleSheet.create({
   mealTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   emptyMealText: { fontSize: 13, fontStyle: 'italic' },
-  foodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  foodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   foodInfo: { flex: 1 },
   foodName: { fontSize: 14.5, fontWeight: '600' },
   foodMacros: { fontSize: 12.5, marginTop: 4 },
   savingBanner: { position: 'absolute', top: 8, alignSelf: 'center' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two, maxHeight: '85%' },
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, gap: Spacing.two, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 },
@@ -584,18 +584,18 @@ const styles = StyleSheet.create({
   saveButton: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', marginTop: Spacing.two },
   saveButtonDisabled: { opacity: 0.5 },
   saveButtonText: { color: '#06161d', fontSize: 15, fontWeight: '700' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: 10 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: 10 },
   searchInput: { flex: 1, fontSize: 15 },
-  customFoodRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: 12 },
+  customFoodRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: 12 },
   customFoodRowText: { fontSize: 14, fontWeight: '600' },
   pickerResults: { maxHeight: 340 },
   resultsGroupLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginTop: Spacing.two, marginBottom: 6 },
-  resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: 10, marginBottom: 6 },
+  resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: 10, marginBottom: 6 },
   resultRowMain: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   resultInfo: { flex: 1 },
   resultName: { fontSize: 14, fontWeight: '600' },
   resultMeta: { fontSize: 12, marginTop: 1 },
-  previewCard: { borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 2 },
+  previewCard: { borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 2 },
   previewText: { fontSize: 18, fontWeight: '700' },
   previewMacros: { fontSize: 12.5 },
   checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },

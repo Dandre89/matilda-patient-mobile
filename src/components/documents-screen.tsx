@@ -233,7 +233,7 @@ export default function DocumentsScreen() {
                   { backgroundColor: active ? colors.accent : colors.backgroundElement, borderColor: active ? colors.accent : colors.backgroundSelected },
                 ]}
               >
-                <Icon size={14} color={active ? '#06161d' : colors.textSecondary} />
+                <Icon size={16} color={active ? '#06161d' : colors.textSecondary} />
                 <Text style={[styles.categoryLabel, { color: active ? '#06161d' : colors.text }]}>{cat.label}</Text>
                 <Text style={[styles.categoryCount, { color: active ? '#06161d' : colors.textSecondary }]}>{count}</Text>
               </Pressable>
@@ -247,7 +247,7 @@ export default function DocumentsScreen() {
               {filtered.length} record{filtered.length === 1 ? '' : 's'}
             </Text>
             <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={openNew}>
-              <Plus size={18} color="#06161d" strokeWidth={2.5} />
+              <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
           </View>
 
@@ -271,18 +271,18 @@ export default function DocumentsScreen() {
                       {downloadingId === r.id ? (
                         <ActivityIndicator size="small" color={colors.accent} />
                       ) : (
-                        <Download size={16} color={colors.accent} />
+                        <Download size={18} color={colors.accent} />
                       )}
                     </Pressable>
                   )}
                   <Pressable onPress={() => setMovingId((prev) => (prev === r.id ? null : r.id))} hitSlop={8}>
-                    <FolderInput size={16} color={movingId === r.id ? colors.accent : colors.textSecondary} />
+                    <FolderInput size={18} color={movingId === r.id ? colors.accent : colors.textSecondary} />
                   </Pressable>
                   <Pressable onPress={() => openEdit(r)} hitSlop={8}>
-                    <Pencil size={16} color={colors.textSecondary} />
+                    <Pencil size={18} color={colors.textSecondary} />
                   </Pressable>
                   <Pressable onPress={() => deleteRecord(r.id)} hitSlop={8}>
-                    <Trash2 size={16} color={colors.textSecondary} />
+                    <Trash2 size={18} color={colors.textSecondary} />
                   </Pressable>
                 </View>
               </View>
@@ -315,7 +315,7 @@ export default function DocumentsScreen() {
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>{editingId ? 'Edit Record' : 'New Record'}</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-                <X size={20} color={colors.text} strokeWidth={2.5} />
+                <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
             </View>
             <TextInput
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
   moveChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   moveChipText: { fontSize: 11.5, fontWeight: '600' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two },
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, gap: Spacing.two },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },

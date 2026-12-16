@@ -286,7 +286,7 @@ export default function ChartsScreen() {
           <>
             <MetricBlock
               colors={colors}
-              icon={<Droplet size={18} color="#f44336" />}
+              icon={<Droplet size={20} color="#f44336" />}
               title="Blood Glucose"
               color="#f44336"
               points={glucosePoints}
@@ -314,7 +314,7 @@ export default function ChartsScreen() {
 
             <MetricBlock
               colors={colors}
-              icon={<Activity size={18} color="#9c27b0" />}
+              icon={<Activity size={20} color="#9c27b0" />}
               title="A1C"
               color="#9c27b0"
               points={a1cPoints}
@@ -338,7 +338,7 @@ export default function ChartsScreen() {
             <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.cardHeaderRow}>
                 <View style={[styles.cardIconBadge, { backgroundColor: 'rgba(233, 30, 99, 0.12)' }]}>
-                  <Heart size={18} color="#e91e63" />
+                  <Heart size={20} color="#e91e63" />
                 </View>
                 <Text style={[styles.cardTitle, { color: colors.text }]}>Blood Pressure</Text>
               </View>
@@ -351,13 +351,13 @@ export default function ChartsScreen() {
               )}
               <Pressable style={styles.bpLink} onPress={() => navigation.navigate('BloodPressure')}>
                 <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>View full history & log a reading</Text>
-                <ChevronRight size={15} color={colors.accent} />
+                <ChevronRight size={17} color={colors.accent} />
               </Pressable>
             </View>
 
             <MetricBlock
               colors={colors}
-              icon={<Moon size={18} color="#00bcd4" />}
+              icon={<Moon size={20} color="#00bcd4" />}
               title="Sleep"
               color="#00bcd4"
               points={sleepPoints}
@@ -380,7 +380,7 @@ export default function ChartsScreen() {
 
             <MetricBlock
               colors={colors}
-              icon={<Scale size={18} color="#ff9800" />}
+              icon={<Scale size={20} color="#ff9800" />}
               title="Weight"
               color="#ff9800"
               points={weightPoints}
@@ -403,7 +403,7 @@ export default function ChartsScreen() {
 
             <MetricBlock
               colors={colors}
-              icon={<Heart size={18} color="#e91e63" />}
+              icon={<Heart size={20} color="#e91e63" />}
               title="Heart Rate"
               color="#e91e63"
               points={hrPoints}
@@ -426,7 +426,7 @@ export default function ChartsScreen() {
 
             <MetricBlock
               colors={colors}
-              icon={<Wind size={18} color="#00bcd4" />}
+              icon={<Wind size={20} color="#00bcd4" />}
               title="SpO2 (Blood Oxygen)"
               color="#00bcd4"
               points={spo2Points}
@@ -449,7 +449,7 @@ export default function ChartsScreen() {
 
             <MetricBlock
               colors={colors}
-              icon={<Brain size={18} color="#795548" />}
+              icon={<Brain size={20} color="#795548" />}
               title="Stress"
               color="#795548"
               points={stressPoints}
@@ -527,7 +527,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   rangeRow: { flexDirection: 'row', gap: 8 },
   rangeChip: { flex: 1, borderRadius: 999, paddingVertical: 9, alignItems: 'center' },
-  card: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
+  card: { ...CardShadow, borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardIconBadge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontSize: 15, fontWeight: '700' },

@@ -213,7 +213,7 @@ export default function BloodPressureScreen() {
           {latest ? (
             <View style={[styles.latestCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.latestHeader}>
-                <HeartPulse size={20} color={colors.accent} />
+                <HeartPulse size={22} color={colors.accent} />
                 <Text style={[styles.latestLabel, { color: colors.textSecondary }]}>Most recent reading</Text>
               </View>
               <Text style={[styles.latestValue, { color: colors.text }]}>
@@ -232,7 +232,7 @@ export default function BloodPressureScreen() {
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Trend</Text>
                 <Pressable style={styles.exportButton} onPress={exportCsv} hitSlop={8}>
-                  <Download size={14} color={colors.accent} />
+                  <Download size={16} color={colors.accent} />
                   <Text style={[styles.exportButtonText, { color: colors.accent }]}>Export CSV</Text>
                 </Pressable>
               </View>
@@ -253,7 +253,7 @@ export default function BloodPressureScreen() {
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>History</Text>
             <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={() => setFormOpen(true)}>
-              <Plus size={18} color="#06161d" strokeWidth={2.5} />
+              <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
           </View>
 
@@ -270,7 +270,7 @@ export default function BloodPressureScreen() {
                   </Text>
                 </View>
                 <Pressable onPress={() => deleteReading(r.id)} hitSlop={8}>
-                  <Trash2 size={16} color={colors.textSecondary} />
+                  <Trash2 size={18} color={colors.textSecondary} />
                 </Pressable>
               </View>
             );
@@ -287,7 +287,7 @@ export default function BloodPressureScreen() {
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Log Blood Pressure</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-                <X size={20} color={colors.text} strokeWidth={2.5} />
+                <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
             </View>
             <View style={styles.formRow}>
@@ -341,14 +341,14 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
-  latestCard: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: 4 },
+  latestCard: { ...CardShadow, borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: 4 },
   latestHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   latestLabel: { fontSize: 12.5 },
   latestValue: { fontSize: 28, fontWeight: '700' },
   latestUnit: { fontSize: 14, fontWeight: '500' },
   latestCategory: { fontSize: 13, fontWeight: '700' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
-  chartCard: { borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
+  chartCard: { borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two },
   exportButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   exportButtonText: { fontSize: 12, fontWeight: '700' },
   chartLegend: { flexDirection: 'row', gap: 14 },
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
   entryValue: { fontSize: 14.5, fontWeight: '600' },
   entryDate: { fontSize: 12.5, marginTop: 4 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two },
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, gap: Spacing.two },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },

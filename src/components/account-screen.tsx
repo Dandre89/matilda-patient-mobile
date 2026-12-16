@@ -354,7 +354,7 @@ export default function AccountScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Emergency Contacts</Text>
             {isEditing && (
               <Pressable onPress={addContact} hitSlop={8}>
-                <Plus size={18} color={colors.accent} />
+                <Plus size={20} color={colors.accent} />
               </Pressable>
             )}
           </View>
@@ -368,7 +368,7 @@ export default function AccountScreen() {
                   <View style={styles.contactCardHeader}>
                     <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Contact {index + 1}</Text>
                     <Pressable onPress={() => removeContact(index)} hitSlop={8}>
-                      <Trash2 size={14} color={colors.textSecondary} />
+                      <Trash2 size={16} color={colors.textSecondary} />
                     </Pressable>
                   </View>
                   <View style={styles.formRow}>
@@ -560,7 +560,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  card: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: Spacing.two, marginBottom: Spacing.two },
+  card: { ...CardShadow, borderRadius: 12, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two, marginBottom: Spacing.two },
   contactCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
   infoLabel: { fontSize: 13 },

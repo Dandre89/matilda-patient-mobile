@@ -69,7 +69,7 @@ export function CustomTabList(props: TabListProps) {
             <SymbolView
               tintColor={colors.text}
               name={{ ios: 'arrow.up.right.square', web: 'link' }}
-              size={12}
+              size={14}
             />
           </Pressable>
         </ExternalLink>

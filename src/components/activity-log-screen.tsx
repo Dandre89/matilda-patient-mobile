@@ -322,14 +322,14 @@ export default function ActivityLogScreen() {
               comment above for why this screen needed it at all. */}
           <View style={styles.dateNav}>
             <AnimatedPressable scaleTo={0.9} onPress={() => changeDate(-1)} hitSlop={8} style={styles.navArrow}>
-              <ChevronLeft size={20} color={colors.text} />
+              <ChevronLeft size={22} color={colors.text} />
             </AnimatedPressable>
             <Text style={[styles.dateLabel, { color: colors.text }]}>
               {isToday ? 'Today, ' : ''}
               {currentDate.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
             </Text>
             <AnimatedPressable scaleTo={0.9} onPress={() => changeDate(1)} hitSlop={8} disabled={isToday} style={[styles.navArrow, isToday && { opacity: 0.3 }]}>
-              <ChevronRight size={20} color={colors.text} />
+              <ChevronRight size={22} color={colors.text} />
             </AnimatedPressable>
           </View>
 
@@ -347,7 +347,7 @@ export default function ActivityLogScreen() {
             <View style={styles.widget}>
               <View style={styles.widgetHeader}>
                 <View style={[styles.widgetIconBox, { backgroundColor: `${colors.accent}20` }]}>
-                  <Footprints size={18} color={colors.accent} />
+                  <Footprints size={20} color={colors.accent} />
                 </View>
                 <View style={styles.widgetInfo}>
                   <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Today's Steps</Text>
@@ -388,7 +388,7 @@ export default function ActivityLogScreen() {
                   onSubmitEditing={saveSteps}
                 />
                 <AnimatedPressable scaleTo={0.94} style={[styles.stepsSaveButton, TealGlow, { backgroundColor: colors.accent }]} onPress={saveSteps}>
-                  {stepsMode === 'add' ? <Plus size={14} color="#06161d" /> : <Pencil size={14} color="#06161d" />}
+                  {stepsMode === 'add' ? <Plus size={16} color="#06161d" /> : <Pencil size={16} color="#06161d" />}
                   <Text style={styles.stepsSaveText}>{stepsMode === 'add' ? 'Add' : 'Save'}</Text>
                 </AnimatedPressable>
               </View>
@@ -397,7 +397,7 @@ export default function ActivityLogScreen() {
             <View style={styles.widget}>
               <View style={styles.widgetHeader}>
                 <View style={[styles.widgetIconBox, { backgroundColor: `${colors.accent}20` }]}>
-                  <Clock size={18} color={colors.accent} />
+                  <Clock size={20} color={colors.accent} />
                 </View>
                 <View style={styles.widgetInfo}>
                   <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Active Time</Text>
@@ -415,7 +415,7 @@ export default function ActivityLogScreen() {
             <View style={styles.widget}>
               <View style={styles.widgetHeader}>
                 <View style={[styles.widgetIconBox, { backgroundColor: 'rgba(255, 152, 0, 0.16)' }]}>
-                  <Flame size={18} color="#ff9800" />
+                  <Flame size={20} color="#ff9800" />
                 </View>
                 <View style={styles.widgetInfo}>
                   <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Energy Burned</Text>
@@ -433,7 +433,7 @@ export default function ActivityLogScreen() {
             <View style={styles.widget}>
               <View style={styles.widgetHeader}>
                 <View style={[styles.widgetIconBox, { backgroundColor: 'rgba(233, 30, 99, 0.16)' }]}>
-                  <HeartPulse size={18} color="#e91e63" />
+                  <HeartPulse size={20} color="#e91e63" />
                 </View>
                 <View style={styles.widgetInfo}>
                   <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Heart Rate</Text>
@@ -517,7 +517,7 @@ export default function ActivityLogScreen() {
                       />
                       <Text style={[styles.presetMinutesUnit, { color: colors.textSecondary }]}>min</Text>
                       <Pressable style={[styles.presetConfirmButton, { backgroundColor: colors.accent }]} onPress={() => confirmPresetEntry(p)}>
-                        <Check size={14} color="#06161d" />
+                        <Check size={16} color="#06161d" />
                       </Pressable>
                       <Pressable
                         style={styles.presetCancelButton}
@@ -526,7 +526,7 @@ export default function ActivityLogScreen() {
                           setPresetMinutes('');
                         }}
                       >
-                        <X size={14} color={colors.textSecondary} />
+                        <X size={16} color={colors.textSecondary} />
                       </Pressable>
                     </View>
                   </View>
@@ -563,7 +563,7 @@ export default function ActivityLogScreen() {
                 setFormOpen(true);
               }}
             >
-              <Plus size={18} color="#06161d" strokeWidth={2.5} />
+              <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
           </View>
 
@@ -587,7 +587,7 @@ export default function ActivityLogScreen() {
               return (
                 <View key={entry.id} style={[styles.entryRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <View style={[styles.entryIconCircle, { backgroundColor: `${meta.color}20` }]}>
-                    <meta.Icon size={16} color={meta.color} />
+                    <meta.Icon size={18} color={meta.color} />
                   </View>
                   <View style={styles.entryInfo}>
                     <View style={styles.entryTitleRow}>
@@ -605,7 +605,7 @@ export default function ActivityLogScreen() {
                     {!!loggedLabel && <Text style={[styles.entryTimestamp, { color: colors.textSecondary }]}>{loggedLabel}</Text>}
                   </View>
                   <Pressable onPress={() => deleteEntry(entry.id)} hitSlop={8}>
-                    <Trash2 size={16} color={colors.textSecondary} />
+                    <Trash2 size={18} color={colors.textSecondary} />
                   </Pressable>
                 </View>
               );
@@ -623,7 +623,7 @@ export default function ActivityLogScreen() {
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Log Activity</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
-                <X size={20} color={colors.text} strokeWidth={2.5} />
+                <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
             </View>
 
@@ -663,7 +663,7 @@ export default function ActivityLogScreen() {
                     ]}
                     onPress={() => setForm((f) => ({ ...f, category: c.id }))}
                   >
-                    <meta.Icon size={15} color={active ? meta.color : colors.textSecondary} />
+                    <meta.Icon size={17} color={active ? meta.color : colors.textSecondary} />
                     <Text style={{ color: active ? meta.color : colors.text, fontSize: 13, fontWeight: '600' }}>{c.label}</Text>
                   </Pressable>
                 );
@@ -732,7 +732,7 @@ export default function ActivityLogScreen() {
                 calories blank means genuinely untracked, not silently
                 filled in. */}
             <View style={[styles.infoBox, { backgroundColor: `${colors.accent}14` }]}>
-              <Info size={14} color={colors.accent} />
+              <Info size={16} color={colors.accent} />
               <Text style={[styles.infoBoxText, { color: colors.textSecondary }]}>
                 Calories is optional and manual -- Matilda doesn't estimate a figure for you if you leave it blank.
               </Text>
@@ -789,8 +789,8 @@ const styles = StyleSheet.create({
   typeChip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, maxWidth: 180 },
   infoBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 10, padding: Spacing.two, marginTop: Spacing.two },
   infoBoxText: { flex: 1, fontSize: 11.5, lineHeight: 16 },
-  stepsCard: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
-  presetsCard: { borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: 4 },
+  stepsCard: { ...CardShadow, borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two },
+  presetsCard: { borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: 4 },
   presetsSubtitle: { fontSize: 12, marginBottom: 6 },
   presetGrid: { gap: Spacing.two },
   presetChip: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
@@ -815,7 +815,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
-  entryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  entryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, justifyContent: 'space-between', borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   entryIconCircle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   categoryChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 999, paddingVertical: 9, borderWidth: 1.5 },
   presetNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -823,7 +823,7 @@ const styles = StyleSheet.create({
   entryName: { fontSize: 14.5, fontWeight: '600' },
   entryMeta: { fontSize: 12.5, marginTop: 4 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, maxHeight: '85%' },
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, maxHeight: '85%' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.two },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },
