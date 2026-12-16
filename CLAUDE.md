@@ -2,6 +2,39 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Insights parity audit against web (tenth of the page-by-page series) -- 3 real gaps closed (2026-12-16)
+
+Same methodology as the nine prior pages. This screen was already
+close to feature-complete -- tabs, severity colors/icons, read/unread
+fading, mark-all, the detail modal with its category tip cards, all
+already matched from an earlier pass. Three real gaps found and closed:
+
+1. **No page header at all** -- web shows "Health Insights" + an "N
+   New" unread badge; mobile jumped straight into the tab row with no
+   title or count anywhere. Added, using the REAL
+   `/api/insights/unread-count` endpoint rather than a local recompute
+   off the fetched `insights` list -- that list is capped at 100
+   most-recent rows server-side (`insights.service.js#listInsights`),
+   and web's own Insights.tsx has a whole documented history of once
+   getting this exact wrong (a header badge silently undercounting
+   once an account passed 100 total insights, found and fixed
+   2026-11-17). Using the real endpoint from the start avoids
+   reintroducing that same bug here. `markRead`/`markAllFilteredRead`
+   now decrement this count optimistically in lockstep, same as
+   web's own `InsightsContext`.
+2. **No category label or timestamp on each card** -- only a category
+   ICON, no readable text, and no indication of when an insight was
+   logged at all, even though `created_at` was already in the
+   interface and simply never rendered. Added a top-meta row
+   (category, uppercase + a relative timestamp, same `timeAgo` format
+   Dashboard's own Recent Insights card already uses).
+3. **Missing the "Click card for physiological analysis and full
+   details" hint line** under each card's message -- a small but real
+   discovery cue for the detail modal that web has and mobile didn't.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device.
+
 ## Full Account Management parity audit against web (ninth of the page-by-page series) -- 1 real gap closed (2026-12-16)
 
 Same methodology as the eight prior pages. This screen had already

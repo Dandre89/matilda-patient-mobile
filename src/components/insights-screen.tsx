@@ -15,6 +15,22 @@
 // confirmed via grep which real target_page values exist
 // (activitylog/charts/foodlog/metrics/sleeptracking) before mapping
 // them to drawer routes.
+//
+// Full parity audit against web's real Insights.tsx, 2026-12-16
+// (tenth page in the page-by-page series). This screen was already
+// close to feature-complete -- tabs, severity colors/icons, read/
+// unread fading, mark-all, the detail modal with its tip cards, all
+// already matched. Three real gaps closed: (1) no page header at all
+// -- web shows "Health Insights" + an "N New" unread badge; mobile
+// jumped straight into the tab row with no title or count anywhere;
+// (2) each card showed only a category ICON, never the category as
+// readable text, and never when the insight was logged -- web's own
+// card has a top-meta row (CATEGORY label, uppercase + a relative
+// timestamp) that mobile had nothing equivalent to, even though
+// `created_at` was already in the Insight interface, just never
+// rendered; (3) web's "Click card for physiological analysis and full
+// details" hint line under the message, which doubles as a discovery
+// cue for the detail modal, was missing.
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, Modal, ScrollView, useColorScheme } from 'react-native';
@@ -98,6 +114,22 @@ const SEVERITY_COLOR: Record<InsightSeverity, string> = {
   info: '#00bcd4',
 };
 
+// Same relative-time format Dashboard's own Recent Insights card uses
+// (src/app/index.tsx#timeAgo) -- ported here rather than shared across
+// files for five lines, same call this codebase already makes
+// elsewhere for small single-purpose helpers.
+function timeAgo(iso?: string): string {
+  if (!iso) return '';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
 function CategoryIcon({ category, size, color }: { category: InsightCategory; size: number; color: string }) {
   switch (category) {
     case 'diet':
@@ -132,11 +164,23 @@ export default function InsightsScreen({ navigation }: any) {
   const [activeTab, setActiveTab] = useState<InsightCategory | 'all'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [selectedInsight, setSelectedInsight] = useState<Insight | null>(null);
+  // Real backend-sourced count (GET /api/insights/unread-count, no
+  // LIMIT) -- NEVER a local recompute off `insights` below, which the
+  // backend caps at 100 most-recent rows (insights.service.js#listInsights).
+  // Web's own Insights.tsx documents fixing exactly this drift once
+  // already (its header badge silently undercounting once an account
+  // passed 100 total insights) -- using the real endpoint from the
+  // start avoids reintroducing that same bug here.
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const load = useCallback(() => {
-    return apiGet<Envelope<Insight[]>>('/api/insights')
-      .then((res) => setInsights(res?.data ?? []))
-      .catch(() => {});
+    return Promise.allSettled([
+      apiGet<Envelope<Insight[]>>('/api/insights'),
+      apiGet<Envelope<number>>('/api/insights/unread-count'),
+    ]).then(([listRes, countRes]) => {
+      if (listRes.status === 'fulfilled') setInsights(listRes.value?.data ?? []);
+      if (countRes.status === 'fulfilled') setUnreadCount(countRes.value?.data ?? 0);
+    });
   }, []);
 
   useEffect(() => {
@@ -144,7 +188,11 @@ export default function InsightsScreen({ navigation }: any) {
   }, [load]);
 
   const markRead = useCallback((id: number) => {
-    setInsights((prev) => prev.map((ins) => (ins.id === id ? { ...ins, read: true } : ins)));
+    setInsights((prev) => {
+      const wasUnread = prev.find((ins) => ins.id === id)?.read === false;
+      if (wasUnread) setUnreadCount((c) => Math.max(0, c - 1));
+      return prev.map((ins) => (ins.id === id ? { ...ins, read: true } : ins));
+    });
     apiPost(`/api/insights/${id}/read`).catch(() => {});
   }, []);
 
@@ -158,6 +206,7 @@ export default function InsightsScreen({ navigation }: any) {
     setInsights((prev) =>
       prev.map((ins) => (toMark.some((t) => t.id === ins.id) ? { ...ins, read: true } : ins)),
     );
+    setUnreadCount((c) => Math.max(0, c - toMark.length));
     toMark.forEach((ins) => apiPost(`/api/insights/${ins.id}/read`).catch(() => {}));
   }, [insights, activeTab]);
 
@@ -167,6 +216,16 @@ export default function InsightsScreen({ navigation }: any) {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
+        <View style={styles.pageHeader}>
+          <Lightbulb size={22} color={colors.accent} />
+          <Text style={[styles.pageTitle, { color: colors.text }]}>Health Insights</Text>
+          {unreadCount > 0 && (
+            <View style={[styles.unreadBadge, { backgroundColor: colors.accent }]}>
+              <Text style={styles.unreadBadgeText}>{unreadCount} New</Text>
+            </View>
+          )}
+        </View>
+
         <View style={[styles.tabRow, { borderBottomColor: colors.backgroundSelected }]}>
           <FlatList
             horizontal
@@ -225,6 +284,10 @@ export default function InsightsScreen({ navigation }: any) {
                   ]}
                   onPress={() => openDetail(item)}
                 >
+                  <View style={styles.topMetaRow}>
+                    <Text style={[styles.categoryLabel, { color: severityColor }]}>{item.category.toUpperCase()}</Text>
+                    <Text style={[styles.timeStamp, { color: colors.textSecondary }]}>{timeAgo(item.created_at)}</Text>
+                  </View>
                   <View style={styles.cardHeader}>
                     <View style={[styles.categoryBadge, { backgroundColor: `${severityColor}1f` }]}>
                       <CategoryIcon category={item.category} size={18} color={severityColor} />
@@ -237,6 +300,7 @@ export default function InsightsScreen({ navigation }: any) {
                   <Text style={[styles.cardMessage, { color: colors.textSecondary }]} numberOfLines={3}>
                     {item.message}
                   </Text>
+                  <Text style={[styles.readMoreHint, { color: colors.textSecondary }]}>Tap card for physiological analysis and full details</Text>
                   <View style={styles.severityRow}>
                     <SeverityIcon severity={item.severity} size={14} color={severityColor} />
                     <Text style={[styles.severityLabel, { color: severityColor }]}>{item.severity}</Text>
@@ -327,6 +391,10 @@ export default function InsightsScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
+  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: Spacing.three, paddingTop: Spacing.three, paddingBottom: Spacing.two },
+  pageTitle: { fontSize: 19, fontWeight: '700', flex: 1 },
+  unreadBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  unreadBadgeText: { color: '#06161d', fontSize: 11.5, fontWeight: '700' },
   tabRow: { borderBottomWidth: 1 },
   tabList: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 8 },
   tab: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
@@ -345,11 +413,15 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.two,
   },
   cardRead: { opacity: 0.65 },
+  topMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  categoryLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
+  timeStamp: { fontSize: 10.5 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryBadge: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { flex: 1, fontSize: 14.5, fontWeight: '700' },
   unreadDot: { width: 8, height: 8, borderRadius: 4 },
   cardMessage: { fontSize: 13, lineHeight: 18 },
+  readMoreHint: { fontSize: 10.5, fontStyle: 'italic' },
   severityRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   severityLabel: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: Spacing.three },
