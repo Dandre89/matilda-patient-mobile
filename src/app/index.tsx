@@ -23,7 +23,8 @@
 // <table>, which doesn't translate to a mobile layout -- kept as a card
 // list instead, carrying the same richer information set.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -296,6 +297,7 @@ export default function DashboardScreen({ navigation }: any) {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
 
   // Quick Log panel state -- same three vitals web's own panel covers
   // (glucose first, per Darren's explicit original instruction there).
@@ -354,9 +356,33 @@ export default function DashboardScreen({ navigation }: any) {
     }
   }, []);
 
-  useEffect(() => {
-    loadDashboard().finally(() => setIsLoading(false));
-  }, [loadDashboard]);
+  // Real stale-data bug, fixed 2026-12-15 (Darren's live report: Iris
+  // logged his weight via chat -- a genuinely different screen -- and
+  // Dashboard still showed "No weight logged yet" because it only ever
+  // fetched once on first mount. React Navigation's Drawer keeps screens
+  // mounted when you switch away via the drawer, so navigating back to
+  // an already-mounted Dashboard never re-ran loadDashboard() on its
+  // own. useFocusEffect re-fetches every time this screen gains focus
+  // (initial mount included, since it also fires then -- this REPLACES
+  // the plain useEffect-on-mount this screen used to have, rather than
+  // running alongside it, so the initial load only fires once, not
+  // twice), so anything logged elsewhere -- Iris, Charts, Food Log -- is
+  // reflected the moment you land back on Dashboard, not just on
+  // pull-to-refresh. The isLoading spinner only shows on the real first
+  // load (hasLoadedOnceRef), not on every return visit, so navigating
+  // back and forth doesn't flash a full-screen spinner each time.
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasLoadedOnceRef.current) {
+        loadDashboard().finally(() => {
+          hasLoadedOnceRef.current = true;
+          setIsLoading(false);
+        });
+      } else {
+        loadDashboard();
+      }
+    }, [loadDashboard]),
+  );
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);

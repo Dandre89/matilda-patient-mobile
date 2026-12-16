@@ -17,7 +17,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Check, ChevronLeft, ChevronRight, UtensilsCrossed } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { Colors, Spacing } from '../constants/theme';
 
@@ -198,7 +198,17 @@ export default function DailyProgressScreen() {
               return (
                 <Pressable
                   key={item.key}
-                  style={[styles.itemRow, { backgroundColor: colors.backgroundElement }]}
+                  style={[
+                    styles.itemRow,
+                    { backgroundColor: colors.backgroundElement },
+                    // Visually distinct, not just non-interactive -- a
+                    // derived item previously looked identical to a
+                    // normal tappable one except for a tiny italic tag,
+                    // which read as "the checkbox is broken" rather than
+                    // "this reflects your real Food Log data." Fixed
+                    // 2026-12-15, Darren's live report.
+                    derived && { borderWidth: 1, borderColor: colors.backgroundSelected, backgroundColor: 'transparent' },
+                  ]}
                   onPress={() => toggleItem(item, 'checklist')}
                   disabled={derived}
                 >
@@ -206,7 +216,12 @@ export default function DailyProgressScreen() {
                     {checked && <Check size={14} color="#06161d" />}
                   </View>
                   <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{item.label}</Text>
-                  {derived && <Text style={[styles.derivedTag, { color: colors.textSecondary }]}>from Food Log</Text>}
+                  {derived && (
+                    <View style={styles.derivedTagRow}>
+                      <UtensilsCrossed size={11} color={colors.textSecondary} />
+                      <Text style={[styles.derivedTag, { color: colors.textSecondary }]}>Auto, from Food Log</Text>
+                    </View>
+                  )}
                 </Pressable>
               );
             })}
@@ -251,5 +266,6 @@ const styles = StyleSheet.create({
   checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   itemLabel: { flex: 1, fontSize: 14.5 },
   itemLabelDone: { textDecorationLine: 'line-through', opacity: 0.6 },
+  derivedTagRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   derivedTag: { fontSize: 10.5, fontStyle: 'italic' },
 });
