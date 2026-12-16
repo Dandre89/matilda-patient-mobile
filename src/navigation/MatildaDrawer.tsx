@@ -12,8 +12,8 @@
 // built.
 
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView, Image, Animated } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView, Image, Animated, Platform } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, DefaultTheme, DarkTheme, createNavigationContainerRef, DrawerActions, useNavigation } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import {
@@ -241,6 +241,20 @@ export default function MatildaDrawer() {
   const navTheme = useMatildaNavTheme();
   const scheme = useColorScheme() ?? 'dark';
   const colors = Colors[scheme];
+  const insets = useSafeAreaInsets();
+  // 2026-12-16, Darren's live follow-up (after the earlier marginTop/
+  // marginBottom nudge on HeaderMenuButton itself): still too close to
+  // the divider below the header. Real limit of that earlier fix:
+  // React Navigation's default header is a FIXED-height box (44pt
+  // content height on iOS, 56dp on Android, plus the safe-area inset on
+  // top) -- headerLeft/headerRight are vertically centered and clipped
+  // within that box, so a margin only repositions the icon inside the
+  // same fixed space, it can't add real additional room around it.
+  // Explicitly taller headerStyle.height is the only way to add real
+  // breathing room (both above and below the icon, since it's still
+  // centered within the new, bigger box) rather than just shifting it
+  // around inside the same cramped one.
+  const headerHeight = insets.top + (Platform.OS === 'ios' ? 44 : 56) + 16;
   const [currentRouteName, setCurrentRouteName] = useState<string | undefined>(undefined);
   // Tapping the FAB now opens a compact floating chat popup right here,
   // matching web's own AskIrisFab.tsx -- not a navigation, so it works
@@ -281,7 +295,7 @@ export default function MatildaDrawer() {
           drawerContent={(props) => <CustomDrawerContent {...props} />}
           screenOptions={{
             headerShown: true,
-            headerStyle: { backgroundColor: colors.background },
+            headerStyle: { backgroundColor: colors.background, height: headerHeight },
             headerTintColor: colors.text,
             headerTitleStyle: { color: colors.text },
             drawerStyle: { backgroundColor: colors.background },
