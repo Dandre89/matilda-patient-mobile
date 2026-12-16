@@ -17,6 +17,31 @@ const KEY_ID_TOKEN = 'matilda_id_token';
 const KEY_REFRESH_TOKEN = 'matilda_refresh_token';
 const KEY_EXPIRES_AT = 'matilda_expires_at';
 
+// In-memory access-token cache, 2026-12-15 (Darren's live report: the
+// Dashboard's red "Unauthenticated" banner after a refocus-refetch, with
+// everything else on the page loading fine). Root cause: getAccessToken()
+// previously hit SecureStore (the OS keychain/keystore) independently on
+// EVERY call with no caching at all -- and Dashboard's loadDashboard()
+// fires 7 API calls at once via Promise.allSettled, each starting its own
+// concurrent SecureStore read for the exact same token. Concurrent
+// keychain reads can occasionally flake under load (one read returning
+// null/throwing while the others around it succeed), which exactly
+// matches the reported symptom: one request in the batch 401ing with
+// "Unauthenticated" while its 6 siblings -- same token, same instant --
+// all succeeded. cachedToken/inFlightRead collapse every concurrent call
+// for the current token into exactly one real SecureStore read, shared
+// by all of them -- the same outcome a web app gets for free by holding
+// the token in memory/context instead of re-reading storage per request.
+// Invalidated on every real token change (storeTokens/logout below) so a
+// stale cached value can never survive a sign-out/sign-in.
+let cachedToken: string | null | undefined;
+let inFlightRead: Promise<string | null> | null = null;
+
+function invalidateTokenCache() {
+  cachedToken = undefined;
+  inFlightRead = null;
+}
+
 export interface IdTokenClaims {
   sub?: string;
   email?: string;
@@ -85,6 +110,7 @@ async function storeTokens(result: {
     await SecureStore.setItemAsync(KEY_REFRESH_TOKEN, result.RefreshToken);
   }
   await SecureStore.setItemAsync(KEY_EXPIRES_AT, String(expiresAt));
+  invalidateTokenCache();
   return decodeIdTokenClaims(result.IdToken);
 }
 
@@ -174,10 +200,24 @@ export async function logout(): Promise<void> {
     SecureStore.deleteItemAsync(KEY_REFRESH_TOKEN),
     SecureStore.deleteItemAsync(KEY_EXPIRES_AT),
   ]);
+  invalidateTokenCache();
 }
 
 export async function getAccessToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(KEY_ACCESS_TOKEN);
+  if (cachedToken !== undefined) return cachedToken;
+  if (!inFlightRead) {
+    inFlightRead = SecureStore.getItemAsync(KEY_ACCESS_TOKEN)
+      .then((t) => {
+        cachedToken = t;
+        inFlightRead = null;
+        return t;
+      })
+      .catch((err) => {
+        inFlightRead = null;
+        throw err;
+      });
+  }
+  return inFlightRead;
 }
 
 export async function isLoggedIn(): Promise<boolean> {

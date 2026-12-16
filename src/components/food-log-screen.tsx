@@ -326,7 +326,7 @@ export default function FoodLogScreen() {
           style={styles.modalOverlay}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             {/* ---- Search / pick step ---- */}
             {pickerView === 'search' && (
               <>

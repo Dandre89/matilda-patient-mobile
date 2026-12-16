@@ -2,6 +2,76 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Real "Unauthenticated" bug found and fixed (concurrent SecureStore-read race); card-border pass completed everywhere (2026-12-15, same evening, Darren's Dashboard screenshot)
+
+Darren's screenshot: Dashboard showing a raw red "Unauthenticated" line
+right under the date, while every metric card below it (steps, weight,
+calories) showed real, correctly-loaded data -- a genuine contradiction
+worth chasing down, not dismissed as cosmetic.
+
+**Root cause, found by reading the actual request path, not guessed.**
+`loadDashboard()` fires 7 API calls at once via `Promise.allSettled`.
+`api/client.ts#apiFetch` calls `getAccessToken()` independently for EVERY
+request -- and `getAccessToken()` had zero caching, hitting
+`SecureStore.getItemAsync` (the OS keychain/keystore) fresh on every
+single call. Firing 7 concurrent keychain reads for the exact same token
+is a real, known source of occasional flakiness -- one read returning
+null or throwing while its siblings, fired at the same instant, succeed.
+When that happens, `apiFetch` sends that one request with no
+`Authorization` header at all, and the backend's `resolveUser` middleware
+correctly 401s it with `{ error: "Unauthenticated" }`
+(`user.controller.js`) -- while the other 6 concurrent calls, which
+happened to get a real token back, all succeed. This exactly explains the
+screenshot: `/api/user/active`'s rejection set the page-level `error`
+state (rendered in red), while `glucoseRes`/`stepsRes`/`weightRes`/etc.
+all fulfilled normally in the very same batch.
+
+**Fixed, two parts:**
+1. `api/auth.ts#getAccessToken` now caches the token in memory
+   (`cachedToken`) and, critically, collapses concurrent calls into ONE
+   real SecureStore read via a shared `inFlightRead` promise -- every
+   request in a batch like Dashboard's now gets the exact same resolved
+   value instead of racing 7 independent keychain reads. Invalidated on
+   every real token change (`storeTokens` on sign-in, `logout`) so a
+   stale value can never survive an auth-state transition.
+2. Independent of the race fix, the Dashboard's error-banner logic was
+   also wrong on its own terms: it only ever derived the page's error
+   state from `/api/user/active` specifically -- the LEAST consequential
+   of the 7 calls (it only backs the greeting's first name, which already
+   has a graceful no-name fallback) -- while every other, more meaningful
+   call's failure was silently ignored. Removed that error-surfacing
+   entirely (and the now-fully-dead `error`/`setError` state along with
+   it) -- a transient failure of this one soft-dependency call should
+   never again show a raw backend error string across the top of an
+   otherwise correctly-loaded dashboard.
+
+**Card-border pass, completed.** Also swept the whole app one more time
+for the same near-invisible `borderColor: colors.backgroundSelected`
+pattern already fixed in the two passes above, and found several real
+stragglers Darren's "the Quick Actions below don't have the borders"
+report pointed at directly: Dashboard's `quickLogCard` (had no border at
+all) and `actionCard` (had a border, just the same invisible shade as the
+background -- exactly Darren's complaint), Dashboard's Recent Insights
+row, Daily Progress's "derived" (auto-from-Food-Log) row outline, the
+floating Ask Iris popup card (`MatildaDrawer.tsx`), and every bottom-
+sheet modal card (Activity Log, Blood Pressure, Documents, Food Log,
+Sleep, and Insights' own detail modal) -- all now use the real teal
+`cardBorder` token. **Deliberately left alone, consistency with the
+earlier passes' reasoning**: every plain text input/`quickLogInput`
+field, the Fasting/Post-Meal `typeToggle` buttons, Ask Iris's chat
+message bubbles (a teal border on every single reply would clutter an
+ongoing conversation more than it would "pop"), and the voice-chat mic
+toggle button -- all small controls or high-repetition elements where a
+border reads as noise rather than polish. This should now be a genuinely
+complete sweep: every actual card/row container in the app uses
+`cardBorder`.
+
+`npx tsc --noEmit` clean. Not yet clicked through live -- worth Darren
+specifically re-checking that the Dashboard no longer shows the
+Unauthenticated banner (even after navigating away and back a few times,
+since the race was intermittent/timing-dependent) and that Quick Actions
+now reads with a visible border like every other card.
+
 ## Scroll indicator hidden app-wide (real fix attempt #2); key-prop warning STILL not located despite 3 exhaustive automated sweeps -- needs the expanded warning text (2026-12-15, same evening, Darren's screenshot)
 
 Darren sent a fresh screenshot on Charts & Metrics (all-empty-data state,

@@ -249,7 +249,7 @@ export default function InsightsScreen({ navigation }: any) {
 
       <Modal visible={!!selectedInsight} transparent animationType="fade" onRequestClose={() => setSelectedInsight(null)}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.detailCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+          <View style={[styles.detailCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             {selectedInsight && (() => {
               const severityColor = SEVERITY_COLOR[selectedInsight.severity];
               const tip = CATEGORY_TIPS[selectedInsight.category];

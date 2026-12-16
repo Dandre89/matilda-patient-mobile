@@ -240,7 +240,7 @@ export default function MatildaDrawer() {
           <Animated.View
             style={[
               styles.popupCard,
-              { backgroundColor: colors.background, borderColor: colors.backgroundSelected },
+              { backgroundColor: colors.background, borderColor: colors.cardBorder },
               {
                 opacity: popupAnim,
                 transform: [{ translateY: popupAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],

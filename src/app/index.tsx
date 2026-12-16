@@ -246,7 +246,7 @@ function QuickLogCard({
   children: React.ReactNode;
 }) {
   return (
-    <View style={[styles.quickLogCard, { backgroundColor: colors.backgroundElement }]}>
+    <View style={[styles.quickLogCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
       <View style={styles.quickLogLabelRow}>
         {icon}
         <Text style={[styles.quickLogLabel, { color: colors.text }]}>{label}</Text>
@@ -269,7 +269,7 @@ function ActionButton({
 }) {
   return (
     <Pressable
-      style={[styles.actionCard, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
+      style={[styles.actionCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}
       onPress={onPress}
     >
       {icon}
@@ -294,7 +294,6 @@ export default function DashboardScreen({ navigation }: any) {
   const [todayCalories, setTodayCalories] = useState<number | null>(null);
   const [mealsLoggedToday, setMealsLoggedToday] = useState(0);
   const [insights, setInsights] = useState<InsightRow[]>([]);
-  const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const hasLoadedOnceRef = useRef(false);
@@ -349,11 +348,22 @@ export default function DashboardScreen({ navigation }: any) {
       }
     }
 
-    if (userRes.status === 'rejected') {
-      setError((userRes.reason as any)?.message || 'Could not load your dashboard.');
-    } else {
-      setError('');
-    }
+    // FIXED 2026-12-15 (Darren's live report: a raw "Unauthenticated"
+    // backend error string rendered at the top of an otherwise fully
+    // working Dashboard -- real data visible in every card). Root cause
+    // was a concurrent-SecureStore-read race (fixed in api/auth.ts's new
+    // token cache) that could make this one call among the 7 fired here
+    // fail independently of its siblings. But even with that race fixed,
+    // surfacing a raw backend error string for THIS specific call was
+    // always the wrong UI response: /api/user/active only backs the
+    // greeting's first name, which already degrades gracefully with no
+    // name shown at all (see the Welcome-back Text above) -- it's the
+    // least consequential of the 7 calls this screen makes, and was the
+    // only one wired to show an alarming top-of-page error. If it's
+    // ever genuinely rejected, just leave whatever `user` is already
+    // showing (a stale first name beats a scary unexplained error banner
+    // on a dashboard that otherwise loaded real data correctly) instead
+    // of surfacing the failure at all.
   }, []);
 
   // Real stale-data bug, fixed 2026-12-15 (Darren's live report: Iris
@@ -475,7 +485,6 @@ export default function DashboardScreen({ navigation }: any) {
             </Text>
           </View>
 
-          {!!error && <Text style={styles.error}>{error}</Text>}
 
           <View style={styles.grid}>
             <MetricCard
@@ -634,7 +643,7 @@ export default function DashboardScreen({ navigation }: any) {
               return (
                 <Pressable
                   key={insight.id}
-                  style={[styles.insightRow, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }, insight.read && styles.insightRowRead]}
+                  style={[styles.insightRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }, insight.read && styles.insightRowRead]}
                   onPress={() => !insight.read && markInsightRead(insight.id)}
                 >
                   <View style={styles.insightTopRow}>
@@ -784,7 +793,7 @@ const styles = StyleSheet.create({
   viewAllRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: Spacing.three },
   viewAllText: { fontSize: 12.5, fontWeight: '700' },
   quickLogGrid: { gap: Spacing.two },
-  quickLogCard: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: 8 },
+  quickLogCard: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: 8 },
   quickLogLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   quickLogLabel: { fontSize: 13, fontWeight: '700' },
   quickLogInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },

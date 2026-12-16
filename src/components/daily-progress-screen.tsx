@@ -214,7 +214,7 @@ export default function DailyProgressScreen() {
                     // which read as "the checkbox is broken" rather than
                     // "this reflects your real Food Log data." Fixed
                     // 2026-12-15, Darren's live report.
-                    derived && { borderWidth: 1, borderColor: colors.backgroundSelected, backgroundColor: 'transparent' },
+                    derived && { borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: 'transparent' },
                   ]}
                   onPress={() => toggleItem(item, 'checklist')}
                   disabled={derived}
