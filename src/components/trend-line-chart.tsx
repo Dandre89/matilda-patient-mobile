@@ -12,16 +12,24 @@
 // Metrics screen (Glucose/A1C/Weight/Heart Rate/SpO2/Stress), so a
 // single upgrade here cascades across the whole screen. Added: real
 // horizontal gridlines (not just a single baseline), a gradient area
-// fill under the curve (SVG LinearGradient -- a genuine enhancement
-// over web's own plainer hand-rolled chart, in the spirit of "more
-// sophisticated" rather than a literal line-for-line port), every
-// x-axis label shown on a horizontal scroll for more than a handful of
-// points (web's own ChartsGraphs.tsx does show every label, just via a
-// synced-scroll row -- mobile previously only showed the first/last),
-// a thicker line, and bigger point markers.
+// fill under the curve (SVG LinearGradient).
+//
+// CORRECTED, same day: the first version of this upgrade wrapped each
+// chart in its own horizontal ScrollView (to show every x-axis label
+// for month/quarter ranges). Darren immediately reported the Charts
+// screen's main vertical scrollbar rendering wrong (cut off on the
+// left). Root cause: nesting several horizontal ScrollViews (one per
+// chart, 6-8 of them) inside the page's outer vertical ScrollView is a
+// known source of exactly this kind of scroll-indicator/gesture
+// confusion on iOS. Fixed by removing the nested ScrollView entirely --
+// back to a single fixed-width SVG, with x-axis labels intelligently
+// SAMPLED (at most ~5, evenly spaced, always including the first/last)
+// instead of either "only first/last" (the pre-richer-pass version) or
+// "literally every one, requiring a nested scroll" (this morning's
+// regression).
 
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Polyline, Circle, Line, Text as SvgText, Defs, LinearGradient, Stop, Path } from 'react-native-svg';
 import { Spacing } from '../constants/theme';
 
@@ -39,11 +47,12 @@ interface TrendLineChartProps {
 }
 
 const GRID_LINES = 3; // horizontal reference lines, evenly spaced between min and max
-const POINT_GAP = 44; // px of horizontal room per data point, for the scrollable variant
+const MAX_LABELS = 5; // x-axis labels shown, evenly sampled, always including first/last
 
 export default function TrendLineChart({ points, color, mutedColor, unit, height = 170 }: TrendLineChartProps) {
   if (points.length === 0) return null;
 
+  const width = 320;
   const padding = 28;
   const padRight = 14;
   const values = points.map((p) => p.value);
@@ -51,13 +60,7 @@ export default function TrendLineChart({ points, color, mutedColor, unit, height
   const max = Math.max(...values);
   const range = max - min || 1;
 
-  // Wide enough to give every point real breathing room once there are
-  // more than ~7 of them (a month/quarter range) -- the chart scrolls
-  // horizontally rather than cramming everything into one fixed width.
-  const contentWidth = Math.max(280, points.length * POINT_GAP);
-  const width = contentWidth + padding + padRight;
-
-  const toX = (i: number) => padding + (points.length > 1 ? (i / (points.length - 1)) * contentWidth : contentWidth / 2);
+  const toX = (i: number) => padding + (points.length > 1 ? (i / (points.length - 1)) * (width - padding - padRight) : (width - padding - padRight) / 2);
   const toY = (v: number) => height - padding - ((v - min) / range) * (height - padding * 2);
 
   const coords = points.map((p, i) => `${toX(i)},${toY(p.value)}`).join(' ');
@@ -66,56 +69,65 @@ export default function TrendLineChart({ points, color, mutedColor, unit, height
   const gridValues = Array.from({ length: GRID_LINES }, (_, i) => min + (range * (GRID_LINES - 1 - i)) / (GRID_LINES - 1));
   const gradId = `trendFill-${color.replace('#', '')}`;
 
+  // Evenly-sampled label indices -- always the first and last point,
+  // plus up to MAX_LABELS-2 more spread between them. For a short
+  // range (<= MAX_LABELS points) this just shows every label, same as
+  // web's own ChartsGraphs.tsx does for its typical week-length view.
+  const labelIndices: number[] = (() => {
+    if (points.length <= MAX_LABELS) return points.map((_, i) => i);
+    const idxs = new Set<number>();
+    for (let i = 0; i < MAX_LABELS; i++) {
+      idxs.add(Math.round((i / (MAX_LABELS - 1)) * (points.length - 1)));
+    }
+    return Array.from(idxs).sort((a, b) => a - b);
+  })();
+
   return (
     <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View>
-          <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-            <Defs>
-              <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={color} stopOpacity={0.3} />
-                <Stop offset="1" stopColor={color} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
+      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+        <Defs>
+          <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={color} stopOpacity={0.3} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
 
-            {/* Horizontal gridlines, evenly spaced between the real min and max --
-                a genuine reference grid, not just a single bottom baseline. */}
-            {gridValues.map((v, i) => {
-              const y = toY(v);
-              return (
-                <React.Fragment key={i}>
-                  <Line x1={padding} y1={y} x2={width - padRight} y2={y} stroke={mutedColor} strokeOpacity={0.15} strokeWidth={1} strokeDasharray={i === 0 || i === GRID_LINES - 1 ? undefined : '4,4'} />
-                  <SvgText x={2} y={y + 3} fontSize={9} fill={mutedColor}>
-                    {Math.round(v * 10) / 10}
-                  </SvgText>
-                </React.Fragment>
-              );
-            })}
+        {/* Horizontal gridlines, evenly spaced between the real min and max --
+            a genuine reference grid, not just a single bottom baseline. */}
+        {gridValues.map((v, i) => {
+          const y = toY(v);
+          return (
+            <React.Fragment key={i}>
+              <Line x1={padding} y1={y} x2={width - padRight} y2={y} stroke={mutedColor} strokeOpacity={0.15} strokeWidth={1} strokeDasharray={i === 0 || i === GRID_LINES - 1 ? undefined : '4,4'} />
+              <SvgText x={2} y={y + 3} fontSize={9} fill={mutedColor}>
+                {Math.round(v * 10) / 10}
+              </SvgText>
+            </React.Fragment>
+          );
+        })}
 
-            {/* Gradient area fill under the curve. */}
-            <Path d={areaPath} fill={`url(#${gradId})`} stroke="none" />
+        {/* Gradient area fill under the curve. */}
+        <Path d={areaPath} fill={`url(#${gradId})`} stroke="none" />
 
-            <Polyline points={coords} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-            {points.map((p, i) => (
-              <Circle key={i} cx={toX(i)} cy={toY(p.value)} r={3.5} fill={color} />
-            ))}
-          </Svg>
-          <View style={[styles.axisRow, { width }]}>
-            {points.map((p, i) => (
-              <Text key={i} style={[styles.axisLabel, { color: mutedColor, width: POINT_GAP }]} numberOfLines={1}>
-                {p.label}
-              </Text>
-            ))}
-          </View>
-        </View>
-      </ScrollView>
+        <Polyline points={coords} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+        {points.map((p, i) => (
+          <Circle key={i} cx={toX(i)} cy={toY(p.value)} r={3} fill={color} />
+        ))}
+      </Svg>
+      <View style={styles.axisRow}>
+        {labelIndices.map((i) => (
+          <Text key={i} style={[styles.axisLabel, { color: mutedColor }]} numberOfLines={1}>
+            {points[i]?.label}
+          </Text>
+        ))}
+      </View>
       {!!unit && <Text style={[styles.unitLabel, { color: mutedColor }]}>{unit}</Text>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  axisRow: { flexDirection: 'row', marginTop: 2, paddingLeft: 14 },
-  axisLabel: { fontSize: 9.5, textAlign: 'center' },
+  axisRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 2, paddingHorizontal: Spacing.one },
+  axisLabel: { fontSize: 10 },
   unitLabel: { fontSize: 10, marginTop: 4, textAlign: 'right' },
 });
