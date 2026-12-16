@@ -172,7 +172,14 @@ export default function DailyProgressScreen() {
                     },
                   ]}
                 >
-                  <Text style={[styles.dateChipTop, { color: active ? '#06161d' : colors.textSecondary }]}>{top}</Text>
+                  <Text
+                    style={[styles.dateChipTop, { color: active ? '#06161d' : colors.textSecondary }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
+                    {top}
+                  </Text>
                   <Text style={[styles.dateChipNum, { color: active ? '#06161d' : colors.text }]}>{num}</Text>
                 </Pressable>
               );
@@ -257,9 +264,9 @@ const styles = StyleSheet.create({
   dateNav: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.two, paddingTop: Spacing.two },
   navArrow: { padding: 6 },
   dateStrip: { flexDirection: 'row', gap: 8, paddingHorizontal: 6 },
-  dateChip: { width: 48, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', paddingVertical: 8, gap: 2 },
-  dateChipTop: { fontSize: 10, fontWeight: '600' },
-  dateChipNum: { fontSize: 15, fontWeight: '700' },
+  dateChip: { width: 54, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', paddingVertical: 9, gap: 4 },
+  dateChipTop: { fontSize: 10, fontWeight: '600', textAlign: 'center' },
+  dateChipNum: { fontSize: 16, fontWeight: '700' },
   scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
   sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
