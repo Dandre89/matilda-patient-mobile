@@ -2,6 +2,58 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Charts & Metrics parity audit against web (fifth of the page-by-page series) -- 2 real gaps closed, both substantial (2026-12-16)
+
+Same methodology as the four prior pages. This screen had already been
+through a real expansion pass (all 8 summary metrics with quick-log
+and trend charts, built 2026-12-15), so the remaining gap list was
+short but each item was meaningful, not cosmetic:
+
+1. **Every card showed a chart but no headline number.** Web's whole
+   summary-card section exists specifically to give an at-a-glance
+   current/average value above each trend chart -- today's avg
+   glucose, latest A1C, avg sleep over the selected range, latest
+   weight + change since the prior entry, latest heart rate, today's
+   SpO2, today's stress, plus a real AHA category label (Normal/
+   Elevated/High/Crisis) under the Blood Pressure value. Mobile showed
+   NONE of these except the bare BP numbers -- confirmed by reading
+   every card's JSX, not assumed. Added a real headline to every card,
+   computed the same way web does: today's readings for glucose/SpO2/
+   stress (filtered client-side from data already fetched), the
+   trend array's own last point for heart rate, a real new
+   `/api/weight/latest` call for weight + change (confirmed this
+   endpoint already exists and returns exactly that shape), and two
+   new `/api/spo2`/`/api/stress` summary calls (distinct from their
+   own `/trend` endpoints, confirmed both exist) for today's SpO2/
+   stress.
+2. **The "Blood Glucose Levels" chart was structurally different from
+   web's, not just styled differently.** Web groups readings into
+   daily fasting/post-meal AVERAGES with a 130 mg/dL target reference
+   line -- a genuinely different visualization that answers "how am I
+   trending fasting vs. after meals," not "here are my raw readings."
+   Mobile's `glucosePoints` plotted every individual raw reading as
+   one undifferentiated line, with the fasting/post-meal distinction
+   never even fetched (`GlucoseReading` had no `type` field at all).
+   Rebuilt: added `type` to the interface (confirmed the backend's
+   `GET /api/blood-glucose` already returns it, no backend change
+   needed), grouped into daily fasting/post-meal averages
+   (`glucoseDaily`, matching web's own bucketing exactly -- an
+   untyped reading is excluded from both buckets, not defaulted into
+   fasting), and built a new `GlucoseBarChart` (react-native-svg
+   `Rect`s, grouped bars + dashed target line + legend). Deliberately
+   capped at the last 14 days with data and fixed-width, same
+   convention Blood Pressure's own trend chart already established --
+   explicitly NOT wrapped in a per-chart horizontal `ScrollView`,
+   since nesting one inside this screen's single outer vertical
+   `ScrollView` is the exact iOS scroll-indicator regression
+   documented in `trend-line-chart.tsx`'s own 2026-12-15 comment.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device -- worth Darren specifically checking that the three new
+backend calls (`/api/weight/latest`, `/api/spo2`, `/api/stress`)
+actually return data on his account, and that the glucose bar chart
+reads correctly against real fasting/post-meal readings.
+
 ## Full Sleep Tracking parity audit against web (fourth of the page-by-page series) -- 4 real gaps closed (2026-12-16)
 
 Same methodology as the three prior pages. Real gaps found and closed:

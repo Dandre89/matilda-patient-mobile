@@ -20,6 +20,33 @@
 // left at 0 -- a real stage breakdown still belongs on the dedicated
 // Sleep Tracking screen, not here.
 
+// Full parity audit against web's real ChartsGraphs.tsx, 2026-12-16
+// (fifth page in the page-by-page series). Two real gaps closed:
+// (1) web's summary cards show an explicit headline number above each
+// trend chart -- today's avg glucose, latest A1C, avg sleep over the
+// selected range, latest weight + change since the prior entry,
+// latest heart rate, today's SpO2, today's stress -- mobile's cards
+// only ever showed the chart itself, with no at-a-glance current
+// value anywhere except Blood Pressure. Added the same headline to
+// every card, computed the same way web does (today's readings for
+// glucose/SpO2/stress, the array's own last point for heart rate, a
+// real /api/weight/latest call for weight+change); (2) the "Blood
+// Glucose Levels" chart was structurally different from web's: web
+// groups readings into daily fasting/post-meal AVERAGES with a 130
+// target reference line (a real, different visualization, not just a
+// style difference, since it answers "how am I trending fasting vs.
+// after meals" rather than "here are my raw readings"); mobile was
+// plotting every individual raw reading as one undifferentiated line,
+// losing the fasting/post-meal distinction entirely. Rebuilt as a
+// grouped bar chart (GlucoseBarChart, react-native-svg Rects) showing
+// up to the last 14 days with data, fasting + post-meal bars per day,
+// dashed 130 target line -- same cap-at-14/fixed-width/no-nested-scroll
+// approach Blood Pressure's own trend chart already established
+// (deliberately NOT a per-chart horizontal ScrollView: nesting one
+// inside this screen's single outer vertical ScrollView is the exact
+// regression documented in trend-line-chart.tsx's own 2026-12-15
+// comment above -- do not reintroduce it here either).
+
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -33,11 +60,26 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Droplet, Activity, Heart, Moon, Scale, Wind, Brain, ChevronRight } from 'lucide-react-native';
+import Svg, { Rect, Line as SvgLine, Text as SvgText } from 'react-native-svg';
 import { apiGet, apiPost } from '../api/client';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 import TrendLineChart from './trend-line-chart';
 
-interface GlucoseReading { value: number; date: string; time: string }
+interface GlucoseReading { value: number; date: string; time: string; type?: 'fasting' | 'postMeal' }
+interface LatestWeight { weight: number; change: number | null }
+interface DaySummary { avg: number | null; latest: number | null; hasReadings: boolean }
+
+// Same AHA thresholds as blood-pressure-screen.tsx's own classify() --
+// duplicated here rather than shared, same as that screen's own
+// "ported verbatim" convention, so the BP card's category text
+// matches web's classifyBloodPressure exactly.
+function classifyBp(systolic: number, diastolic: number) {
+  if (systolic > 180 || diastolic > 120) return { label: 'Hypertensive Crisis', color: '#f44336' };
+  if (systolic >= 140 || diastolic >= 90) return { label: 'High (Stage 2)', color: '#f44336' };
+  if (systolic >= 130 || diastolic >= 80) return { label: 'High (Stage 1)', color: '#ff9800' };
+  if (systolic >= 120) return { label: 'Elevated', color: '#ff9800' };
+  return { label: 'Normal', color: '#4caf50' };
+}
 interface WeightLog { id: number; date: string; weight: number }
 interface A1cLog { id: number; date: string; value: number }
 interface SleepLog { id: number; date: string; deep: number; light: number; rem: number; awake: number }
@@ -87,6 +129,9 @@ export default function ChartsScreen() {
   const [heartRate, setHeartRate] = useState<DayAvg[]>([]);
   const [spo2, setSpo2] = useState<DayAvg[]>([]);
   const [stress, setStress] = useState<DayAvg[]>([]);
+  const [latestWeightData, setLatestWeightData] = useState<LatestWeight | null>(null);
+  const [spo2Today, setSpo2Today] = useState<DaySummary | null>(null);
+  const [stressToday, setStressToday] = useState<DaySummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Quick-log form state, one per metric, same pattern web's own
@@ -115,7 +160,10 @@ export default function ChartsScreen() {
       apiGet<Envelope<DayAvg[]>>(`/api/devices/heart-rate/trend?days=${rangeDays}`),
       apiGet<Envelope<DayAvg[]>>(`/api/spo2/trend?days=${rangeDays}`),
       apiGet<Envelope<DayAvg[]>>(`/api/stress/trend?days=${rangeDays}`),
-    ]).then(([glucoseRes, weightRes, a1cRes, sleepRes, bpRes, hrRes, spo2Res, stressRes]) => {
+      apiGet<Envelope<LatestWeight>>('/api/weight/latest'),
+      apiGet<Envelope<DaySummary>>('/api/spo2'),
+      apiGet<Envelope<DaySummary>>('/api/stress'),
+    ]).then(([glucoseRes, weightRes, a1cRes, sleepRes, bpRes, hrRes, spo2Res, stressRes, latestWeightRes, spo2TodayRes, stressTodayRes]) => {
       if (glucoseRes.status === 'fulfilled') setGlucose(glucoseRes.value?.data ?? []);
       if (weightRes.status === 'fulfilled') {
         // GET /api/weight returns rows ORDER BY date DESC -- reverse for
@@ -140,6 +188,9 @@ export default function ChartsScreen() {
       if (hrRes.status === 'fulfilled') setHeartRate(hrRes.value?.data ?? []);
       if (spo2Res.status === 'fulfilled') setSpo2(spo2Res.value?.data ?? []);
       if (stressRes.status === 'fulfilled') setStress(stressRes.value?.data ?? []);
+      if (latestWeightRes.status === 'fulfilled') setLatestWeightData(latestWeightRes.value?.data ?? null);
+      if (spo2TodayRes.status === 'fulfilled') setSpo2Today(spo2TodayRes.value?.data ?? null);
+      if (stressTodayRes.status === 'fulfilled') setStressToday(stressTodayRes.value?.data ?? null);
     }).finally(() => setIsLoading(false));
   }, []);
 
@@ -265,6 +316,48 @@ export default function ChartsScreen() {
 
   const latestBp = bp[0];
 
+  // Real headline numbers above each trend chart, same values web's
+  // own summary cards compute -- see top-of-file comment.
+  const today = todayDateString();
+  const todaysGlucoseReadings = useMemo(
+    () => glucose.filter((r) => (r.date.includes('T') ? r.date.split('T')[0] : r.date) === today),
+    [glucose, today],
+  );
+  const avgGlucoseToday = todaysGlucoseReadings.length > 0
+    ? Math.round(todaysGlucoseReadings.reduce((s, r) => s + r.value, 0) / todaysGlucoseReadings.length)
+    : null;
+  const latestA1c = a1c.length > 0 ? a1c[a1c.length - 1].value : null;
+  const loggedSleepHours = sleepPoints.filter((p) => p.value > 0);
+  const avgSleepHours = loggedSleepHours.length > 0
+    ? loggedSleepHours.reduce((s, p) => s + p.value, 0) / loggedSleepHours.length
+    : null;
+  const latestHeartRate = heartRate.length > 0 ? heartRate[heartRate.length - 1].avg : null;
+  const bpCategory = latestBp ? classifyBp(latestBp.systolic, latestBp.diastolic) : null;
+
+  // Daily fasting/post-meal averages + a 130 target, backing the real
+  // grouped-bar Blood Glucose chart below -- same shape as web's own
+  // getGlucoseData(), grouped from the already-fetched raw readings
+  // rather than a second API call.
+  const glucoseDaily = useMemo(() => {
+    const byDate = new Map<string, { fasting: number[]; postMeal: number[] }>();
+    glucose.forEach((r) => {
+      const d = r.date.includes('T') ? r.date.split('T')[0] : r.date;
+      if (!byDate.has(d)) byDate.set(d, { fasting: [], postMeal: [] });
+      const bucket = byDate.get(d)!;
+      // Matches web's own getGlucoseData exactly: only an explicit
+      // type counts toward either bucket -- a reading with no type
+      // (or some other value) is excluded from both, not defaulted
+      // into fasting, same as web's filter(r => r.type === 'fasting').
+      if (r.type === 'postMeal') bucket.postMeal.push(r.value);
+      else if (r.type === 'fasting') bucket.fasting.push(r.value);
+    });
+    const avg = (vals: number[]) => (vals.length > 0 ? Math.round(vals.reduce((s, v) => s + v, 0) / vals.length) : 0);
+    return Array.from(byDate.entries())
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .slice(-14)
+      .map(([date, v]) => ({ label: shortDate(date), fasting: avg(v.fasting), postMeal: avg(v.postMeal) }));
+  }, [glucose]);
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -284,33 +377,38 @@ export default function ChartsScreen() {
           <ActivityIndicator color={colors.accent} style={{ marginTop: Spacing.four }} />
         ) : (
           <>
-            <MetricBlock
-              colors={colors}
-              icon={<Droplet size={20} color="#f44336" />}
-              title="Blood Glucose"
-              color="#f44336"
-              points={glucosePoints}
-              emptyText="No glucose readings in this range."
-              quickLog={
-                <View style={styles.quickLogRow}>
-                  <TextInput
-                    style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
-                    placeholder="mg/dL"
-                    placeholderTextColor={colors.textSecondary}
-                    keyboardType="numeric"
-                    value={glucoseInput}
-                    onChangeText={setGlucoseInput}
-                  />
-                  <Pressable
-                    style={[styles.typeToggle, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
-                    onPress={() => setGlucoseType((t) => (t === 'fasting' ? 'postMeal' : 'fasting'))}
-                  >
-                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{glucoseType === 'fasting' ? 'Fasting' : 'Post-Meal'}</Text>
-                  </Pressable>
-                  <SaveButton colors={colors} saving={saving === 'glucose'} disabled={!glucoseInput} onPress={logGlucose} />
-                </View>
-              }
-            />
+            <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+              <View style={styles.cardHeaderRow}>
+                <View style={[styles.cardIconBadge, { backgroundColor: 'rgba(244,67,54,0.12)' }]}><Droplet size={20} color="#f44336" /></View>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>Blood Glucose</Text>
+              </View>
+              <Text style={[styles.headlineValue, { color: colors.text }]}>
+                {avgGlucoseToday != null ? `${avgGlucoseToday} mg/dL` : '--'}
+                <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {avgGlucoseToday != null ? "today's avg" : 'No readings today'}</Text>
+              </Text>
+              <View style={styles.quickLogRow}>
+                <TextInput
+                  style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
+                  placeholder="mg/dL"
+                  placeholderTextColor={colors.textSecondary}
+                  keyboardType="numeric"
+                  value={glucoseInput}
+                  onChangeText={setGlucoseInput}
+                />
+                <Pressable
+                  style={[styles.typeToggle, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
+                  onPress={() => setGlucoseType((t) => (t === 'fasting' ? 'postMeal' : 'fasting'))}
+                >
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{glucoseType === 'fasting' ? 'Fasting' : 'Post-Meal'}</Text>
+                </Pressable>
+                <SaveButton colors={colors} saving={saving === 'glucose'} disabled={!glucoseInput} onPress={logGlucose} />
+              </View>
+              {glucoseDaily.length > 0 ? (
+                <GlucoseBarChart data={glucoseDaily} colors={colors} />
+              ) : (
+                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No glucose readings in this range.</Text>
+              )}
+            </View>
 
             <MetricBlock
               colors={colors}
@@ -320,6 +418,12 @@ export default function ChartsScreen() {
               points={a1cPoints}
               unit="%"
               emptyText="No A1C logged yet."
+              headline={
+                <Text style={[styles.headlineValue, { color: colors.text }]}>
+                  {latestA1c != null ? `${latestA1c.toFixed(1)}%` : '--'}
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {latestA1c != null ? 'latest' : 'No A1C logged yet'}</Text>
+                </Text>
+              }
               quickLog={
                 <View style={styles.quickLogRow}>
                   <TextInput
@@ -342,10 +446,13 @@ export default function ChartsScreen() {
                 </View>
                 <Text style={[styles.cardTitle, { color: colors.text }]}>Blood Pressure</Text>
               </View>
-              {latestBp ? (
-                <Text style={[styles.bpValue, { color: colors.text }]}>
-                  {latestBp.systolic}/{latestBp.diastolic} <Text style={styles.bpUnit}>mmHg</Text>
-                </Text>
+              {latestBp && bpCategory ? (
+                <>
+                  <Text style={[styles.bpValue, { color: colors.text }]}>
+                    {latestBp.systolic}/{latestBp.diastolic} <Text style={styles.bpUnit}>mmHg</Text>
+                  </Text>
+                  <Text style={[styles.headlineSub, { color: bpCategory.color }]}>{bpCategory.label}</Text>
+                </>
               ) : (
                 <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No blood pressure logged yet.</Text>
               )}
@@ -363,6 +470,12 @@ export default function ChartsScreen() {
               points={sleepPoints}
               unit="h"
               emptyText="No sleep logged in this range."
+              headline={
+                <Text style={[styles.headlineValue, { color: colors.text }]}>
+                  {avgSleepHours != null ? `${Math.floor(avgSleepHours)}h ${Math.round((avgSleepHours % 1) * 60)}m` : '--'}
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {avgSleepHours != null ? 'avg over range' : 'No sleep logged yet'}</Text>
+                </Text>
+              }
               quickLog={
                 <View style={styles.quickLogRow}>
                   <TextInput
@@ -386,6 +499,17 @@ export default function ChartsScreen() {
               points={weightPoints}
               unit="lbs"
               emptyText="No weight logged in this range."
+              headline={
+                <Text style={[styles.headlineValue, { color: colors.text }]}>
+                  {latestWeightData ? `${latestWeightData.weight} lbs` : '--'}
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}>
+                    {' '}
+                    {latestWeightData?.change != null
+                      ? `${latestWeightData.change > 0 ? '+' : ''}${latestWeightData.change} lbs since last entry`
+                      : latestWeightData ? 'First entry logged' : 'No weight logged yet'}
+                  </Text>
+                </Text>
+              }
               quickLog={
                 <View style={styles.quickLogRow}>
                   <TextInput
@@ -409,6 +533,12 @@ export default function ChartsScreen() {
               points={hrPoints}
               unit="bpm"
               emptyText="No heart rate data in this range."
+              headline={
+                <Text style={[styles.headlineValue, { color: colors.text }]}>
+                  {latestHeartRate != null ? `${latestHeartRate} bpm` : '--'}
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {latestHeartRate != null ? 'avg over range' : 'No heart rate logged yet'}</Text>
+                </Text>
+              }
               quickLog={
                 <View style={styles.quickLogRow}>
                   <TextInput
@@ -432,6 +562,12 @@ export default function ChartsScreen() {
               points={spo2Points}
               unit="%"
               emptyText="No SpO2 data in this range."
+              headline={
+                <Text style={[styles.headlineValue, { color: colors.text }]}>
+                  {spo2Today?.hasReadings ? `${spo2Today.latest}%` : '--'}
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {spo2Today?.hasReadings ? "today's latest" : 'No SpO2 logged yet'}</Text>
+                </Text>
+              }
               quickLog={
                 <View style={styles.quickLogRow}>
                   <TextInput
@@ -454,6 +590,12 @@ export default function ChartsScreen() {
               color="#795548"
               points={stressPoints}
               emptyText="No stress data in this range."
+              headline={
+                <Text style={[styles.headlineValue, { color: colors.text }]}>
+                  {stressToday?.hasReadings ? String(stressToday.latest) : '--'}
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {stressToday?.hasReadings ? "today's latest" : 'No stress logged yet'}</Text>
+                </Text>
+              }
               quickLog={
                 <View style={styles.quickLogRow}>
                   <TextInput
@@ -492,6 +634,7 @@ function MetricBlock({
   unit,
   emptyText,
   quickLog,
+  headline,
 }: {
   colors: typeof Colors.dark | typeof Colors.light;
   icon: React.ReactNode;
@@ -501,6 +644,11 @@ function MetricBlock({
   unit?: string;
   emptyText: string;
   quickLog: React.ReactNode;
+  // Real current/average value shown above the chart -- same role as
+  // web's summary-card headline (today's avg glucose, latest A1C,
+  // etc.), added in the 2026-12-16 parity pass so mobile's cards show
+  // an at-a-glance number, not just a chart.
+  headline?: React.ReactNode;
 }) {
   return (
     <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
@@ -512,12 +660,71 @@ function MetricBlock({
         <View style={[styles.cardIconBadge, { backgroundColor: `${color}20` }]}>{icon}</View>
         <Text style={[styles.cardTitle, { color: colors.text }]}>{title}</Text>
       </View>
+      {headline}
       {quickLog}
       {points.length > 0 ? (
         <TrendLineChart points={points} color={color} mutedColor={colors.textSecondary} unit={unit} />
       ) : (
         <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{emptyText}</Text>
       )}
+    </View>
+  );
+}
+
+// Real daily fasting/post-meal averages + a 130 target line, matching
+// web's actual Blood Glucose Levels chart shape -- a per-day grouped
+// bar pair, not a line through raw individual readings. Fixed width
+// (same convention as TrendLineChart, deliberately not a per-chart
+// horizontal ScrollView -- see top-of-file comment), capped at the
+// last 14 days with data.
+function GlucoseBarChart({
+  data,
+  colors,
+}: {
+  data: { label: string; fasting: number; postMeal: number }[];
+  colors: typeof Colors.dark | typeof Colors.light;
+}) {
+  if (data.length === 0) return null;
+  const width = 320;
+  const height = 150;
+  const padBottom = 24;
+  const padTop = 10;
+  const target = 130;
+  const maxValue = Math.max(180, target, ...data.flatMap((d) => [d.fasting, d.postMeal]));
+  const plotH = height - padTop - padBottom;
+  const colWidth = width / data.length;
+  const barWidth = Math.min(10, colWidth * 0.3);
+  const yFor = (v: number) => padTop + plotH - (v / maxValue) * plotH;
+  const targetY = yFor(target);
+  const labelStep = Math.max(1, Math.ceil(data.length / 6));
+
+  return (
+    <View>
+      <Svg width="100%" height={height + 16} viewBox={`0 0 ${width} ${height + 16}`}>
+        <SvgLine x1={0} y1={targetY} x2={width} y2={targetY} stroke="#10b981" strokeWidth={1} strokeDasharray="4,3" />
+        <SvgText x={width - 2} y={targetY - 4} fontSize="8" fill="#10b981" textAnchor="end">Target 130</SvgText>
+        {data.map((d, i) => {
+          const cx = i * colWidth + colWidth / 2;
+          return (
+            <React.Fragment key={i}>
+              {d.fasting > 0 && (
+                <Rect x={cx - barWidth - 1} y={yFor(d.fasting)} width={barWidth} height={Math.max(1, padTop + plotH - yFor(d.fasting))} fill="#f44336" rx={2} />
+              )}
+              {d.postMeal > 0 && (
+                <Rect x={cx + 1} y={yFor(d.postMeal)} width={barWidth} height={Math.max(1, padTop + plotH - yFor(d.postMeal))} fill="#00bcd4" rx={2} />
+              )}
+              {i % labelStep === 0 && (
+                <SvgText x={cx} y={height + 12} fontSize="8" fill={colors.textSecondary} textAnchor="middle">{d.label}</SvgText>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </Svg>
+      <View style={styles.glucoseLegend}>
+        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#f44336' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>Fasting</Text></View>
+        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#00bcd4' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>Post-Meal</Text></View>
+        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#10b981' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>Target</Text></View>
+      </View>
     </View>
   );
 }
@@ -541,4 +748,10 @@ const styles = StyleSheet.create({
   bpValue: { fontSize: 22, fontWeight: '700' },
   bpUnit: { fontSize: 13, fontWeight: '500' },
   bpLink: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
+  headlineValue: { fontSize: 22, fontWeight: '700' },
+  headlineSub: { fontSize: 12.5, fontWeight: '500' },
+  glucoseLegend: { flexDirection: 'row', gap: 14, marginTop: 4, justifyContent: 'center' },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendDot: { width: 8, height: 8, borderRadius: 4 },
+  legendText: { fontSize: 11 },
 });
