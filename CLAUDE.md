@@ -2,6 +2,31 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Food Log: colored macro bars + real fiber tracking (2026-12-15, same color-pass thread as Activity Log above)
+
+Continuing the color-pass request, re-checked Food Log against web's
+`FoodLog.tsx`/`.css` and found the same gap as Activity Log had: web's
+daily summary colors each macro distinctly with a progress bar against
+its target (protein `#60a5fa`, carbs `#34d399`, fat `#fbbf24`, fiber
+`#a78bfa`); mobile's totals card was plain monochrome numbers, no bars,
+no color at all.
+
+Fixed, and found a real tracking gap along the way: fiber is a full 4th
+macro web tracks (own color, own 30g daily target) that mobile never
+tracked -- the data already existed in `foodDatabase.ts` (every item
+has a real fiber value), it just was never wired through `FoodItem`/
+the add-to-meal flow/the custom-food form/totals. Wired end to end --
+database-item adds now carry real scaled fiber, the custom-food form
+gained a Fiber (g) field (saved to My Foods too), totals sum it like
+every other macro. New `MacroBar` component (colored label + progress
+bar) replaces the old plain `TotalStat` for all four macros, plus a
+calorie badge matching web's own styling.
+
+Typechecked clean. No new native module -- `persist()` already POSTs
+the whole meals object with no field allowlist, so no backend change
+was needed for fiber to round-trip.
+
+
 ## Fixed: keyboard hiding bottom-sheet modals app-wide + real per-category color pass on Activity Log (2026-12-15, same thread as the splash-screen fix above)
 
 Two more live reports from Darren, same session. Both fixed:
