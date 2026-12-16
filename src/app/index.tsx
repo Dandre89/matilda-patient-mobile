@@ -22,6 +22,29 @@
 // deliberate simplification: web's Recent Insights is a literal HTML
 // <table>, which doesn't translate to a mobile layout -- kept as a card
 // list instead, carrying the same richer information set.
+//
+// Full parity audit against web's real Dashboard.tsx, 2026-12-16
+// (seventh page in the page-by-page series). One real gap: web has a
+// "Upcoming Appointments" calendar-launcher card (per the standing
+// "no appointment storage, ever" policy documented at length in the
+// web repo's own CLAUDE.md -- MATILDA deliberately never stores or
+// manages appointments itself; this is a best-effort deep link into
+// whatever calendar app the patient already has, reading and writing
+// nothing to MATILDA's own backend) -- mobile had no equivalent at
+// all. Added using React Native's Linking API: iOS gets the native
+// `calshow://` scheme, Android gets a generic calendar intent, both
+// falling back to Google Calendar's web app if the deep link does
+// nothing (mirrors web's own two-step fallback exactly). Also found
+// and fixed, while reading this file in full: a real pre-existing bug
+// from the earlier Ask Iris icon swap -- a stray `//` line comment had
+// been left as a literal JSX child between two <ActionButton>
+// elements instead of a proper {/* */} JSX comment, which React
+// Native would have rendered as a crash ("Text strings must be
+// rendered within a <Text> component") the first time this screen
+// actually mounted on a device. tsc doesn't catch this class of bug
+// (raw-string JSX children are type-valid, just a RN runtime
+// constraint) -- worth remembering for any future comment added
+// directly between JSX siblings.
 
 import React, { useState, useCallback, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -35,6 +58,8 @@ import {
   RefreshControl,
   TextInput,
   Image,
+  Linking,
+  Platform,
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -452,6 +477,23 @@ export default function DashboardScreen({ navigation }: any) {
     apiPost(`/api/insights/${id}/read`).catch(() => {});
   };
 
+  // Best-effort launch into whatever calendar the patient already has,
+  // same intent as web's own handleOpenCalendar -- reads nothing from
+  // and writes nothing to MATILDA's own backend, per the standing
+  // "no appointment storage, ever" policy (web repo CLAUDE.md, the
+  // 2026-10-20 liability call). iOS's calshow:// deep link opens the
+  // native Calendar app directly; there's no equally universal
+  // Android scheme, so Android goes straight to a generic calendar
+  // intent URI. Both fall back to Google Calendar's web app if the
+  // native handler doesn't pick it up.
+  const handleOpenCalendar = () => {
+    const fallback = () => Linking.openURL('https://calendar.google.com/calendar/').catch(() => {});
+    const url = Platform.OS === 'ios' ? 'calshow://' : 'content://com.android.calendar/time/';
+    Linking.canOpenURL(url)
+      .then((supported) => (supported ? Linking.openURL(url) : fallback()))
+      .catch(fallback);
+  };
+
   if (isLoading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]}>
@@ -630,7 +672,7 @@ export default function DashboardScreen({ navigation }: any) {
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Actions</Text>
           <View style={styles.actionsGrid}>
             <ActionButton icon={<Activity size={20} color={colors.accent} />} label="Log Progress" colors={colors} onPress={() => navigation.navigate('Progress')} />
-            // Darren, live: "the Ask Iris icon looks like a generic chat bubble icon... that should be the actual Iris icon itself." Swapped the lucide MessageSquare placeholder for the app's real Iris avatar (same asset the floating Ask Iris button already uses), sized to match the other three action icons.
+            {/* Darren, live: "the Ask Iris icon looks like a generic chat bubble icon... that should be the actual Iris icon itself." Swapped the lucide MessageSquare placeholder for the app's real Iris avatar (same asset the floating Ask Iris button already uses), sized to match the other three action icons. */}
             <ActionButton icon={<Image source={require('../assets/iris-icon.png')} style={styles.irisActionIcon} resizeMode="cover" />} label="Ask Health Coach" colors={colors} onPress={() => navigation.navigate('AskIris')} />
             <ActionButton icon={<FileText size={20} color={colors.accent} />} label="View Documents" colors={colors} onPress={() => navigation.navigate('Documents')} />
             <ActionButton icon={<LineChart size={20} color={colors.accent} />} label="View Charts" colors={colors} onPress={() => navigation.navigate('Charts')} />
@@ -688,6 +730,17 @@ export default function DashboardScreen({ navigation }: any) {
               );
             })
           )}
+
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Upcoming Appointments</Text>
+          <View style={[styles.calendarCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+            <Calendar size={28} color={colors.accent} />
+            <Text style={[styles.calendarCopy, { color: colors.textSecondary }]}>
+              MATILDA doesn't store appointments -- open your own calendar to check or add one.
+            </Text>
+            <AnimatedPressable style={[styles.calendarButton, { backgroundColor: colors.accent }]} onPress={handleOpenCalendar} scaleTo={0.96}>
+              <Text style={styles.calendarButtonText}>Open My Calendar</Text>
+            </AnimatedPressable>
+          </View>
 
           <Pressable style={styles.signOut} onPress={signOut}>
             <Text style={[styles.signOutText, { color: colors.textSecondary }]}>Sign out</Text>
@@ -839,6 +892,10 @@ const styles = StyleSheet.create({
   insightAge: { fontSize: 10.5 },
   insightActionBtn: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
   insightActionText: { fontSize: 11, fontWeight: '700' },
+  calendarCard: { ...CardShadow, borderRadius: 14, borderWidth: 1.5, padding: Spacing.four, alignItems: 'center', gap: 10 },
+  calendarCopy: { fontSize: 13, textAlign: 'center' },
+  calendarButton: { borderRadius: 999, paddingHorizontal: 20, paddingVertical: 11, marginTop: 2 },
+  calendarButtonText: { color: '#06161d', fontSize: 13.5, fontWeight: '700' },
   signOut: {
     marginTop: Spacing.four,
     alignItems: 'center',

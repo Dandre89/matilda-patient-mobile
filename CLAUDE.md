@@ -2,6 +2,45 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Dashboard parity audit against web (seventh of the page-by-page series) -- 1 real gap closed, 1 real runtime bug caught (2026-12-16)
+
+Same methodology as the six prior pages. This screen had already been
+through a real expansion pass (5 metric cards, Quick Log, Quick
+Actions, a richer Recent Insights list, all built 2026-12-15), so the
+remaining gap list was short, but both findings mattered:
+
+1. **No calendar launcher.** Web has an "Upcoming Appointments"
+   section that's really a best-effort deep link into whatever
+   calendar app the patient already has -- per the standing "no
+   appointment storage, ever" policy (web repo's own CLAUDE.md, the
+   2026-10-20 liability call: MATILDA deliberately never stores or
+   manages appointments). Mobile had no equivalent card at all. Added,
+   using React Native's `Linking` API: iOS gets the native
+   `calshow://` scheme, Android a generic calendar content-URI intent,
+   both falling back to Google Calendar's web app if the native
+   handler doesn't pick it up -- mirrors web's own two-step fallback.
+
+2. **Real pre-existing runtime bug, caught while reading the file in
+   full, not introduced today but found today**: the earlier Ask Iris
+   icon swap (same-day, earlier pass) had left a stray `//` line
+   comment sitting as a literal JSX child directly between two
+   `<ActionButton>` elements, instead of a proper `{/* */}` JSX
+   comment. `npx tsc --noEmit` never caught this -- a raw string as a
+   JSX child is type-valid -- but React Native would have thrown
+   "Text strings must be rendered within a `<Text>` component" the
+   first time this screen actually mounted on a device, since the
+   comment text would render as literal unwrapped text inside a
+   `<View>`. Fixed by converting it to `{/* ... */}`. Also ran a
+   grep-based sweep across every other `.tsx` file in the app for the
+   same shape (a bare `//` line with a JSX-closing line before it and
+   a JSX-opening line after it) -- found no other instances.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device -- this one's worth Darren specifically re-confirming the
+Dashboard's Quick Actions row renders and behaves correctly, since the
+bug just fixed was a real crash risk that `tsc` alone couldn't have
+caught.
+
 ## Full Daily Progress parity audit against web (sixth of the page-by-page series) -- 1 gap closed (2026-12-16)
 
 Same methodology as the five prior pages. This screen was already in
