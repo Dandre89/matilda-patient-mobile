@@ -21,7 +21,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
+  Animated,
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -90,6 +90,52 @@ function parseCoachReply(raw: string): ParsedReply {
     })
     .trim();
   return { text, link };
+}
+
+// Animated 3-dot "Iris is thinking" bubble, matching web's real
+// .typing-indicator exactly (CoachChatPanel.tsx/MyCoach.css): 3 8px
+// cyan dots, each bouncing up 8px while fading in, staggered 200ms
+// apart, on a 1.4s loop. Added 2026-12-15 -- mobile previously showed
+// a plain ActivityIndicator spinner below the message list instead of
+// this, which Darren flagged as missing ("the Iris animations aren't
+// there like they are in the desktop app, like the 3 bubbles moving
+// around while it's responding"). Uses RN's core Animated API, no new
+// dependency.
+function TypingDot({ delay, color }: { delay: number; color: string }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(delay),
+        Animated.timing(anim, { toValue: 1, duration: 420, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: 980, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim, delay]);
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
+  const opacity = anim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] });
+  return <Animated.View style={[styles.typingDot, { backgroundColor: color, transform: [{ translateY }], opacity }]} />;
+}
+
+function TypingBubble({ colors, compact }: { colors: typeof Colors.dark | typeof Colors.light; compact?: boolean }) {
+  return (
+    <View style={styles.bubbleRow}>
+      <View
+        style={[
+          styles.bubble,
+          compact && styles.bubbleCompact,
+          styles.typingBubble,
+          { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
+        ]}
+      >
+        <TypingDot delay={0} color={colors.accent} />
+        <TypingDot delay={200} color={colors.accent} />
+        <TypingDot delay={400} color={colors.accent} />
+      </View>
+    </View>
+  );
 }
 
 function BoldLine({ line, style }: { line: string; style: any }) {
@@ -347,14 +393,8 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
             </Text>
           ) : undefined
         }
+        ListFooterComponent={isSending ? <TypingBubble colors={colors} compact={compact} /> : undefined}
       />
-
-      {isSending && (
-        <View style={styles.typingRow}>
-          <ActivityIndicator size="small" color={colors.accent} />
-          <Text style={[styles.typingText, { color: colors.textSecondary }]}>Iris is thinking...</Text>
-        </View>
-      )}
 
       <View style={[styles.inputRow, { borderTopColor: colors.backgroundSelected, backgroundColor: colors.background }]}>
         <TextInput
@@ -471,14 +511,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   linkButtonText: { color: '#06161d', fontSize: 13, fontWeight: '700' },
-  typingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: Spacing.three,
-    paddingBottom: 4,
-  },
-  typingText: { fontSize: 13 },
+  typingBubble: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 14 },
+  typingDot: { width: 7, height: 7, borderRadius: 3.5 },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',

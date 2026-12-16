@@ -11,8 +11,8 @@
 // the nav itself feels complete even before every page behind it is
 // built.
 
-import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView, Image } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView, Image, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NavigationContainer, DefaultTheme, DarkTheme, createNavigationContainerRef } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
@@ -181,6 +181,15 @@ export default function MatildaDrawer() {
   // from any screen without losing your place. Added 2026-12-15,
   // closing the scope cut flagged when the FAB first shipped tonight.
   const [popupOpen, setPopupOpen] = useState(false);
+  // Softens the popup's entrance -- previously a hard conditional mount
+  // with zero animation, which Darren flagged as appearing "aggressively"
+  // right after Voice Chat finishes authenticating/listening. Fades in +
+  // slides up from 24px below over 240ms whenever popupOpen flips true.
+  // Exit stays instant (no fade-out) -- the existing hard-unmount on
+  // navigation is what actually tears down an in-flight Voice Chat
+  // session (see the effect below), and animating that away risks a
+  // half-torn-down state if someone navigates mid-fade.
+  const popupAnim = useRef(new Animated.Value(0)).current;
 
   const trackRoute = () => setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
 
@@ -191,6 +200,13 @@ export default function MatildaDrawer() {
   useEffect(() => {
     setPopupOpen(false);
   }, [currentRouteName]);
+
+  useEffect(() => {
+    if (popupOpen) {
+      popupAnim.setValue(0);
+      Animated.timing(popupAnim, { toValue: 1, duration: 240, useNativeDriver: true }).start();
+    }
+  }, [popupOpen, popupAnim]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -221,9 +237,18 @@ export default function MatildaDrawer() {
         // familiar mobile pattern than a small bubble anchored to a
         // button that might be anywhere on screen.
         <View style={[styles.popupWrap, { bottom: 24 }]} pointerEvents="box-none">
-          <View style={[styles.popupCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
+          <Animated.View
+            style={[
+              styles.popupCard,
+              { backgroundColor: colors.background, borderColor: colors.backgroundSelected },
+              {
+                opacity: popupAnim,
+                transform: [{ translateY: popupAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
+              },
+            ]}
+          >
             <CoachChatPanel compact navigation={navigationRef} onClose={() => setPopupOpen(false)} />
-          </View>
+          </Animated.View>
         </View>
       )}
 
