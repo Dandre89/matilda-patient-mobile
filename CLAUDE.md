@@ -2,6 +2,64 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Food Log parity audit against web (second of the page-by-page series) -- real gaps found and closed (2026-12-16)
+
+Same methodology as Activity Log (read web's complete `FoodLog.tsx`
+line by line, then mobile's `food-log-screen.tsx`, close every real
+gap). Seven real gaps found and closed:
+
+1. **No date navigation at all** -- mobile was hardcoded to today only;
+   web scopes the whole page to a navigable `currentDate` with
+   prev/next-day arrows (next disabled at today). Ported the same
+   `formatDateStr`/`changeDate`/`isToday` pattern Activity Log's own
+   fix in this series already established.
+2. **Meal cards couldn't collapse/expand** -- web's `expandedMeals`
+   state, tap the meal header to toggle, chevron up/down. Added.
+3. **No way to edit an already-logged entry, only delete** -- web has
+   a real pencil-icon edit flow (`startEditEntry`) that reopens the
+   modal pre-filled with the entry's values and replaces it in place.
+   Mobile had no edit path at all. Added a pencil button per row
+   (`startEdit`) that reopens the custom-food form pre-filled with the
+   entry's current name/macros; `submitCustomForm` now branches on
+   whether an entry is being edited and replaces it in place (same id,
+   `loggedAt` preserved) instead of always appending. **One deliberate
+   simplification, not a silent cut**: web's edit flow re-selects the
+   original `FOOD_DATABASE` item so servings can be re-scaled from its
+   real per-serving values -- mobile's `FoodItem` never tracked which
+   database item (or servings multiplier) an entry came from, only its
+   final computed macros, so edit here always goes through the
+   custom-form path. Every field is still correctable, just without a
+   servings-multiplier re-scale step for a database-sourced entry.
+4. **No real per-entry `loggedAt` timestamp** -- web stamps one on
+   creation, preserves it through edits, and shows it next to the food
+   name when present (never backfilled for older entries, same
+   discipline as Activity Log's `logged_at`). Added the field to
+   mobile's `FoodItem` interface, stamped on add/edit, displayed.
+5. **No category chips in the food search** -- web filters by
+   Proteins/Grains/Vegetables/etc. above the results list. Added a
+   horizontal chip row, same pattern as Activity Log's Activity Type
+   picker built in the prior pass of this series.
+6. **No macro-pie breakdown** -- web has an SVG donut (protein/carbs/
+   fat split by kcal, same 4/4/9 weighting) with a legend next to the
+   macro bars. Ported with `react-native-svg` (already a dependency,
+   used elsewhere for trend charts), same `buildArc` math as web's own
+   `FoodLog.tsx` so the two apps agree on the split.
+7. **A failed save degraded completely silently** -- `persist()` just
+   swallowed the error with no user-visible feedback at all. Added a
+   dismissable error banner matching web's own `saveError` UI, and the
+   optimistic local update now actually rolls back on a failed save
+   (it wasn't before).
+
+**Not ported, on purpose**: web's `react-toastify` success/error
+toasts. There is no toast primitive anywhere else in this app yet, and
+building one is a cross-cutting change bigger than one screen's parity
+pass -- the new error banner covers the one case (a failed save) that
+genuinely needed visible feedback; a success toast on every add/delete
+wasn't worth inventing a whole new UI primitive for in this pass.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device.
+
 ## AnimatedPressable flex-layout bug fixed; Clinician Access card redesigned again; hamburger position, global icon size, Ask Iris dashboard icon, and card border thickness all fixed in one pass (2026-12-16)
 
 Darren's live screenshot report, verbatim highlights: "Massive graphic miss on the add correct bubble... the connection access card still just does not look good... I almost feel like we need to redesign the inside of that card... the bottom portion of the drawer menu icon is resting right up against the bottom of the header... I'm wondering if we should globally increase the icon size app-wide... the Ask Iris icon looks like a generic chat bubble icon... I'm thinking maybe we should increase the thickness of all of the card borders slightly... where are we on themes for appearance?"
