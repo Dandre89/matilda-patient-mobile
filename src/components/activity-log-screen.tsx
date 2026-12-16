@@ -227,7 +227,7 @@ export default function ActivityLogScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={[styles.stepsCard, { backgroundColor: colors.backgroundElement }]}>
+          <View style={[styles.stepsCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.stepsRow}>
               <Footprints size={20} color={colors.accent} />
               <Text style={[styles.stepsValue, { color: colors.text }]}>{(steps ?? 0).toLocaleString()} steps today</Text>
@@ -248,7 +248,7 @@ export default function ActivityLogScreen() {
             </View>
           </View>
 
-          <View style={[styles.presetsCard, CardShadow, { backgroundColor: colors.backgroundElement }]}>
+          <View style={[styles.presetsCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Logs</Text>
             <Text style={[styles.presetsSubtitle, { color: colors.textSecondary }]}>Log a typical session with one tap</Text>
             <View style={styles.presetGrid}>
@@ -324,7 +324,7 @@ export default function ActivityLogScreen() {
             entries.map((entry) => {
               const meta = CATEGORY_META[entry.category];
               return (
-                <View key={entry.id} style={[styles.entryRow, { backgroundColor: colors.backgroundElement }]}>
+                <View key={entry.id} style={[styles.entryRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <View style={[styles.entryIconCircle, { backgroundColor: `${meta.color}20` }]}>
                     <meta.Icon size={16} color={meta.color} />
                   </View>
@@ -451,8 +451,8 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
-  stepsCard: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
-  presetsCard: { borderRadius: 14, padding: Spacing.three, gap: 4 },
+  stepsCard: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
+  presetsCard: { borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: 4 },
   presetsSubtitle: { fontSize: 12, marginBottom: 6 },
   presetGrid: { gap: Spacing.two },
   presetChip: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
@@ -474,7 +474,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
-  entryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  entryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   entryIconCircle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   categoryChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 999, paddingVertical: 9, borderWidth: 1.5 },
   presetNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

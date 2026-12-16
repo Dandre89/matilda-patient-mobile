@@ -262,7 +262,7 @@ export default function FoodLogScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={[styles.totalsCard, { backgroundColor: colors.backgroundElement }]}>
+          <View style={[styles.totalsCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.calorieRow}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Daily Summary</Text>
               <Text style={[styles.calorieBadge, { color: colors.accent, backgroundColor: `${colors.accent}1a` }]}>
@@ -297,7 +297,7 @@ export default function FoodLogScreen() {
                 <Text style={[styles.emptyMealText, { color: colors.textSecondary }]}>Nothing logged yet</Text>
               ) : (
                 meals[meal.id].map((item, index) => (
-                  <View key={item.id ?? index} style={[styles.foodRow, { backgroundColor: colors.backgroundElement }]}>
+                  <View key={item.id ?? index} style={[styles.foodRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                     <View style={styles.foodInfo}>
                       <Text style={[styles.foodName, { color: colors.text }]}>{item.name}</Text>
                       <Text style={[styles.foodMacros, { color: colors.textSecondary }]}>
@@ -336,7 +336,7 @@ export default function FoodLogScreen() {
                     <X size={20} color={colors.textSecondary} />
                   </Pressable>
                 </View>
-                <View style={[styles.searchBox, { backgroundColor: colors.backgroundElement }]}>
+                <View style={[styles.searchBox, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <Search size={15} color={colors.textSecondary} />
                   <TextInput
                     style={[styles.searchInput, { color: colors.text }]}
@@ -347,7 +347,7 @@ export default function FoodLogScreen() {
                     autoFocus
                   />
                 </View>
-                <Pressable style={[styles.customFoodRow, { backgroundColor: colors.backgroundElement }]} onPress={openCustomForm}>
+                <Pressable style={[styles.customFoodRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]} onPress={openCustomForm}>
                   <Plus size={15} color={colors.accent} />
                   <Text style={[styles.customFoodRowText, { color: colors.accent }]}>Custom Food</Text>
                 </Pressable>
@@ -357,7 +357,7 @@ export default function FoodLogScreen() {
                     <>
                       <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>MY FOODS</Text>
                       {myFoodsResults.map((f) => (
-                        <View key={`cf-${f.id}`} style={[styles.resultRow, { backgroundColor: colors.backgroundElement }]}>
+                        <View key={`cf-${f.id}`} style={[styles.resultRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                           <Pressable style={styles.resultRowMain} onPress={() => openServingConfirm({ kind: 'custom', item: f })}>
                             <Star size={14} color={colors.accent} />
                             <View style={styles.resultInfo}>
@@ -374,7 +374,7 @@ export default function FoodLogScreen() {
                   )}
                   <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>FOOD DATABASE</Text>
                   {dbResults.map((f) => (
-                    <Pressable key={f.id} style={[styles.resultRow, { backgroundColor: colors.backgroundElement }]} onPress={() => openServingConfirm({ kind: 'db', item: f })}>
+                    <Pressable key={f.id} style={[styles.resultRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]} onPress={() => openServingConfirm({ kind: 'db', item: f })}>
                       <View style={styles.resultRowMain}>
                         <View style={styles.resultInfo}>
                           <Text style={[styles.resultName, { color: colors.text }]}>{f.name}</Text>
@@ -413,7 +413,7 @@ export default function FoodLogScreen() {
                   onChangeText={setServings}
                   autoFocus
                 />
-                <View style={[styles.previewCard, { backgroundColor: colors.backgroundElement }]}>
+                <View style={[styles.previewCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <Text style={[styles.previewText, { color: colors.text }]}>
                     {Math.round(servingSource.item.calories * (Number(servings) || 0))} cal
                   </Text>
@@ -551,7 +551,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
-  totalsCard: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  totalsCard: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
   sectionTitle: { fontSize: 15, fontWeight: '700' },
   calorieRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
   calorieBadge: { fontSize: 12.5, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
   mealTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   emptyMealText: { fontSize: 13, fontStyle: 'italic' },
-  foodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  foodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   foodInfo: { flex: 1 },
   foodName: { fontSize: 14.5, fontWeight: '600' },
   foodMacros: { fontSize: 12.5, marginTop: 4 },
@@ -582,18 +582,18 @@ const styles = StyleSheet.create({
   saveButton: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', marginTop: Spacing.two },
   saveButtonDisabled: { opacity: 0.5 },
   saveButtonText: { color: '#06161d', fontSize: 15, fontWeight: '700' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 10 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: 10 },
   searchInput: { flex: 1, fontSize: 15 },
-  customFoodRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12 },
+  customFoodRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: 12 },
   customFoodRowText: { fontSize: 14, fontWeight: '600' },
   pickerResults: { maxHeight: 340 },
   resultsGroupLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginTop: Spacing.two, marginBottom: 6 },
-  resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 10, marginBottom: 6 },
+  resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: 10, marginBottom: 6 },
   resultRowMain: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   resultInfo: { flex: 1 },
   resultName: { fontSize: 14, fontWeight: '600' },
   resultMeta: { fontSize: 12, marginTop: 1 },
-  previewCard: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 2 },
+  previewCard: { borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 2 },
   previewText: { fontSize: 18, fontWeight: '700' },
   previewMacros: { fontSize: 12.5 },
   checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },

@@ -210,7 +210,7 @@ export default function BloodPressureScreen() {
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           {latest ? (
-            <View style={[styles.latestCard, { backgroundColor: colors.backgroundElement }]}>
+            <View style={[styles.latestCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.latestHeader}>
                 <HeartPulse size={20} color={colors.accent} />
                 <Text style={[styles.latestLabel, { color: colors.textSecondary }]}>Most recent reading</Text>
@@ -227,7 +227,7 @@ export default function BloodPressureScreen() {
           )}
 
           {trendData.length > 1 && (
-            <View style={[styles.chartCard, CardShadow, { backgroundColor: colors.backgroundElement }]}>
+            <View style={[styles.chartCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Trend</Text>
                 <Pressable style={styles.exportButton} onPress={exportCsv} hitSlop={8}>
@@ -340,14 +340,14 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
-  latestCard: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: 4 },
+  latestCard: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: 4 },
   latestHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   latestLabel: { fontSize: 12.5 },
   latestValue: { fontSize: 28, fontWeight: '700' },
   latestUnit: { fontSize: 14, fontWeight: '500' },
   latestCategory: { fontSize: 13, fontWeight: '700' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
-  chartCard: { borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  chartCard: { borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
   exportButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   exportButtonText: { fontSize: 12, fontWeight: '700' },
   chartLegend: { flexDirection: 'row', gap: 14 },

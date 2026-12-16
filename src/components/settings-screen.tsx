@@ -81,7 +81,7 @@ function Row({
   colors: typeof Colors.dark | typeof Colors.light;
 }) {
   return (
-    <View style={[styles.row, { backgroundColor: colors.backgroundElement }]}>
+    <View style={[styles.row, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
       <View style={styles.rowText}>
         <Text style={[styles.rowLabel, { color: colors.text }]}>{label}</Text>
         <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>{description}</Text>
@@ -149,7 +149,7 @@ export default function SettingsScreen() {
 
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Ask Iris</Text>
           {usage ? (
-            <View style={[styles.usageCard, CardShadow, { backgroundColor: colors.backgroundElement }]}>
+            <View style={[styles.usageCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <Text style={[styles.rowLabel, { color: colors.text }]}>Today's Chats with Iris</Text>
               <Text style={[styles.rowDescription, { color: colors.textSecondary, marginBottom: Spacing.two }]}>
                 {usage.used} of {usage.cap} messages used today
@@ -176,7 +176,7 @@ export default function SettingsScreen() {
           />
 
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>General</Text>
-          <View style={[styles.languageRow, { backgroundColor: colors.backgroundElement }]}>
+          <View style={[styles.languageRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.rowText}>
               <Text style={[styles.rowLabel, { color: colors.text }]}>Language</Text>
               <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
@@ -218,15 +218,15 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
   sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
   rowText: { flex: 1 },
   rowLabel: { fontSize: 14.5, fontWeight: '600' },
   rowDescription: { fontSize: 12.5, marginTop: 5, lineHeight: 17 },
-  languageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
+  languageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
   languagePicker: { flexDirection: 'row', gap: 6 },
   languageChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1.5 },
   languageChipText: { fontSize: 12.5, fontWeight: '700' },
-  usageCard: { borderRadius: 12, padding: Spacing.three },
+  usageCard: { borderRadius: 12, borderWidth: 1, padding: Spacing.three },
   usageBarTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
   usageBarFill: { height: '100%', borderRadius: 4 },
   chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },

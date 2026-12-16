@@ -2,6 +2,46 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Teal card-border pop pass extended to the rest of the app; Iris's own data gap found and fixed (2026-12-15, same evening, two more follow-up messages)
+
+Darren confirmed the teal-border pass above looked good and, separately,
+caught a real bug: asked Iris his weight right after logging it (visible
+correctly on Dashboard) and she had no idea. Also asked for the Iris
+floating button to bounce-snap to an edge (see entry above -- same
+request, just restating it clearer: "that is the move"), and to extend
+the card-border/contrast pop to the rest of the app, not just the four
+screens covered above.
+
+- **Iris's own data gap, backend (`healthcare-ai-main`, not this repo)**:
+  confirmed `coach-context.service.js` never referenced weight anywhere,
+  on any platform -- same bug class as the already-fixed blood-pressure/
+  health-records gaps. Fixed there (full writeup in that repo's own
+  CLAUDE.md) -- weight, plus heart rate/SpO2/stress found missing the
+  same way while checking what else the clinician export already knew
+  that Iris didn't. Nothing to change on the mobile side for this one;
+  it's a shared backend context block.
+- **Card-border pass extended to every remaining screen using
+  `backgroundElement`** -- the same `cardBorder` teal token from the
+  first pass, applied to: Activity Log (`stepsCard`, `presetsCard`,
+  `entryRow`), Food Log (`totalsCard`, `foodRow`, `previewCard`,
+  `searchBox`, `customFoodRow`, `resultRow`), Blood Pressure
+  (`latestCard`, `chartCard`), Sleep (`weeklyCard`, `card`), Settings
+  (`row` -- the shared helper every settings section's toggles render
+  through, so this one change covers most of the page at once;
+  `usageCard`; `languageRow`), and the shared `two-factor-section.tsx`
+  (`card`). Deliberately left alone, same reasoning as Insights in the
+  first pass: Blood Pressure's `entryRow` and Documents' `entryCard`
+  already carry their own intentional category-colored left-accent strip
+  (`borderLeftWidth`/`borderLeftColor`) -- a full border there would
+  compete with that existing design, not reinforce it. Plain text
+  `input` fields were also left alone throughout -- "more pop on the
+  cards" reads as containers/rows, not every form field, and bordering
+  every single text input would be visually noisy rather than "pop."
+  This should now cover every screen in the app that has a
+  `backgroundElement`-colored card/row.
+
+`npx tsc --noEmit` clean. Not yet clicked through live.
+
 ## Iris language switcher, Insights read-fade, FAB edge-snap+bounce, teal-border contrast pass (2026-12-15, same evening, follow-up messages)
 
 Four more items from the same evening's testing session.

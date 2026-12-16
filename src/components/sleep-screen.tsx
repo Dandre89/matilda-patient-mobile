@@ -182,7 +182,7 @@ export default function SleepScreen() {
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           {weeklySleepData.length > 0 && (
-            <View style={[styles.weeklyCard, CardShadow, { backgroundColor: colors.backgroundElement }]}>
+            <View style={[styles.weeklyCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Weekly Sleep Stages</Text>
                 <Pressable style={styles.exportButton} onPress={exportCsv} hitSlop={8}>
@@ -240,7 +240,7 @@ export default function SleepScreen() {
             logs.map((log) => {
               const total = log.deep + log.light + log.rem + log.awake;
               return (
-                <View key={log.id} style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+                <View key={log.id} style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <View style={styles.cardHeader}>
                     <View style={styles.cardHeaderLeft}>
                       <Moon size={16} color={colors.accent} />
@@ -367,14 +367,14 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
-  weeklyCard: { borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
+  weeklyCard: { borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
   exportButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   exportButtonText: { fontSize: 12, fontWeight: '700' },
   weeklyChart: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 140, paddingTop: 20 },
   weeklyBarColumn: { flex: 1, alignItems: 'center', gap: 6 },
   weeklyBarStack: { width: 16, borderRadius: 4, overflow: 'hidden', flexDirection: 'column-reverse' },
   weeklyBarLabel: { fontSize: 10, fontWeight: '600' },
-  card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: 8 },
+  card: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: 8 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardDate: { fontSize: 14, fontWeight: '700' },

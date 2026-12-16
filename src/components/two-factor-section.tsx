@@ -95,7 +95,7 @@ export default function TwoFactorSection() {
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+    <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
       {!enabled && !enrolling && (
         <>
           <Text style={[styles.description, { color: colors.textSecondary }]}>
@@ -181,7 +181,7 @@ export default function TwoFactorSection() {
 }
 
 const styles = StyleSheet.create({
-  card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
+  card: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
   description: { fontSize: 13, lineHeight: 18 },
   label: { fontSize: 12.5, marginTop: 4 },
   qrWrap: { alignItems: 'center', marginVertical: 4 },
