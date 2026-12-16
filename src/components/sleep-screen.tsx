@@ -6,6 +6,16 @@
 // away from a hardcoded/fake sleep visualization toward the real
 // logged per-stage minutes.
 
+// Modal keyboard-avoidance fix (2026-12-15, Darren's live report on Food
+// Log's "Add to Lunch/Dinner" sheet, same bug confirmed and fixed across
+// every other bottom-sheet-style modal in the app that has a text field):
+// the modal was a plain View with justifyContent:'flex-end', so nothing
+// ever pushed its content above the keyboard once it opened -- the save
+// button/lower fields would end up hidden underneath it. Wrapped the
+// modal's outer View in a KeyboardAvoidingView (iOS: 'padding', Android:
+// undefined -- Android's windowSoftInputMode already resizes the screen
+// by default, so 'padding' there would double-shift the content).
+
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -17,6 +27,8 @@ import {
   Modal,
   ActivityIndicator,
   useColorScheme,
+  KeyboardAvoidingView,
+  Platform,
   Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -268,7 +280,10 @@ export default function SleepScreen() {
       </SafeAreaView>
 
       <Modal visible={formOpen} transparent animationType="slide" onRequestClose={() => setFormOpen(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <ScrollView style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Log Last Night</Text>
@@ -338,7 +353,7 @@ export default function SleepScreen() {
               <Text style={styles.saveButtonText}>Save</Text>
             </Pressable>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

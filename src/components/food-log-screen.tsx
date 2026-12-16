@@ -18,6 +18,16 @@
 // optional "Save to My Foods" checkbox so a frequently-eaten food
 // doesn't need re-entering macros next time.
 
+// Modal keyboard-avoidance fix (2026-12-15, Darren's live report on Food
+// Log's "Add to Lunch/Dinner" sheet, same bug confirmed and fixed across
+// every other bottom-sheet-style modal in the app that has a text field):
+// the modal was a plain View with justifyContent:'flex-end', so nothing
+// ever pushed its content above the keyboard once it opened -- the save
+// button/lower fields would end up hidden underneath it. Wrapped the
+// modal's outer View in a KeyboardAvoidingView (iOS: 'padding', Android:
+// undefined -- Android's windowSoftInputMode already resizes the screen
+// by default, so 'padding' there would double-shift the content).
+
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -29,6 +39,8 @@ import {
   Modal,
   ActivityIndicator,
   useColorScheme,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Search, Star, ChevronLeft } from 'lucide-react-native';
@@ -296,7 +308,10 @@ export default function FoodLogScreen() {
       </SafeAreaView>
 
       <Modal visible={activeMeal !== null} transparent animationType="slide" onRequestClose={closePicker}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
             {/* ---- Search / pick step ---- */}
             {pickerView === 'search' && (
@@ -475,7 +490,7 @@ export default function FoodLogScreen() {
               </>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

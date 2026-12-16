@@ -17,6 +17,16 @@
 // hands the saved file to the OS's native share sheet (Save to Files,
 // Mail, AirDrop, etc.) -- no new native module needed.
 
+// Modal keyboard-avoidance fix (2026-12-15, Darren's live report on Food
+// Log's "Add to Lunch/Dinner" sheet, same bug confirmed and fixed across
+// every other bottom-sheet-style modal in the app that has a text field):
+// the modal was a plain View with justifyContent:'flex-end', so nothing
+// ever pushed its content above the keyboard once it opened -- the save
+// button/lower fields would end up hidden underneath it. Wrapped the
+// modal's outer View in a KeyboardAvoidingView (iOS: 'padding', Android:
+// undefined -- Android's windowSoftInputMode already resizes the screen
+// by default, so 'padding' there would double-shift the content).
+
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
@@ -28,6 +38,8 @@ import {
   Modal,
   ActivityIndicator,
   useColorScheme,
+  KeyboardAvoidingView,
+  Platform,
   Share,
   Alert,
 } from 'react-native';
@@ -294,7 +306,10 @@ export default function DocumentsScreen() {
       </SafeAreaView>
 
       <Modal visible={formOpen} transparent animationType="slide" onRequestClose={() => setFormOpen(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>{editingId ? 'Edit Record' : 'New Record'}</Text>
@@ -356,7 +371,7 @@ export default function DocumentsScreen() {
               <Text style={styles.saveButtonText}>{editingId ? 'Save Changes' : 'Add Record'}</Text>
             </Pressable>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
