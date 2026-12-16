@@ -79,18 +79,6 @@ async function forceSpeakerRoute() {
     allowsRecording: true,
     shouldRouteThroughEarpiece: false,
   });
-  // A category change alone doesn't always make iOS re-evaluate the
-  // output route on a session that's already active (confirmed by
-  // reading expo-audio's own native setAudioMode -- it only calls
-  // AVAudioSession.setCategory on this path, never setActive). This is
-  // very likely why the earpiece fix above wasn't enough on its own:
-  // expo-speech-recognition leaves its OWN session active (its default
-  // config is actually playAndRecord+defaultToSpeaker too -- confirmed
-  // by reading its native source -- but under `.measurement` mode,
-  // which our category change doesn't touch since it never resets
-  // `mode`). Forcing a real deactivate-then-reactivate cycle makes iOS
-  // evaluate the route fresh under OUR category/options instead of
-  // whatever was already active.
   try {
     await setIsAudioActiveAsync(false);
   } catch {
@@ -98,6 +86,41 @@ async function forceSpeakerRoute() {
     // harmless either way, we still reactivate next.
   }
   await setIsAudioActiveAsync(true);
+
+  // Still not reliable enough on its own (confirmed live, Darren's
+  // second report) -- going straight at the AVAudioSession instead of
+  // going through expo-audio's own setAudioMode. Two real reasons this
+  // is the more trustworthy path, both found by reading native source,
+  // not guessed:
+  // 1. expo-audio's setAudioMode only calls session.setCategory when
+  //    sessionOptions isn't empty -- it never passes `mode:` on that
+  //    branch, so whatever mode was already active (recognition's own
+  //    default setup uses `.measurement`, confirmed in
+  //    ExpoSpeechRecognizer.swift) is left untouched. `.measurement`
+  //    mode is documented by Apple to disable some of the system's own
+  //    dynamics processing, which can affect routing.
+  // 2. expo-audio's own activateSession(for:) no-ops when its internal
+  //    `sessionIsActive` flag already reads true -- it's possible for
+  //    that bookkeeping to be out of sync with the REAL native session
+  //    state once a different module (expo-speech-recognition) has
+  //    also been touching the same shared AVAudioSession underneath it.
+  //
+  // expo-speech-recognition's own setCategoryIOS calls
+  // AVAudioSession.setCategory directly, with no bookkeeping/guard of
+  // its own to get out of sync -- and explicitly resets `mode` to
+  // `.default` every time, closing the gap in point 1 above. Already
+  // linked (it's the same module Voice Chat's own mic input runs on),
+  // so this needs no new native dependency.
+  try {
+    ExpoSpeechRecognitionModule.setCategoryIOS({
+      category: 'playAndRecord',
+      mode: 'default',
+      categoryOptions: ['defaultToSpeaker', 'allowBluetooth'],
+    });
+  } catch {
+    // iOS only -- throws (or is a no-op) on Android/web, which already
+    // route correctly by default and don't need this at all.
+  }
 }
 
 export type VoiceChatPhase = 'idle' | 'listening' | 'thinking' | 'speaking';
