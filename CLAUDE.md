@@ -2,6 +2,32 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Sleep Tracking: "Invalid Date" under the chart + a raw ISO timestamp dumped in the Nightly Log card, both fixed (2026-12-16)
+
+Darren's screenshot: Weekly Sleep Stages chart's x-axis read literally
+"Invalid Date", and the Nightly Logs card below it showed the raw API
+value ("2026-12-15T00:00:00.000Z") instead of a formatted date.
+
+**Real, confirmed root cause for both, same underlying mistake twice.**
+`log.date` already comes back from the API as a full, valid ISO
+timestamp string -- but `weeklySleepData`'s chart-label line did
+`new Date(log.date + 'T00:00:00')`, appending a second time component
+onto an ALREADY-complete ISO string (producing an unparseable
+"...000ZT00:00:00"), which is exactly what rendered as the literal text
+"Invalid Date" once passed through `toLocaleDateString()`. The Nightly
+Log card's date line never formatted `log.date` at all -- just rendered
+the raw string directly.
+
+**Fixed**: the chart label now parses `log.date` directly (it's already
+a valid date, nothing to append), and the card now formats it the same
+way the rest of the app does (`toLocaleDateString` with weekday/month/
+day/year, matching blood-pressure-screen.tsx and documents-screen.tsx's
+existing convention) instead of showing the raw ISO string. CSV export's
+own use of the raw `l.date` value was left untouched -- a raw ISO date
+in exported CSV data is normal, that was never the bug.
+
+`npx tsc --noEmit` clean. Not yet clicked through live.
+
 ## Iris chat animations + real latency fix; app-wide tactile press feedback started (2026-12-16, same morning)
 
 Darren's long message: wants the chat to animate more (typing dots

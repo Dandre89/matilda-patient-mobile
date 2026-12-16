@@ -135,7 +135,15 @@ export default function SleepScreen() {
       .sort((a, b) => (a.date < b.date ? -1 : 1))
       .slice(-7)
       .map((log) => ({
-        day: new Date(log.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short' }),
+        // FIXED 2026-12-16 (Darren's live report: "Invalid Date" under
+        // the chart). log.date already comes back as a full ISO
+        // timestamp from the API (e.g. "2026-12-15T00:00:00.000Z"), not
+        // a bare "YYYY-MM-DD" -- appending another 'T00:00:00' onto an
+        // already-complete ISO string produced an unparseable one
+        // ("...000ZT00:00:00"), which is exactly what rendered as the
+        // literal text "Invalid Date". It's already a valid date on its
+        // own; just parse it directly.
+        day: new Date(log.date).toLocaleDateString(undefined, { weekday: 'short' }),
         deep: log.deep / 60,
         light: log.light / 60,
         rem: log.rem / 60,
@@ -244,7 +252,13 @@ export default function SleepScreen() {
                   <View style={styles.cardHeader}>
                     <View style={styles.cardHeaderLeft}>
                       <Moon size={16} color={colors.accent} />
-                      <Text style={[styles.cardDate, { color: colors.text }]}>{log.date}</Text>
+                      <Text style={[styles.cardDate, { color: colors.text }]}>
+                        {/* FIXED 2026-12-16 (Darren: "that timestamp is huge
+                            and needs to go") -- this was dumping the raw ISO
+                            string straight to screen instead of formatting
+                            it, same root data shape as the chart bug above. */}
+                        {new Date(log.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                      </Text>
                     </View>
                     <Pressable onPress={() => deleteLog(log.id)} hitSlop={8}>
                       <Trash2 size={16} color={colors.textSecondary} />
