@@ -2,6 +2,22 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Daily Progress parity audit against web (sixth of the page-by-page series) -- 1 gap closed (2026-12-16)
+
+Same methodology as the five prior pages. This screen was already in
+very good shape -- same 7-item checklist + 4-item sub-goal catalog,
+date navigation, food-log-derived checkbox items, all already matched
+in earlier passes. One real gap found: web shows a labeled percentage
+progress bar ("Progress Toward Goals") under the checklist, filled to
+`completedChecklistCount / CHECKLIST_CATALOG.length`; mobile only
+ever showed the raw "(X of Y)" count in the section title text, with
+no visual bar. Added, matching web's own behavior of putting the
+percentage label inside the fill when there's room and just outside
+it when the fill is too narrow to hold the text.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device.
+
 ## Full Charts & Metrics parity audit against web (fifth of the page-by-page series) -- 2 real gaps closed, both substantial (2026-12-16)
 
 Same methodology as the four prior pages. This screen had already been

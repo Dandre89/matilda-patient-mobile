@@ -13,6 +13,15 @@
 // cosmetic one. Also closed in the same pass: the SUBGOAL_CATALOG was
 // missing web's 4th sub-goal ("Swap one processed meal for a whole
 // food option") -- mobile only had 3 of 4.
+//
+// Full parity audit against web's real DailyProgress.tsx, 2026-12-16
+// (sixth page in the page-by-page series). This screen was already
+// close -- same catalog, date nav, food-log-derived items all already
+// matched. One real gap: web shows a labeled percentage progress bar
+// ("Progress Toward Goals") under the checklist, filled to
+// completedChecklistCount/CHECKLIST_CATALOG.length -- mobile only
+// ever showed the raw "(X of Y)" count in the section title, no
+// visual bar at all. Added.
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, useColorScheme } from 'react-native';
@@ -151,6 +160,7 @@ export default function DailyProgressScreen() {
 
   const completedChecklist = CHECKLIST_CATALOG.filter((item) => isChecked(item)).length;
   const completedSubgoals = SUBGOAL_CATALOG.filter((item) => completedMap[item.key]).length;
+  const checklistProgressPct = Math.round((completedChecklist / CHECKLIST_CATALOG.length) * 100);
   const isViewingToday = sameDay(selectedDate, today);
 
   const goPrevDay = () => {
@@ -263,6 +273,23 @@ export default function DailyProgressScreen() {
               );
             })}
 
+            {/* Progress bar, ported from web's "Progress Toward Goals"
+                section -- real gap, mobile only ever showed the raw
+                "(X of Y)" count with no visual fill bar. */}
+            <View style={styles.progressSection}>
+              <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>Progress Toward Goals</Text>
+              <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
+                <View style={[styles.progressFill, { width: `${checklistProgressPct}%`, backgroundColor: colors.accent }]}>
+                  {checklistProgressPct >= 12 && (
+                    <Text style={styles.progressFillText}>{checklistProgressPct}%</Text>
+                  )}
+                </View>
+                {checklistProgressPct < 12 && (
+                  <Text style={[styles.progressOutsideText, { color: colors.text }]}>{checklistProgressPct}%</Text>
+                )}
+              </View>
+            </View>
+
             <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>
               Sub-Goals ({completedSubgoals} of {SUBGOAL_CATALOG.length})
             </Text>
@@ -307,6 +334,12 @@ const styles = StyleSheet.create({
   // for this pass generally, not just a one-off number.
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
+  progressSection: { gap: 6 },
+  progressLabel: { fontSize: 12.5, fontWeight: '600' },
+  progressTrack: { height: 20, borderRadius: 10, overflow: 'hidden', justifyContent: 'center' },
+  progressFill: { height: '100%', borderRadius: 10, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 6, minWidth: 20 },
+  progressFillText: { color: '#06161d', fontSize: 11, fontWeight: '700' },
+  progressOutsideText: { position: 'absolute', left: 8, fontSize: 11, fontWeight: '700' },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   itemLabel: { flex: 1, fontSize: 14.5 },
