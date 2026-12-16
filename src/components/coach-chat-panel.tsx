@@ -618,9 +618,20 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   voiceChatLabel: { fontSize: 12.5, fontWeight: '700' },
+  // 2026-12-16, Darren's live report: the Keep On/One Reply text sat too
+  // high in the pill, not vertically centered. Real cause: the row had
+  // no explicit alignItems (RN's 'stretch' default), and the two Text
+  // children had no explicit lineHeight -- without one, a platform's
+  // default line-box for a given fontSize isn't guaranteed to be
+  // symmetric around the glyphs, so equal top/bottom paddingVertical
+  // alone doesn't guarantee equal visual whitespace above/below the
+  // text. Fixed with alignItems: 'center' on the row plus a fixed
+  // lineHeight close to each variant's fontSize, so the text's own box
+  // is a known, consistent height that centers reliably.
   listenModeSwitch: {
     flex: 1,
     flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: 999,
     borderWidth: 1,
     padding: 3,
@@ -628,10 +639,11 @@ const styles = StyleSheet.create({
   listenModeOption: {
     flex: 1,
     fontSize: 11,
+    lineHeight: 14,
     textAlign: 'center',
     paddingVertical: 5,
   },
-  listenModeOptionCompact: { fontSize: 10, paddingVertical: 4 },
+  listenModeOptionCompact: { fontSize: 10, lineHeight: 13, paddingVertical: 4 },
   listContent: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.three, gap: Spacing.two },
   listContentCompact: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, gap: 6 },
   usageText: { fontSize: 11.5, textAlign: 'center', marginBottom: Spacing.two },

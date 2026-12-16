@@ -102,6 +102,7 @@ import {
   useColorScheme,
   Platform,
   Keyboard,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Text as SvgText } from 'react-native-svg';
@@ -232,15 +233,36 @@ export default function FoodLogScreen() {
   const searchInputRef = useRef<any>(null);
 
   // Real keyboard-height tracking, replacing KeyboardAvoidingView for
-  // this modal -- see the top-of-file comment for why. Gives this
-  // screen direct, single-source control over how much the overlay
-  // shifts, instead of KeyboardAvoidingView's own internal reflow.
+  // this modal -- see the top-of-file comment for why. 2026-12-16,
+  // Darren's live follow-up ("still squeezing... specifically on the
+  // second movement after clicking plus when the keyboard pops up"):
+  // the first attempt (paddingBottom on the flex:1 overlay) fixed the
+  // open-animation race but introduced a NEW squeeze of its own --
+  // see the comment above modalCardTranslateY for the real cause and
+  // fix. keyboardHeight itself is kept only as a plain number for the
+  // non-animated bits (none currently), the actual shift lives in the
+  // Animated.Value below.
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const modalCardTranslateY = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, (e) => setKeyboardHeight(e.endCoordinates.height));
-    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+      Animated.timing(modalCardTranslateY, {
+        toValue: -e.endCoordinates.height,
+        duration: e.duration || 250,
+        useNativeDriver: true,
+      }).start();
+    });
+    const hideSub = Keyboard.addListener(hideEvent, (e) => {
+      setKeyboardHeight(0);
+      Animated.timing(modalCardTranslateY, {
+        toValue: 0,
+        duration: e?.duration || 250,
+        useNativeDriver: true,
+      }).start();
+    });
     return () => {
       showSub.remove();
       hideSub.remove();
@@ -591,8 +613,8 @@ export default function FoodLogScreen() {
       </SafeAreaView>
 
       <Modal visible={activeMeal !== null} transparent animationType="slide" onRequestClose={closePicker} onShow={() => { if (pickerView === 'search') searchInputRef.current?.focus(); }}>
-        <View style={[styles.modalOverlay, { paddingBottom: keyboardHeight }]}>
-          <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
+        <View style={styles.modalOverlay}>
+          <Animated.View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder, transform: [{ translateY: modalCardTranslateY }] }]}>
             {/* ---- Search / pick step ---- */}
             {pickerView === 'search' && (
               <>
@@ -797,7 +819,7 @@ export default function FoodLogScreen() {
                 </Pressable>
               </>
             )}
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </View>
