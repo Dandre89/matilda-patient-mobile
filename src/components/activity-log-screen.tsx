@@ -45,7 +45,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles } from 'lucide-react-native';
+import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles, Pencil } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
@@ -107,6 +107,15 @@ export default function ActivityLogScreen() {
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
   const [steps, setSteps] = useState<number | null>(null);
   const [stepsInput, setStepsInput] = useState('');
+  // Add/Set steps mode, 2026-12-16 (Darren: "I remember in the sleep
+  // area we were able to add, the steps area, daily steps, we were able
+  // to add steps or just enter in the total amount" -- confirmed by
+  // reading web's real ActivityLog.tsx: it has a two-way `stepsMode`
+  // toggle ('add' | 'set', default 'add') that this mobile screen never
+  // had at all -- it always hardcoded mode: 'set', silently dropping
+  // the ability to just add a quick batch of steps without knowing or
+  // overwriting today's running total. Same default as web.
+  const [stepsMode, setStepsMode] = useState<'add' | 'set'>('add');
   const [isLoading, setIsLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({
@@ -206,11 +215,16 @@ export default function ActivityLogScreen() {
 
   const saveSteps = async () => {
     const value = Number(stepsInput);
-    if (!stepsInput || Number.isNaN(value)) return;
-    setSteps(value);
+    const invalid = stepsMode === 'add' ? (!value || value <= 0) : (!stepsInput || Number.isNaN(value) || value < 0);
+    if (invalid) return;
+    // Optimistic total: 'add' increments the current total, 'set'
+    // replaces it outright -- matches logSteps' own real backend
+    // behavior (steps.controller.js), not just a client-side guess.
+    const optimisticTotal = stepsMode === 'add' ? (steps ?? 0) + value : value;
+    setSteps(optimisticTotal);
     setStepsInput('');
     try {
-      await apiPost('/api/steps', { date: today, steps: value, mode: 'set' });
+      await apiPost('/api/steps', { date: today, steps: value, mode: stepsMode });
     } catch {
       load();
     }
@@ -233,19 +247,36 @@ export default function ActivityLogScreen() {
               <Footprints size={20} color={colors.accent} />
               <Text style={[styles.stepsValue, { color: colors.text }]}>{(steps ?? 0).toLocaleString()} steps today</Text>
             </View>
+            <View style={[styles.stepsModeToggle, { borderColor: colors.cardBorder }]}>
+              <AnimatedPressable
+                scaleTo={0.96}
+                style={[styles.stepsModeBtn, stepsMode === 'add' && { backgroundColor: colors.accent }]}
+                onPress={() => setStepsMode('add')}
+              >
+                <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'add' ? '#06161d' : colors.textSecondary }]}>Add</Text>
+              </AnimatedPressable>
+              <AnimatedPressable
+                scaleTo={0.96}
+                style={[styles.stepsModeBtn, stepsMode === 'set' && { backgroundColor: colors.accent }]}
+                onPress={() => setStepsMode('set')}
+              >
+                <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'set' ? '#06161d' : colors.textSecondary }]}>Correct Total</Text>
+              </AnimatedPressable>
+            </View>
             <View style={styles.stepsInputRow}>
               <TextInput
                 style={[styles.stepsInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
-                placeholder="Set steps"
+                placeholder={stepsMode === 'add' ? 'Steps to add' : "Today's real total"}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={stepsInput}
                 onChangeText={setStepsInput}
                 onSubmitEditing={saveSteps}
               />
-              <Pressable style={[styles.stepsSaveButton, { backgroundColor: colors.accent }]} onPress={saveSteps}>
-                <Text style={styles.stepsSaveText}>Save</Text>
-              </Pressable>
+              <AnimatedPressable scaleTo={0.94} style={[styles.stepsSaveButton, TealGlow, { backgroundColor: colors.accent }]} onPress={saveSteps}>
+                {stepsMode === 'add' ? <Plus size={14} color="#06161d" /> : <Pencil size={14} color="#06161d" />}
+                <Text style={styles.stepsSaveText}>{stepsMode === 'add' ? 'Add' : 'Save'}</Text>
+              </AnimatedPressable>
             </View>
           </View>
 
@@ -468,9 +499,12 @@ const styles = StyleSheet.create({
   presetCancelButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   stepsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepsValue: { fontSize: 16, fontWeight: '700' },
+  stepsModeToggle: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, padding: 3, marginBottom: Spacing.two },
+  stepsModeBtn: { flex: 1, borderRadius: 999, paddingVertical: 7, alignItems: 'center' },
+  stepsModeBtnText: { fontSize: 12.5, fontWeight: '700' },
   stepsInputRow: { flexDirection: 'row', gap: Spacing.two },
   stepsInput: { flex: 1, borderRadius: 10, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: 10, fontSize: 14 },
-  stepsSaveButton: { borderRadius: 10, paddingHorizontal: Spacing.three, justifyContent: 'center' },
+  stepsSaveButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: Spacing.three, justifyContent: 'center' },
   stepsSaveText: { color: '#06161d', fontSize: 14, fontWeight: '700' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },

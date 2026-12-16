@@ -524,7 +524,7 @@ function InfoRow({ label, value, colors }: { label: string; value: string; color
 const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
-  scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
+  scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   card: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: Spacing.two, marginBottom: Spacing.two },

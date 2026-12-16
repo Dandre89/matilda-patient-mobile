@@ -2,6 +2,54 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Global card spacing widened everywhere; Activity Log's missing Add/Correct-Total steps mode found via a real parity check against web (2026-12-16)
+
+Darren sent a full screenshot tour of the app ("so you can see where you
+are") and made two more asks: Settings' cards need more vertical room
+like Daily Progress got, and more broadly "I really think we need to
+increase our margins, or spacing at least, globally." He also recalled a
+real feature gap -- the steps area used to let you either add to the
+day's total or just enter the total outright, and asked me to check web
+for the real UX rather than guess.
+
+**Spacing, truly global this time.** Checked every screen's main
+`scrollContent` gap (the one governing distance between separate
+cards/sections on each page, as opposed to internal padding within one
+card/row): Activity Log, Blood Pressure, Charts & Metrics, Daily
+Progress, and Food Log were already at the wider `Spacing.three` from
+earlier passes -- but Account, Documents, Settings, Sleep, and the
+Dashboard were still at the original `Spacing.two`. All five widened to
+match, so every screen in the app now has the same, consistent
+breathing room between its cards. **Scoped deliberately to page-level
+section spacing, not every internal gap** -- a grep turned up ~40 more
+`gap: Spacing.two` uses inside individual rows (a label next to its
+input, two buttons side by side), which are a different kind of spacing
+than "cards stacked too close" and risk looking odd if blown out
+uniformly; left those alone rather than guess past what was actually
+asked.
+
+**Activity Log's Add/Correct-Total steps toggle, found by reading web's
+real `ActivityLog.tsx` rather than assuming.** Confirmed: web has a real
+`stepsMode` state (`'add' | 'set'`, default `'add'`) with its own
+two-button toggle, and `logSteps(date, steps, mode)` passes that mode
+straight to the backend. Mobile's `saveSteps` had always hardcoded
+`mode: 'set'` -- meaning the mode toggle UI was never built here at all,
+every save silently overwrote the day's total even if you only meant to
+add a quick batch. Built the same toggle (`Add` / `Correct Total`,
+matching web's labels), fixed the optimistic local update to actually
+differ by mode (`add` increments the current total, `set` replaces it --
+previously always treated the typed number AS the new total, which was
+simply wrong for an add), and the submit button's icon/label now
+reflects the active mode (a `+` for Add, a pencil for Correct Total,
+matching web's `Plus`/`Pencil` icons).
+
+`npx tsc --noEmit` clean. Not yet clicked through live -- worth Darren
+confirming Settings' cards now have visible room between them (matching
+Daily Progress), and that Activity Log's steps card now has the Add/
+Correct Total toggle with both modes behaving correctly (add a small
+number twice and confirm it sums, then use Correct Total to confirm it
+replaces the total outright).
+
 ## Teal glow brought back; every "+" add button and the drawer's hamburger menu enlarged with real tap targets (2026-12-16)
 
 Darren, continuing the same graphics pass: the "+" add button in Sleep
