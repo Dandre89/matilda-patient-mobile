@@ -45,7 +45,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X, Footprints, Check } from 'lucide-react-native';
+import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 
@@ -70,6 +70,16 @@ const CATEGORIES: { id: ActivityCategory; label: string }[] = [
   { id: 'recreation', label: 'Recreation' },
 ];
 const INTENSITIES: Intensity[] = ['Low', 'Medium', 'High'];
+
+// Per-category color + icon, matching web's real ActivityLog.css/.tsx
+// exactly (getCategoryIcon + .activity-icon.walk/.workout/.recreation)
+// -- added 2026-12-15, Darren's explicit request for more color pulled
+// from the desktop app's own palette rather than invented fresh.
+const CATEGORY_META: Record<ActivityCategory, { color: string; Icon: typeof Footprints }> = {
+  walk: { color: '#00bcd4', Icon: Footprints },
+  workout: { color: '#ff9800', Icon: Dumbbell },
+  recreation: { color: '#9c27b0', Icon: Sparkles },
+};
 
 // Verbatim port of web's ActivityLog.tsx PRESETS (English copy only,
 // same as the rest of this session's mobile work -- see CLAUDE.md on
@@ -244,8 +254,11 @@ export default function ActivityLogScreen() {
             <View style={styles.presetGrid}>
               {PRESETS.map((p, idx) =>
                 editingPresetIdx === idx ? (
-                  <View key={idx} style={[styles.presetChip, styles.presetChipEditing, { backgroundColor: colors.background, borderColor: colors.accent }]}>
-                    <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
+                  <View key={idx} style={[styles.presetChip, styles.presetChipEditing, { backgroundColor: colors.background, borderColor: colors.accent, borderLeftColor: CATEGORY_META[p.category].color, borderLeftWidth: 3 }]}>
+                    <View style={styles.presetNameRow}>
+                      {React.createElement(CATEGORY_META[p.category].Icon, { size: 14, color: CATEGORY_META[p.category].color })}
+                      <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
+                    </View>
                     <View style={styles.presetEditRow}>
                       <TextInput
                         style={[styles.presetMinutesInput, { backgroundColor: colors.backgroundElement, color: colors.text, borderColor: colors.backgroundSelected }]}
@@ -273,13 +286,16 @@ export default function ActivityLogScreen() {
                 ) : (
                   <Pressable
                     key={idx}
-                    style={[styles.presetChip, { backgroundColor: colors.background }]}
+                    style={[styles.presetChip, { backgroundColor: colors.background, borderLeftColor: CATEGORY_META[p.category].color, borderLeftWidth: 3 }]}
                     onPress={() => {
                       setEditingPresetIdx(idx);
                       setPresetMinutes(String(p.duration));
                     }}
                   >
-                    <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
+                    <View style={styles.presetNameRow}>
+                      {React.createElement(CATEGORY_META[p.category].Icon, { size: 14, color: CATEGORY_META[p.category].color })}
+                      <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
+                    </View>
                     <Text style={[styles.presetDetail, { color: colors.textSecondary }]}>
                       {p.duration} min · {p.intensity}
                     </Text>
@@ -305,20 +321,26 @@ export default function ActivityLogScreen() {
           {entries.length === 0 ? (
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No activities logged yet today.</Text>
           ) : (
-            entries.map((entry) => (
-              <View key={entry.id} style={[styles.entryRow, { backgroundColor: colors.backgroundElement }]}>
-                <View style={styles.entryInfo}>
-                  <Text style={[styles.entryName, { color: colors.text }]}>{entry.name}</Text>
-                  <Text style={[styles.entryMeta, { color: colors.textSecondary }]}>
-                    {entry.duration} min · {entry.intensity} intensity
-                    {entry.calories ? ` · ${entry.calories} cal` : ''}
-                  </Text>
+            entries.map((entry) => {
+              const meta = CATEGORY_META[entry.category];
+              return (
+                <View key={entry.id} style={[styles.entryRow, { backgroundColor: colors.backgroundElement }]}>
+                  <View style={[styles.entryIconCircle, { backgroundColor: `${meta.color}20` }]}>
+                    <meta.Icon size={16} color={meta.color} />
+                  </View>
+                  <View style={styles.entryInfo}>
+                    <Text style={[styles.entryName, { color: colors.text }]}>{entry.name}</Text>
+                    <Text style={[styles.entryMeta, { color: colors.textSecondary }]}>
+                      {entry.duration} min · {entry.intensity} intensity
+                      {entry.calories ? ` · ${entry.calories} cal` : ''}
+                    </Text>
+                  </View>
+                  <Pressable onPress={() => deleteEntry(entry.id)} hitSlop={8}>
+                    <Trash2 size={16} color={colors.textSecondary} />
+                  </Pressable>
                 </View>
-                <Pressable onPress={() => deleteEntry(entry.id)} hitSlop={8}>
-                  <Trash2 size={16} color={colors.textSecondary} />
-                </Pressable>
-              </View>
-            ))
+              );
+            })
           )}
         </ScrollView>
       </SafeAreaView>
@@ -337,15 +359,23 @@ export default function ActivityLogScreen() {
             </View>
 
             <View style={styles.chipRow}>
-              {CATEGORIES.map((c) => (
-                <Pressable
-                  key={c.id}
-                  style={[styles.chip, { backgroundColor: form.category === c.id ? colors.accent : colors.backgroundElement }]}
-                  onPress={() => setForm((f) => ({ ...f, category: c.id }))}
-                >
-                  <Text style={{ color: form.category === c.id ? '#06161d' : colors.text, fontSize: 13, fontWeight: '600' }}>{c.label}</Text>
-                </Pressable>
-              ))}
+              {CATEGORIES.map((c) => {
+                const meta = CATEGORY_META[c.id];
+                const active = form.category === c.id;
+                return (
+                  <Pressable
+                    key={c.id}
+                    style={[
+                      styles.categoryChip,
+                      { backgroundColor: active ? `${meta.color}20` : colors.backgroundElement, borderColor: active ? meta.color : 'transparent' },
+                    ]}
+                    onPress={() => setForm((f) => ({ ...f, category: c.id }))}
+                  >
+                    <meta.Icon size={15} color={active ? meta.color : colors.textSecondary} />
+                    <Text style={{ color: active ? meta.color : colors.text, fontSize: 13, fontWeight: '600' }}>{c.label}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
 
             <TextInput
@@ -444,7 +474,10 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700' },
   addButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
-  entryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  entryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  entryIconCircle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  categoryChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 999, paddingVertical: 9, borderWidth: 1.5 },
+  presetNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   entryInfo: { flex: 1 },
   entryName: { fontSize: 14.5, fontWeight: '600' },
   entryMeta: { fontSize: 12.5, marginTop: 2 },
