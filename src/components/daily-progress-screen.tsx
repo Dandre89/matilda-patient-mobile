@@ -72,15 +72,30 @@ export default function DailyProgressScreen() {
 
   const dateKey = dateString(selectedDate);
   const today = new Date();
+  // Fixed 2026-12-16 (Darren: tapping a date "automatically moves to the
+  // very far right"). Root cause: dateRange used to be rebuilt from
+  // SELECTED date on every tap -- always "6 days before selectedDate
+  // through selectedDate", meaning whichever chip you just tapped
+  // instantly became the new rightmost entry of a freshly-regenerated
+  // strip. The window is now anchored to its own separate state
+  // (rangeAnchor), which a chip tap never touches -- so tapping any date
+  // already visible in the strip just highlights it in place, strip
+  // unchanged. The anchor only moves when goPrevDay/goNextDay (the
+  // arrows) step the selected date OUTSIDE the currently visible window,
+  // which slides the window back just enough to keep the new selection
+  // in view, rather than re-centering/re-ending on it every time.
+  const [rangeAnchor, setRangeAnchor] = useState(() => new Date());
+  const rangeAnchorKey = dateString(rangeAnchor);
   const dateRange = useMemo(() => {
     const dates: Date[] = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(selectedDate);
+      const d = new Date(rangeAnchor);
       d.setDate(d.getDate() - i);
       dates.push(d);
     }
     return dates;
-  }, [dateKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rangeAnchorKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -141,12 +156,24 @@ export default function DailyProgressScreen() {
     const d = new Date(selectedDate);
     d.setDate(d.getDate() - 1);
     setSelectedDate(d);
+    // Keep the strip's window following along only when stepping past
+    // its visible edge, not on every step.
+    if (dateString(d) < dateString(dateRange[0])) {
+      const newAnchor = new Date(rangeAnchor);
+      newAnchor.setDate(newAnchor.getDate() - 1);
+      setRangeAnchor(newAnchor);
+    }
   };
   const goNextDay = () => {
     if (isViewingToday) return;
     const d = new Date(selectedDate);
     d.setDate(d.getDate() + 1);
     setSelectedDate(d);
+    if (dateString(d) > dateString(dateRange[dateRange.length - 1])) {
+      const newAnchor = new Date(rangeAnchor);
+      newAnchor.setDate(newAnchor.getDate() + 1);
+      setRangeAnchor(newAnchor);
+    }
   };
 
   return (

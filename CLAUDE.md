@@ -2,6 +2,38 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Clinician Access card restructured; Daily Progress date-strip stopped jumping to the far right on tap (2026-12-16)
+
+Darren, two more real items from a fresh morning pass.
+
+**1. "Accepted low and left in the card...is bothering me."** The status
+badge was the LAST line of a stacked text column on the left (practice
+name, clinician label, status), vertically centered against the whole
+row -- reading as buried at the bottom with no visual relationship to the
+Disconnect/Accept-Decline action on the right. Restructured
+`account-screen.tsx`'s clinician-link card into two real rows: practice
+name + status badge share a top row (badge now mirrors the name it
+describes instead of sitting three lines below it, and is now a real
+pill -- `${color}20` tint background, matching the icon-badge treatment
+used elsewhere in the app), optional clinician label on its own line,
+then the action (Disconnect, or Accept/Decline) right-aligned on its own
+bottom row.
+
+**2. Date-strip jump-to-right on tap.** Confirmed real, root cause found
+by reading `dateRange`'s own `useMemo`: it rebuilt itself from
+`selectedDate` on every single render -- always "6 days before
+selectedDate through selectedDate" -- so whichever chip was just tapped
+immediately became the new rightmost entry of a freshly-regenerated
+strip. Decoupled the visible window from the selection: a new
+`rangeAnchor` state now drives `dateRange`, untouched by a chip tap, so
+tapping any date already visible in the strip just highlights it in
+place. `rangeAnchor` only moves when the chevron arrows
+(`goPrevDay`/`goNextDay`) step the selection outside the currently
+visible window, sliding by exactly one day to keep the new selection in
+view -- not re-centering or re-ending on it every time.
+
+`npx tsc --noEmit` clean. Not yet clicked through live.
+
 ## Dashboard's top margin fixed -- a real double-applied safe-area inset, unique to this screen (2026-12-15, same evening)
 
 Darren: "Top margin is too big. You can see the blank space before the

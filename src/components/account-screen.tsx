@@ -430,18 +430,31 @@ export default function AccountScreen() {
             // invite_code alone. Appending the array index guarantees a
             // unique key regardless of what the backend returns, without
             // needing a backend data cleanup first.
+            // Restructured 2026-12-16 (Darren: "the fact that it says
+            // accepted low and left in the card...is bothering me").
+            // Previously the status badge was the LAST line of a stacked
+            // left-hand text column (practice name, clinician label,
+            // status), reading as buried at the bottom-left under
+            // everything else with no clear relationship to the
+            // Disconnect/Accept-Decline action. Now a real two-row card:
+            // practice name + status badge share the top row (status
+            // mirrored to the right, immediately next to the name it
+            // describes, not stacked three lines below it), and the
+            // action (Disconnect, or Accept/Decline) gets its own
+            // bottom row instead of being vertically centered against a
+            // whole multi-line text block.
             visibleLinks.map((link, index) => (
               <View key={`${link.invite_code || 'link'}-${index}`} style={[styles.linkRow, { backgroundColor: colors.backgroundElement }]}>
-                <View style={styles.linkInfo}>
-                  <Text style={[styles.linkPractice, { color: colors.text }]}>{link.practice_name}</Text>
-                  {!!link.clinician_label && (
-                    <Text style={[styles.linkClinicianLabel, { color: colors.textSecondary }]}>{link.clinician_label}</Text>
-                  )}
-                  <View style={styles.linkStatusRow}>
+                <View style={styles.linkTopRow}>
+                  <Text style={[styles.linkPractice, { color: colors.text }]} numberOfLines={1}>{link.practice_name}</Text>
+                  <View style={[styles.linkStatusBadge, { backgroundColor: `${LINK_STATUS_COLOR[link.status]}20` }]}>
                     <View style={[styles.linkStatusDot, { backgroundColor: LINK_STATUS_COLOR[link.status] }]} />
                     <Text style={[styles.linkStatus, { color: LINK_STATUS_COLOR[link.status] }]}>{link.status}</Text>
                   </View>
                 </View>
+                {!!link.clinician_label && (
+                  <Text style={[styles.linkClinicianLabel, { color: colors.textSecondary }]}>{link.clinician_label}</Text>
+                )}
                 {link.status === 'pending' ? (
                   <View style={styles.linkActions}>
                     <Pressable style={[styles.linkButton, { backgroundColor: colors.accent }]} onPress={() => respondToInvite(link.invite_code, true)}>
@@ -452,9 +465,11 @@ export default function AccountScreen() {
                     </Pressable>
                   </View>
                 ) : (
-                  <Pressable onPress={() => revokeLink(link.invite_code)}>
-                    <Text style={{ color: '#f44336', fontSize: 12.5, fontWeight: '600' }}>Disconnect</Text>
-                  </Pressable>
+                  <View style={styles.linkActions}>
+                    <Pressable onPress={() => revokeLink(link.invite_code)}>
+                      <Text style={{ color: '#f44336', fontSize: 12.5, fontWeight: '600' }}>Disconnect</Text>
+                    </Pressable>
+                  </View>
                 )}
               </View>
             ))
@@ -533,14 +548,18 @@ const styles = StyleSheet.create({
   messageFrom: { fontSize: 11.5, fontWeight: '600' },
   messageTime: { fontSize: 11 },
   messageText: { fontSize: 13.5, lineHeight: 19 },
-  linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
-  linkInfo: { flex: 1 },
-  linkPractice: { fontSize: 14, fontWeight: '700' },
-  linkClinicianLabel: { fontSize: 12, marginTop: 4 },
-  linkStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  // Restructured 2026-12-16 -- linkRow is now a column (practice+status
+  // top row, optional label, then actions), not a single row with a
+  // vertically-centered text stack on the left -- see the render-side
+  // comment above for why.
+  linkRow: { flexDirection: 'column', gap: 6, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  linkTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  linkPractice: { flex: 1, fontSize: 14, fontWeight: '700' },
+  linkClinicianLabel: { fontSize: 12 },
+  linkStatusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
   linkStatusDot: { width: 6, height: 6, borderRadius: 3 },
-  linkStatus: { fontSize: 11.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
-  linkActions: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
+  linkStatus: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
+  linkActions: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', justifyContent: 'flex-end' },
   linkButton: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   linkButtonText: { color: '#06161d', fontSize: 12.5, fontWeight: '700' },
   linkButtonGhost: { paddingHorizontal: 4 },
