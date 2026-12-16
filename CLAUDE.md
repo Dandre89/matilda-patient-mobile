@@ -2,6 +2,38 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Graphics pass: fixed an invented danger-red color + Voice Chat's active-state visual treatment (2026-12-15, same thread as the Voice Chat fix above)
+
+Continuing Darren's "work on [voice]... as you work on another
+graphic pass" instruction. Audited every hardcoded hex color across
+the app's screens (grepped all `#RRGGBB` literals, cross-checked each
+distinct value against the real web source) rather than waiting for
+Darren to spot another mismatch live, same discipline as the earlier
+graphics pass tonight.
+
+- **`#ef5a5a`** (disconnect-button text, login/2FA error text, the
+  chat error-bubble border) -- grepped the ENTIRE web source for this
+  exact string: zero matches anywhere. This was never a real ported
+  color, just an invented close-enough red. Web's actual, consistently
+  -used danger/error red (`AccountManagement.css`'s own disconnect/
+  alert rules) is `#f44336` -- the same Material red already used
+  correctly elsewhere in the app (Blood Pressure's "High" category,
+  the glucose metric icon). All 8 occurrences across Account, Login,
+  2FA, Dashboard, and `coach-chat-panel.tsx` corrected to match.
+- **Voice Chat's active-state button** was a solid `#ef5350`-filled
+  circle with a white icon. Web's real `.voice-chat-toggle-button.active`
+  (`MyCoach.css`) is a translucent red fill
+  (`rgba(255, 107, 107, 0.22)`) with a red ring and `#ff6b6b` icon/
+  text color -- a meaningfully different, more subtle treatment (that
+  file's own CLAUDE.md documents an entire dedicated graphics pass
+  just on getting this exact button's border/fill right on web).
+  Matched exactly in `coach-chat-panel.tsx` -- RN approximates web's
+  inset box-shadow ring with a colored border, same visual effect.
+
+Typechecked clean. No new native module -- pure style change,
+hot-reloads, no rebuild needed.
+
+
 ## Voice Chat: fixed earpiece routing on later turns + sentence-chunked TTS for faster replies (2026-12-15, live bug report)
 
 Darren, live, trying Voice Chat on his phone: "still too quiet... I
