@@ -39,7 +39,16 @@ export const Colors = {
     background: '#0d1b2a',
     backgroundElement: '#122a3d',
     backgroundSelected: '#1a3750',
-    textSecondary: '#9fb6c7',
+    // Brightened 2026-12-16 (Darren, live, reading an Insights detail
+    // card's body text + tip bullets): the old '#9fb6c7' read as too low-
+    // contrast against the dark navy backgrounds it's used on everywhere
+    // -- body copy, bullet lists, secondary labels across every screen,
+    // since this is the one shared token every `colors.textSecondary`
+    // usage inherits from. Not pushed all the way to white (per Darren's
+    // explicit "not a triple-F hex") -- kept a light blue-gray tint so
+    // it still reads as visually secondary to `text` ('#eef4f7'), just a
+    // clearly brighter, easier-to-read one.
+    textSecondary: '#c7dae4',
     accent: '#00bcd4',
     accentDim: '#0097a7',
     cardBorder: 'rgba(0, 188, 212, 0.28)',
