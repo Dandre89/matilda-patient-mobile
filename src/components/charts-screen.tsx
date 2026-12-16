@@ -324,7 +324,9 @@ export default function ChartsScreen() {
 
             <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
               <View style={styles.cardHeaderRow}>
-                <Heart size={18} color="#e91e63" />
+                <View style={[styles.cardIconBadge, { backgroundColor: 'rgba(233, 30, 99, 0.12)' }]}>
+                  <Heart size={18} color="#e91e63" />
+                </View>
                 <Text style={[styles.cardTitle, { color: colors.text }]}>Blood Pressure</Text>
               </View>
               {latestBp ? (
@@ -490,7 +492,11 @@ function MetricBlock({
   return (
     <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
       <View style={styles.cardHeaderRow}>
-        {icon}
+        {/* Colored icon badge, matching the same treatment Dashboard's
+            metric cards already got (2026-12-15 richness pass) -- these
+            cards previously showed a bare icon with no background,
+            inconsistent with the rest of tonight's graphics work. */}
+        <View style={[styles.cardIconBadge, { backgroundColor: `${color}20` }]}>{icon}</View>
         <Text style={[styles.cardTitle, { color: colors.text }]}>{title}</Text>
       </View>
       {quickLog}
@@ -509,7 +515,8 @@ const styles = StyleSheet.create({
   rangeRow: { flexDirection: 'row', gap: 8 },
   rangeChip: { flex: 1, borderRadius: 999, paddingVertical: 9, alignItems: 'center' },
   card: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
-  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardIconBadge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontSize: 15, fontWeight: '700' },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
   quickLogRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
