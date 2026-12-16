@@ -2,6 +2,41 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Blood Pressure, Activity Log, My Documents: three more real parity gaps found and closed in the same re-audit pass (2026-12-15, same thread as the Insights/Settings/Sleep/Daily-Progress entry above)
+
+Continuing Darren's "keep going... getting closer in parity each time"
+instruction (same thread, after he upgraded to Claude Max), re-audited
+every remaining screen the backlog had marked "not yet re-audited" or
+close-but-unchecked, rather than waiting for Darren to spot gaps live.
+Three real, confirmed-by-direct-comparison gaps found and closed:
+
+- **Blood Pressure**: no Recent Trend chart (web: a 14-reading
+  systolic/diastolic Recharts line chart) and no CSV export. Added
+  both -- the chart hand-rolled with `react-native-svg` (already
+  linked, used for the 2FA QR code earlier tonight) as two polylines
+  with dot markers, same 14-reading window and the same real stroke
+  colors as web's own `<Line>`s (systolic `#e91e63`, diastolic
+  `#00bcd4`); CSV export via RN's core `Share` API, same column order
+  as web's `exportToCSV`.
+- **Activity Log**: no "Quick Logs" presets (web: Morning Walk/HIIT
+  Session/Evening Yoga, one tap opens a small inline minutes editor
+  then logs through the real endpoint). Ported verbatim -- see the
+  dedicated commit for the full writeup.
+- **My Documents**: no one-tap "move to a different category" action
+  (web: a per-document `<select>` calling the real
+  `PATCH /api/health-records/:id/category`; mobile only changed
+  category via the full edit modal). Added a folder icon per card that
+  toggles an inline category-chip strip.
+
+All three (plus the Sleep Tracking weekly chart/CSV-export and Daily
+Progress date-navigation/4th-subgoal closures logged in the entry
+above this one) are real, confirmed-by-direct-source-comparison gaps,
+not invented busywork -- each was checked against the actual web
+source file before building, same discipline as every other closure
+tonight. Every change typechecked clean and needed no new native
+module -- all hot-reload, no EAS rebuild required.
+
+
 ## Insights detail modal, Settings language picker + daily usage indicator (2026-12-15, same graphics/feature-parity thread as the entries below)
 
 Two more parity gaps closed in the same pass as the rest of tonight's
