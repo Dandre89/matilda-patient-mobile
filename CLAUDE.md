@@ -2,6 +2,61 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Food Log modal squeeze: real second fix (transform, not padding); Ask Iris Keep On/One Reply pill text re-centered (2026-12-16)
+
+Darren's live follow-up on the SAME Food Log bug the two prior entries
+below already attempted twice: "Food log is still squeezing the
+buttons... They are squeezing specifically on the second movement
+after clicking the plus button when the keyboard pops up." Plus two
+more items in the same message.
+
+**Food Log -- the real root cause, finally found.** The prior fix
+(immediately below) removed `KeyboardAvoidingView` and replaced it with
+a manual `Keyboard.addListener` tracking `keyboardHeight`, applied as
+`paddingBottom` on `modalOverlay` -- a `flex: 1` container. That fixed
+the close-button-unresponsive bug and the open-animation race, but
+introduced a NEW squeeze of its own, exactly matching Darren's "second
+movement" description: `modalCard` has `maxHeight: '85%'`, computed
+against its flex parent's available height. The instant the keyboard
+listener fires and `paddingBottom` jumps to the keyboard's height
+(300+ px), that parent's available height shrinks, so `modalCard`'s
+85%-of-a-now-smaller-box recomputes to a smaller absolute height --
+an un-animated, instant resize layered on top of the keyboard's own
+smooth slide-up. Two different motions fighting over the same space is
+exactly "the second movement."
+
+**Fixed**: stopped touching `modalCard`'s size at all. `modalOverlay`
+no longer gets a dynamic `paddingBottom`; instead, `modalCard` (now an
+`Animated.View`) gets a `transform: [{ translateY: modalCardTranslateY
+}]`, an `Animated.Value` driven by a single `Animated.timing` call
+per keyboard show/hide, using the keyboard event's own reported
+`duration` so the card's motion is synced to the keyboard's real
+animation rather than guessing a fixed duration. The card's own height
+never changes -- it just slides up by the keyboard's height and back
+down, one motion, no resize.
+
+**Clinician Access card showing bare "A clinician practice"**: confirmed
+expected, not a bug -- this mirrors web's own fallback exactly
+(`link.practiceName || 'A clinician practice'`, already noted inline in
+`account-screen.tsx`'s own comments from the Account Management parity
+pass). It means the real `clinician_links` row behind this connection
+has a blank `practice_name` on the backend side -- a data gap in
+whichever invite created it, not something the mobile (or web) UI can
+fix client-side.
+
+**Ask Iris Keep On/One Reply pill, text not vertically centered** --
+`listenModeSwitch` (the pill row) had no explicit `alignItems`, and
+its two `Text` children had no explicit `lineHeight`. Equal
+`paddingVertical` on each side doesn't guarantee equal visual
+whitespace above/below the glyphs when the line-box height is left to
+the platform's default -- which is exactly what looked "too high."
+Fixed with `alignItems: 'center'` on the row plus a fixed `lineHeight`
+close to each size variant's `fontSize` (14 for the full-size label,
+13 for the compact one), so the text's own box is a known, consistent
+height that centers reliably against the pill.
+
+`npx tsc --noEmit` clean. Not yet live-confirmed by Darren.
+
 ## Full Ask Iris / My Coach parity audit against web (eleventh and final page in the series) -- 1 real gap closed (2026-12-16)
 
 Same methodology as the ten prior pages, closing out the full
