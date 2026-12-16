@@ -2,6 +2,80 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Iris chat animations + real latency fix; app-wide tactile press feedback started (2026-12-16, same morning)
+
+Darren's long message: wants the chat to animate more (typing dots
+during voice, messages "going up on screen"), wants the gap between
+speaking and a reply shortened if at all possible, and wants the whole
+app to feel less "dry" generally -- more fluid motion as a branding/UX
+point, not just chat.
+
+**1. Typing-dots bubble never showed during Voice Chat -- real, confirmed
+gap, not a request for something new.** The bubble (built 2026-12-15) was
+gated on `isSending`, a state ONLY ever touched by the typed-message send
+path (`handleSend`) -- `useVoiceChat`'s `onTranscriptReady` calls
+`sendText()` directly with nothing setting `isSending` around it, so a
+voice exchange's "she's thinking" moment had zero visual feedback the
+whole time. `useVoiceChat` already tracks exactly this as its own
+`'thinking'` phase (used for the "Thinking..." status label) -- the fix
+is reusing it: `ListFooterComponent` now shows the bubble on
+`isSending || voiceChat.phase === 'thinking'`, covering both paths with
+no new state.
+
+**2. New `AnimatedMessageBubble`** -- every real sent/received message
+(not the welcome message, already on screen at open) now fades in +
+slides up 14px over 220ms on arrival, via a mount-time effect keyed by
+the FlatList's existing stable `keyExtractor`, so it only ever plays
+once per message, never replays on an unrelated re-render.
+
+**3. Real latency fix, not just animation -- found by reading the actual
+request path, not guessed.** Two genuine serial delays were stacked in
+front of every single message, voice or typed:
+- `coach-chat-panel.tsx#sendText` used to `await refetchLanguage()`
+  (a full `GET /api/settings` round trip) BEFORE even starting the real
+  chat request. Changed to fire-and-forget -- this message goes out
+  immediately on whatever `languageRef` already holds (correct in the
+  overwhelming common case), and the fetch's result is ready in time for
+  the next message if the language was just changed.
+- Backend (`healthcare-ai-main/backend/src/server/chatbot/controller.js`):
+  the DOB lookup (for generation-tone) and the full coach-context build
+  were two independent, sequential `await`s stacked one after another
+  even though neither depends on the other's result -- now run
+  concurrently via `Promise.allSettled`, same fail-soft behavior
+  preserved for each. The daily-chat-cap check stays sequential/first on
+  purpose (it's a genuine early-exit). Pushed to `origin/main`
+  (`9a73c5b`); not yet attempted on `peterorigin` given its documented,
+  not-yet-resynced drift (see that repo's own CLAUDE.md).
+- The Bedrock LLM call itself (the actual generation time) is the one
+  piece neither of these touches, and isn't something client/backend
+  restructuring can shrink -- that's provider-side.
+
+**4. New `src/components/animated-pressable.tsx`** -- a drop-in
+`Pressable` replacement adding a real scale-down-on-press animation.
+Audited every `Pressable` in the app first: not one styled the `pressed`
+state or used `android_ripple`, so literally every tap anywhere in the
+app gave zero visual feedback that it even registered -- the single
+highest-leverage "feels dry" fix available, per Darren's own framing
+("branding and UX 101"). **Deliberately not a blind find/replace of
+every ~100+ Pressable in the app in one pass** -- too large, too risky
+to sweep unsupervised. Applied to the first wave of highest-traffic
+surfaces: `MatildaDrawer`'s nav items (the single most-tapped control in
+the whole app), Dashboard's Quick Actions cards and every Quick Log Save
+button, and Daily Progress's date chips, checklist rows, and sub-goal
+rows. Swap in more call sites screen-by-screen in future graphics
+passes, same pattern.
+
+**Parity check, this pass**: spot-checked Ask Iris's feature set against
+web's `MyCoach.tsx` (medical disclaimer footer, Keep Listening/Listen
+Once toggle, `{{LINK:page|Label}}` deep-link buttons) -- all three
+already ported, no new gap found there. Settings' own documented gap
+list (theme switcher, text size, Voice Chat silence-timer slider,
+autoSave -- see that file's header comment) still stands as the real,
+current parity backlog; not re-audited from scratch this pass given
+time, worth a dedicated full sweep next.
+
+`npx tsc --noEmit` clean. Not yet clicked through live.
+
 ## Clinician Access card restructured; Daily Progress date-strip stopped jumping to the far right on tap (2026-12-16)
 
 Darren, two more real items from a fresh morning pass.

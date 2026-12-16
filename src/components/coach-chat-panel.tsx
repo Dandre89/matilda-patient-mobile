@@ -138,6 +138,35 @@ function TypingBubble({ colors, compact }: { colors: typeof Colors.dark | typeof
   );
 }
 
+// Per-message entrance animation, added 2026-12-16 (Darren: "an
+// animation of what I said going up on screen... the chat definitely
+// needs more animations"). Every bubble (both his own and Iris's) was
+// previously just present-or-absent with no transition at all the
+// instant FlatList re-rendered with a new item -- this fades it in
+// while sliding up 14px, 220ms. Only ever fires once per message: it's
+// a mount-time effect keyed by the FlatList's own stable
+// keyExtractor={(m) => m.id}, so React never remounts an
+// already-rendered bubble on a later re-render (a new message arriving
+// doesn't touch the ones already on screen) -- exactly "the message
+// animates in once," never a repeated/replayed animation on scroll or
+// on an unrelated state change elsewhere in this panel.
+function AnimatedMessageBubble({ children }: { children: React.ReactNode }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(anim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+  }, [anim]);
+  return (
+    <Animated.View
+      style={{
+        opacity: anim,
+        transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 function BoldLine({ line, style }: { line: string; style: any }) {
   const parts = line.split(/\*\*(.+?)\*\*/g);
   return (
@@ -256,9 +285,20 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
       const nextMessages = [...messagesRef.current, userMessage];
       setMessages(nextMessages);
       scrollToEnd();
-      // Fresh read, not the mount-time value -- see refetchLanguage's own
-      // comment above for why this can't just rely on the mount fetch.
-      await refetchLanguage();
+      // LATENCY FIX 2026-12-16 (Darren: trying to close the gap between
+      // speaking to Iris and a reply appearing). This used to `await`
+      // refetchLanguage() here -- a full extra network round trip
+      // (GET /api/settings) that blocked the REAL chat request from
+      // even starting, on every single message, voice or typed. Firing
+      // it without awaiting removes that serial delay: this message
+      // still goes out immediately using whatever languageRef already
+      // holds (correct in the overwhelming common case -- language
+      // doesn't change mid-conversation), and the fetch's result lands
+      // in time for the NEXT message if the user did just switch it in
+      // Settings. Trades "language change takes effect starting next
+      // message, not this one" for a real, meaningful latency win on
+      // every message sent.
+      refetchLanguage();
 
       try {
         const payload = nextMessages
@@ -315,37 +355,45 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
     const parsed = !isUser ? parseCoachReply(item.content) : null;
     const bubbleTextColor = isUser ? '#06161d' : colors.text;
 
+    // The welcome message is already on screen the instant the panel
+    // opens -- animating its entrance would just be a pointless delay
+    // on first paint, not a real "message arrived" moment. Every real
+    // sent/received message still animates in.
+    const Wrapper = item.id === 'welcome' ? React.Fragment : AnimatedMessageBubble;
+
     return (
-      <View style={[styles.bubbleRow, isUser && styles.bubbleRowUser]}>
-        <View
-          style={[
-            styles.bubble,
-            compact && styles.bubbleCompact,
-            isUser
-              ? { backgroundColor: colors.accent }
-              : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
-            item.isError && styles.bubbleError,
-          ]}
-        >
-          {isUser ? (
-            <Text style={[styles.bubbleText, compact && styles.bubbleTextCompact, { color: bubbleTextColor }]}>{item.content}</Text>
-          ) : (
-            <FormattedReply text={parsed!.text} textColor={bubbleTextColor} mutedColor={colors.textSecondary} />
-          )}
-          {parsed?.link && (
-            <Pressable
-              style={[styles.linkButton, { backgroundColor: colors.accent }]}
-              onPress={() => {
-                navigation?.isReady?.() ? navigation.navigate(parsed.link!.route) : navigation?.navigate?.(parsed.link!.route);
-                onClose?.();
-              }}
-            >
-              <Text style={styles.linkButtonText}>{parsed.link.label}</Text>
-              <ArrowRight size={14} color="#06161d" />
-            </Pressable>
-          )}
+      <Wrapper>
+        <View style={[styles.bubbleRow, isUser && styles.bubbleRowUser]}>
+          <View
+            style={[
+              styles.bubble,
+              compact && styles.bubbleCompact,
+              isUser
+                ? { backgroundColor: colors.accent }
+                : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
+              item.isError && styles.bubbleError,
+            ]}
+          >
+            {isUser ? (
+              <Text style={[styles.bubbleText, compact && styles.bubbleTextCompact, { color: bubbleTextColor }]}>{item.content}</Text>
+            ) : (
+              <FormattedReply text={parsed!.text} textColor={bubbleTextColor} mutedColor={colors.textSecondary} />
+            )}
+            {parsed?.link && (
+              <Pressable
+                style={[styles.linkButton, { backgroundColor: colors.accent }]}
+                onPress={() => {
+                  navigation?.isReady?.() ? navigation.navigate(parsed.link!.route) : navigation?.navigate?.(parsed.link!.route);
+                  onClose?.();
+                }}
+              >
+                <Text style={styles.linkButtonText}>{parsed.link.label}</Text>
+                <ArrowRight size={14} color="#06161d" />
+              </Pressable>
+            )}
+          </View>
         </View>
-      </View>
+      </Wrapper>
     );
   };
 
@@ -413,7 +461,19 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
             </Text>
           ) : undefined
         }
-        ListFooterComponent={isSending ? <TypingBubble colors={colors} compact={compact} /> : undefined}
+        ListFooterComponent={
+          // FIXED 2026-12-16 (Darren: wants "the three dots moving around
+          // when Iris is responding" -- confirmed this never showed
+          // during Voice Chat at all. isSending is only ever set by the
+          // typed-message send path (handleSend) -- useVoiceChat's own
+          // onTranscriptReady calls sendText() directly, with nothing
+          // setting isSending around it, so a voice exchange's "she's
+          // thinking" moment had zero visual feedback. useVoiceChat
+          // already tracks exactly this as its own 'thinking' phase
+          // (used for the "Thinking..." status label above) -- reusing
+          // it here covers both paths with no new state needed.
+          isSending || voiceChat.phase === 'thinking' ? <TypingBubble colors={colors} compact={compact} /> : undefined
+        }
       />
 
       <View style={[styles.inputRow, { borderTopColor: colors.backgroundSelected, backgroundColor: colors.background }]}>

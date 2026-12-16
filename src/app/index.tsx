@@ -37,6 +37,7 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AnimatedPressable from '../components/animated-pressable';
 import {
   Droplet,
   Activity,
@@ -268,7 +269,7 @@ function ActionButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <AnimatedPressable
       style={[styles.actionCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}
       onPress={onPress}
     >
@@ -277,7 +278,7 @@ function ActionButton({
         {label}
       </Text>
       <ArrowRight size={14} color={colors.textSecondary} />
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -708,9 +709,9 @@ function QuickSaveButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable style={[styles.quickSaveBtn, { backgroundColor: colors.accent }, disabled && styles.quickSaveBtnDisabled]} onPress={onPress} disabled={disabled || saving}>
+    <AnimatedPressable style={[styles.quickSaveBtn, { backgroundColor: colors.accent }, disabled && styles.quickSaveBtnDisabled]} onPress={onPress} disabled={disabled || saving} scaleTo={0.94}>
       {saving ? <ActivityIndicator size="small" color="#06161d" /> : <Text style={styles.quickSaveBtnText}>Save</Text>}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

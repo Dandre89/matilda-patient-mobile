@@ -19,6 +19,7 @@ import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, useCo
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronLeft, ChevronRight, UtensilsCrossed } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
+import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing } from '../constants/theme';
 
 interface CatalogItem { key: string; label: string }
@@ -188,8 +189,9 @@ export default function DailyProgressScreen() {
               const active = sameDay(d, selectedDate);
               const { top, num } = dateLabel(d);
               return (
-                <Pressable
+                <AnimatedPressable
                   key={i}
+                  scaleTo={0.92}
                   onPress={() => setSelectedDate(d)}
                   style={[
                     styles.dateChip,
@@ -208,7 +210,7 @@ export default function DailyProgressScreen() {
                     {top}
                   </Text>
                   <Text style={[styles.dateChipNum, { color: active ? '#06161d' : colors.text }]}>{num}</Text>
-                </Pressable>
+                </AnimatedPressable>
               );
             })}
           </ScrollView>
@@ -230,8 +232,9 @@ export default function DailyProgressScreen() {
               const derived = FOOD_LOG_DERIVED_KEYS.has(item.key);
               const checked = isChecked(item);
               return (
-                <Pressable
+                <AnimatedPressable
                   key={item.key}
+                  scaleTo={0.98}
                   style={[
                     styles.itemRow,
                     { backgroundColor: colors.backgroundElement, borderWidth: 1, borderColor: colors.cardBorder },
@@ -256,7 +259,7 @@ export default function DailyProgressScreen() {
                       <Text style={[styles.derivedTag, { color: colors.textSecondary }]}>Auto, from Food Log</Text>
                     </View>
                   )}
-                </Pressable>
+                </AnimatedPressable>
               );
             })}
 
@@ -266,8 +269,9 @@ export default function DailyProgressScreen() {
             {SUBGOAL_CATALOG.map((item) => {
               const checked = !!completedMap[item.key];
               return (
-                <Pressable
+                <AnimatedPressable
                   key={item.key}
+                  scaleTo={0.98}
                   style={[styles.itemRow, { backgroundColor: colors.backgroundElement, borderWidth: 1, borderColor: colors.cardBorder }]}
                   onPress={() => toggleItem(item, 'subgoal')}
                 >
@@ -275,7 +279,7 @@ export default function DailyProgressScreen() {
                     {checked && <Check size={14} color="#06161d" />}
                   </View>
                   <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{item.label}</Text>
-                </Pressable>
+                </AnimatedPressable>
               );
             })}
           </ScrollView>

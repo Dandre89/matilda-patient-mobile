@@ -31,6 +31,7 @@ import {
   HeartPulse,
 } from 'lucide-react-native';
 import AskIrisFab from '../components/ask-iris-fab';
+import AnimatedPressable from '../components/animated-pressable';
 import CoachChatPanel from '../components/coach-chat-panel';
 import DashboardScreen from '../app/index';
 import AskIrisScreen from '../components/ask-iris-screen';
@@ -113,8 +114,9 @@ function CustomDrawerContent({ navigation, state }: any) {
             const Icon = item.icon;
             const isActive = activeRouteName === item.name;
             return (
-              <Pressable
+              <AnimatedPressable
                 key={item.name}
+                scaleTo={0.97}
                 style={[styles.navItem, isActive && { backgroundColor: colors.accent }]}
                 onPress={() => navigation.navigate(item.name)}
               >
@@ -125,7 +127,7 @@ function CustomDrawerContent({ navigation, state }: any) {
                     <Text style={styles.badgeText}>{unreadCount}</Text>
                   </View>
                 )}
-              </Pressable>
+              </AnimatedPressable>
             );
           })}
         </ScrollView>
