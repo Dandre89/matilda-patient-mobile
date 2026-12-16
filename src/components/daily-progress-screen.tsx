@@ -207,7 +207,7 @@ export default function DailyProgressScreen() {
                   key={item.key}
                   style={[
                     styles.itemRow,
-                    { backgroundColor: colors.backgroundElement },
+                    { backgroundColor: colors.backgroundElement, borderWidth: 1, borderColor: colors.cardBorder },
                     // Visually distinct, not just non-interactive -- a
                     // derived item previously looked identical to a
                     // normal tappable one except for a tiny italic tag,
@@ -219,7 +219,7 @@ export default function DailyProgressScreen() {
                   onPress={() => toggleItem(item, 'checklist')}
                   disabled={derived}
                 >
-                  <View style={[styles.checkbox, checked && { backgroundColor: colors.accent, borderColor: colors.accent }, !checked && { borderColor: colors.backgroundSelected }]}>
+                  <View style={[styles.checkbox, checked && { backgroundColor: colors.accent, borderColor: colors.accent }, !checked && { borderColor: colors.accentDim, borderWidth: 2 }]}>
                     {checked && <Check size={14} color="#06161d" />}
                   </View>
                   <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{item.label}</Text>
@@ -241,10 +241,10 @@ export default function DailyProgressScreen() {
               return (
                 <Pressable
                   key={item.key}
-                  style={[styles.itemRow, { backgroundColor: colors.backgroundElement }]}
+                  style={[styles.itemRow, { backgroundColor: colors.backgroundElement, borderWidth: 1, borderColor: colors.cardBorder }]}
                   onPress={() => toggleItem(item, 'subgoal')}
                 >
-                  <View style={[styles.checkbox, checked && { backgroundColor: colors.accent, borderColor: colors.accent }, !checked && { borderColor: colors.backgroundSelected }]}>
+                  <View style={[styles.checkbox, checked && { backgroundColor: colors.accent, borderColor: colors.accent }, !checked && { borderColor: colors.accentDim, borderWidth: 2 }]}>
                     {checked && <Check size={14} color="#06161d" />}
                   </View>
                   <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{item.label}</Text>

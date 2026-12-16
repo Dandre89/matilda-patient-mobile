@@ -203,14 +203,37 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
   const [inputValue, setInputValue] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
-  // Read once on mount so Iris's replies come back in the patient's
-  // actual saved language (settings.service.js's `language` field,
-  // 'en' | 'es' -- the backend already generates Spanish chat replies
-  // server-side when this is 'es', see settings-screen.tsx's own
-  // header comment for the full rationale). Kept in a ref, not state --
-  // nothing in this panel needs to re-render when it loads, the next
-  // sendText() call just needs the current value.
+  // Iris's replies come back in the patient's actual saved language
+  // (settings.service.js's `language` field, 'en' | 'es' -- the backend
+  // already generates Spanish chat replies server-side when this is
+  // 'es', see settings-screen.tsx's own header comment for the full
+  // rationale). Kept in a ref, not state -- nothing in this panel needs
+  // to re-render when it loads, sendText() just needs the current value.
+  //
+  // CORRECTED 2026-12-15: this used to be fetched ONCE on mount, which
+  // went stale the moment Darren changed the language in Settings after
+  // already having Ask Iris open -- React Navigation's Drawer keeps
+  // every screen mounted (same root cause as the Dashboard stale-data
+  // bug fixed earlier tonight), so the full-screen Ask Iris view never
+  // re-read the new value. Rather than wire up useFocusEffect here too
+  // (which doesn't cleanly apply to the floating popup instance of this
+  // same component, since that one isn't itself a registered navigator
+  // screen), refetchLanguage() is now called fresh at the START of
+  // every single send -- guaranteeing the current saved value is always
+  // used regardless of this component's mount lifecycle, at the cost of
+  // one extra lightweight GET per message (negligible next to the chat
+  // completion's own round trip).
   const languageRef = useRef<'en' | 'es'>('en');
+  const refetchLanguage = useCallback(async () => {
+    try {
+      const res = await apiGet<{ language?: 'en' | 'es' }>('/api/settings');
+      if (res?.language === 'es' || res?.language === 'en') {
+        languageRef.current = res.language;
+      }
+    } catch {
+      // Fail soft -- keep whatever languageRef already held.
+    }
+  }, []);
   const messagesRef = useRef(messages);
   useEffect(() => {
     messagesRef.current = messages;
@@ -220,14 +243,8 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
     apiGet<UsageResponse>('/api/chatbot/usage-today')
       .then(setUsage)
       .catch(() => {});
-    apiGet<{ language?: 'en' | 'es' }>('/api/settings')
-      .then((res) => {
-        if (res?.language === 'es' || res?.language === 'en') {
-          languageRef.current = res.language;
-        }
-      })
-      .catch(() => {});
-  }, []);
+    refetchLanguage();
+  }, [refetchLanguage]);
 
   const scrollToEnd = useCallback(() => {
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
@@ -239,6 +256,9 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
       const nextMessages = [...messagesRef.current, userMessage];
       setMessages(nextMessages);
       scrollToEnd();
+      // Fresh read, not the mount-time value -- see refetchLanguage's own
+      // comment above for why this can't just rely on the mount fetch.
+      await refetchLanguage();
 
       try {
         const payload = nextMessages

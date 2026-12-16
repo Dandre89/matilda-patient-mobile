@@ -18,6 +18,13 @@ export const Colors = {
     textSecondary: '#4f6b78',
     accent: '#0097a7',
     accentDim: '#0097a7',
+    // Teal-tinted card border, 2026-12-15 (Darren: "more pop... brighter
+    // teal border on most of the cards"). Several cards had either no
+    // border at all (account/charts -- CardShadow is shadow-only, no
+    // border) or a border the same near-invisible shade as the card's
+    // own background (Dashboard's old `backgroundSelected` borderColor),
+    // so the card edge was effectively invisible either way.
+    cardBorder: 'rgba(0, 151, 167, 0.28)',
   },
   dark: {
     text: '#eef4f7',
@@ -35,6 +42,7 @@ export const Colors = {
     textSecondary: '#9fb6c7',
     accent: '#00bcd4',
     accentDim: '#0097a7',
+    cardBorder: 'rgba(0, 188, 212, 0.28)',
   },
 } as const;
 

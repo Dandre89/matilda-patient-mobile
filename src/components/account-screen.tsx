@@ -231,7 +231,7 @@ export default function AccountScreen() {
           </View>
 
           {isEditing ? (
-            <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+            <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.formRow}>
                 <TextInput
                   style={[styles.input, styles.inputHalf, { backgroundColor: colors.background, color: colors.text }]}
@@ -265,7 +265,7 @@ export default function AccountScreen() {
               />
             </View>
           ) : (
-            <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+            <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <InfoRow label="Name" value={`${user.firstName || ''} ${user.lastName || ''}`.trim() || '-'} colors={colors} />
               <InfoRow label="Email" value={user.email || '-'} colors={colors} />
               <InfoRow label="Date of Birth" value={user.dateOfBirth || '-'} colors={colors} />
@@ -278,7 +278,7 @@ export default function AccountScreen() {
               (AccountManagement.tsx) -- not real per-patient data, just
               standing informational text. */}
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Existing Conditions</Text>
-          <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+          <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <Text style={[styles.listItem, { color: colors.text }]}>• Hypertension</Text>
             <Text style={[styles.listItem, { color: colors.text }]}>• High Cholesterol</Text>
             <Text style={[styles.listItem, { color: colors.text }]}>• Type 2 Diabetes</Text>
@@ -311,7 +311,7 @@ export default function AccountScreen() {
           {learningProgress && (
             <>
               <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Matilda's Learning Progress</Text>
-              <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+              <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                 <Text style={[styles.listItem, { color: colors.textSecondary }]}>
                   {learningProgress.complete
                     ? "Matilda has learned your routine and lifestyle -- she's now giving you proactive advocacy and insights."
@@ -346,7 +346,7 @@ export default function AccountScreen() {
               <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No emergency contacts yet -- tap + to add one.</Text>
             ) : (
               contacts.map((contact, index) => (
-                <View key={index} style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+                <View key={index} style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <View style={styles.contactCardHeader}>
                     <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Contact {index + 1}</Text>
                     <Pressable onPress={() => removeContact(index)} hitSlop={8}>
@@ -400,7 +400,7 @@ export default function AccountScreen() {
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No emergency contacts on file.</Text>
           ) : (
             contacts.map((contact, index) => (
-              <View key={index} style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+              <View key={index} style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                 <InfoRow label="Name" value={contact.name || '-'} colors={colors} />
                 <InfoRow label="Relationship" value={contact.relationship || '-'} colors={colors} />
                 <InfoRow label="Phone" value={contact.phone || '-'} colors={colors} />
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: Spacing.two, marginBottom: Spacing.two },
+  card: { ...CardShadow, borderRadius: 12, borderWidth: 1, padding: Spacing.three, gap: Spacing.two, marginBottom: Spacing.two },
   contactCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
   infoLabel: { fontSize: 13 },

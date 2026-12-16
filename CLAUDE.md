@@ -2,6 +2,93 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Iris language switcher, Insights read-fade, FAB edge-snap+bounce, teal-border contrast pass (2026-12-15, same evening, follow-up messages)
+
+Four more items from the same evening's testing session.
+
+- **"English and Espanol switcher at the bottom of settings does not
+  work... that needs to change the displayed language as well as
+  Iris's language."** Root-caused the Iris half: confirmed via
+  `settings.controller.js`/`settings.service.js`/`settings.validator.js`
+  the backend correctly persists `language` -- not a backend bug. The
+  real cause: `coach-chat-panel.tsx`'s `languageRef` was only ever
+  populated once, in a mount-time effect. Since React Navigation's
+  Drawer keeps the Ask Iris screen's instance of this component
+  permanently mounted (same stale-screen bug class as the Dashboard
+  weight fix above), changing the language in Settings after Ask Iris
+  had already been opened once was never picked up. Fixed with a new
+  `refetchLanguage()`, called on mount AND fresh at the start of every
+  `sendText()` -- so every send uses whatever's actually saved right
+  now, regardless of this component's mount lifecycle. **The other
+  half of Darren's ask -- changing the DISPLAYED app UI language, not
+  just Iris's -- is NOT done.** This app has no i18n/translation layer
+  at all today (no `t()` helper, no translations file, every screen's
+  text is a hardcoded English string literal) -- that's a real,
+  separate, large undertaking (same category as web's own translation
+  sweeps documented in `healthcare-ai-main`'s CLAUDE.md: hundreds of
+  strings across every screen, a locale-aware date/number layer, a
+  shared `useLanguage()`/`t()` pattern threaded through every
+  component), not a quick follow-up to the Iris-language fix. Flagged
+  to Darren rather than silently scoped down -- needs an explicit
+  go-ahead before starting, given the size.
+- **Insights card didn't fade its colored left border when marked
+  read** -- only the unread dot was removed; `cardUnread: { opacity: 1
+  }` was a no-op, so a read card had no distinguishing fade at all.
+  Confirmed against web's real `.insight-card.read { opacity: 0.65 }`
+  (applied to the WHOLE card, which is why its child border-strip fades
+  too -- opacity cascades to every child uniformly). Fixed the same way:
+  new `cardRead: { opacity: 0.65 }` applied to the whole card
+  `Pressable` when `item.read`, in place of the old no-op.
+- **Iris floating button: "can be dropped literally anywhere... common
+  practice for it to magnetize towards the far left or right edge...
+  the native settings cog inside the development app has that
+  functionality."** The FAB has been draggable since earlier tonight
+  (PanResponder + Animated.ValueXY, persisted via SecureStore) but only
+  ever clamped to the screen edges, never snapped. Fixed:
+  `onPanResponderRelease` now picks whichever edge (left/right) the
+  button's center is closer to and springs there -- same reference
+  Darren named (Expo Dev Client's own floating dev-menu bubble). Y is
+  left alone (just screen-clamped), only X snaps. Also added the
+  requested bounce: the settle spring uses `friction: 5, tension: 60`
+  (overshoots past the edge and springs back) instead of the old plain
+  `friction: 7` settle.
+- **"A little bit more pop... brighter teal border on most of the
+  cards... reference the brighter colors of the Iris icon."** Audited
+  every screen using `colors.backgroundElement` for its cards and found
+  a real, consistent gap: Dashboard's cards had a border, but it was
+  `colors.backgroundSelected` -- nearly the same shade as the card's
+  own background, so visually it read as no border at all; Account and
+  Charts & Metrics' cards had NO border at all (`CardShadow` is
+  shadow-only, adds no border); Daily Progress's unchecked checkboxes
+  had the same near-invisible `backgroundSelected` outline Darren
+  flagged as low-contrast. New `cardBorder` token in `theme.ts`
+  (`rgba(0, 188, 212, 0.28)` dark / `rgba(0, 151, 167, 0.28)` light --
+  the same teal family as `accent`, the Iris-icon color, just
+  low-alpha so it reads as an edge, not a glow) applied to: Dashboard's
+  metric cards (replacing the old invisible border), every Account
+  card (6 usage sites, `borderWidth` added to the style since it had
+  none), every Charts & Metrics card (2 usage sites, same), and Daily
+  Progress's checklist/sub-goal rows (both previously border-less).
+  Daily Progress's unchecked-checkbox border separately bumped from
+  `backgroundSelected` to `accentDim` at `borderWidth: 2` (brighter,
+  teal-family, but dimmer than the full-bright `accent` used when
+  checked, so unchecked still reads as visually distinct from checked).
+  Insights cards were deliberately left alone -- their left-edge-only
+  severity strip (`borderLeftWidth: 3`, no full border) is an
+  intentional port of web's own `.insight-card` design, not a gap.
+  **Scope note**: this pass covered the screens Darren has specifically
+  called out across tonight's messages (Dashboard, Account, Charts &
+  Metrics, Daily Progress) plus the one shared token everything else
+  can adopt from -- it did not touch every single
+  `backgroundElement`-using screen in the app (Activity Log, Food Log,
+  Blood Pressure, Documents, Sleep, Settings, two-factor-section,
+  explore/app-tabs). Worth a further pass applying the same
+  `cardBorder` token there too if Darren wants the "most of the cards"
+  treatment to be literally every remaining screen, not just these four.
+
+`npx tsc --noEmit` clean across all 8 changed files. Not yet clicked
+through live -- needs Darren to reload the dev client.
+
 ## Big live-testing bug/polish batch (2026-12-15, Darren's long list after the Dashboard/Charts richness pass)
 
 Darren tested everything live after tonight's richness passes and sent

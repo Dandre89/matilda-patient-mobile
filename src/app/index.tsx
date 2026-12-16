@@ -193,7 +193,7 @@ function MetricCard({
   const toneColors = METRIC_COLORS[tone];
   const statusColor = status?.tone === 'good' ? '#4caf50' : status?.tone === 'progress' ? toneColors.icon : colors.textSecondary;
   return (
-    <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}>
+    <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
       <View style={styles.cardTopRow}>
         <View style={[styles.iconBadge, { backgroundColor: toneColors.iconBg }]}>{icon}</View>
         {status && (

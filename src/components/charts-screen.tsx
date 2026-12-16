@@ -322,7 +322,7 @@ export default function ChartsScreen() {
               }
             />
 
-            <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+            <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.cardHeaderRow}>
                 <View style={[styles.cardIconBadge, { backgroundColor: 'rgba(233, 30, 99, 0.12)' }]}>
                   <Heart size={18} color="#e91e63" />
@@ -490,7 +490,7 @@ function MetricBlock({
   quickLog: React.ReactNode;
 }) {
   return (
-    <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+    <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
       <View style={styles.cardHeaderRow}>
         {/* Colored icon badge, matching the same treatment Dashboard's
             metric cards already got (2026-12-15 richness pass) -- these
@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   rangeRow: { flexDirection: 'row', gap: 8 },
   rangeChip: { flex: 1, borderRadius: 999, paddingVertical: 9, alignItems: 'center' },
-  card: { ...CardShadow, borderRadius: 14, padding: Spacing.three, gap: Spacing.two },
+  card: { ...CardShadow, borderRadius: 14, borderWidth: 1, padding: Spacing.three, gap: Spacing.two },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardIconBadge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontSize: 15, fontWeight: '700' },

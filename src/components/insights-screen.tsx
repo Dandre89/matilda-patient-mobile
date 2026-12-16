@@ -213,7 +213,14 @@ export default function InsightsScreen({ navigation }: any) {
                   style={[
                     styles.card,
                     { backgroundColor: colors.backgroundElement, borderLeftColor: severityColor },
-                    !item.read && styles.cardUnread,
+                    // Matches web's real .insight-card.read { opacity: 0.65 }
+                    // exactly -- fixed 2026-12-15, Darren's live report: the
+                    // card previously only ever removed the unread dot when
+                    // checked off, leaving the colored left border at full
+                    // strength forever. Fading the WHOLE card (not just the
+                    // dot) is what makes the border fade too, same as web --
+                    // opacity cascades to every child uniformly.
+                    item.read && styles.cardRead,
                   ]}
                   onPress={() => openDetail(item)}
                 >
@@ -336,7 +343,7 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: Spacing.two,
   },
-  cardUnread: { opacity: 1 },
+  cardRead: { opacity: 0.65 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryBadge: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { flex: 1, fontSize: 14.5, fontWeight: '700' },

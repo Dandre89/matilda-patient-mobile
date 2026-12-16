@@ -26,6 +26,13 @@
 // {x,y} pair), read once on mount and written once per drag release
 // -- not on every frame, which would hammer the keychain/keystore for
 // no benefit since nothing reads it until the next app launch anyway.
+//
+// Edge-snap + bounce, 2026-12-15 (Darren's explicit request, referencing
+// Expo Dev Client's own floating bubble as the model to match): on
+// release, X always magnetizes to whichever screen edge the button's
+// center is closer to (Y stays put, just screen-clamped) via a
+// low-friction/high-tension Animated.spring, which overshoots and
+// settles rather than easing straight in.
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, StyleSheet, Dimensions } from 'react-native';
@@ -105,10 +112,29 @@ export default function AskIrisFab({ visible, onPress }: Props) {
         // below works with real coordinates, not an Animated node.
         pan.x.stopAnimation((currentX) => {
           pan.y.stopAnimation((currentY) => {
-            const clampedX = clamp(currentX, 0, screenWidth - FAB_SIZE);
-            const clampedY = clamp(currentY, 0, screenHeight - FAB_SIZE);
-            Animated.spring(pan, { toValue: { x: clampedX, y: clampedY }, useNativeDriver: false, friction: 7 }).start();
-            SecureStore.setItemAsync(POSITION_KEY, JSON.stringify({ x: clampedX, y: clampedY })).catch(() => {
+            // Magnetize to whichever edge the button's center is closer
+            // to, 2026-12-15 (Darren: "common practice for it to
+            // magnetize towards the far left or right edge, whichever it
+            // leans more towards from the center line when it's
+            // released... I noticed the native settings cog inside the
+            // development app has that functionality to it" -- i.e. the
+            // same edge-snap behavior as Expo Dev Client's own floating
+            // dev-menu bubble). Only X snaps; Y stays wherever it was
+            // released (clamped to the screen), same as that reference.
+            const clampedYRaw = clamp(currentY, 0, screenHeight - FAB_SIZE);
+            const centerX = currentX + FAB_SIZE / 2;
+            const snappedX = centerX < screenWidth / 2 ? MARGIN : screenWidth - FAB_SIZE - MARGIN;
+            Animated.spring(pan, {
+              toValue: { x: snappedX, y: clampedYRaw },
+              useNativeDriver: false,
+              // Bouncier than a plain settle: lower friction + higher
+              // tension overshoots past the resting edge and springs
+              // back, instead of easing straight in -- the "little bit
+              // of a bounce" Darren asked for.
+              friction: 5,
+              tension: 60,
+            }).start();
+            SecureStore.setItemAsync(POSITION_KEY, JSON.stringify({ x: snappedX, y: clampedYRaw })).catch(() => {
               // Best-effort -- a failed save just means it resets to the
               // default spot next launch, not a reason to block the drag.
             });
