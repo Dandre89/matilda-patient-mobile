@@ -2,6 +2,30 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Header: real extra height, not another margin nudge, for the menu-icon-to-divider gap (2026-12-16)
+
+Darren, live, after the earlier marginTop/marginBottom nudge on
+`HeaderMenuButton` (documented inline in that function already): still
+too close to the divider below the header, wants more padding around
+it.
+
+**Real limit of the earlier fix, found this round**: React Navigation's
+default header is a FIXED-height box (44pt content height on iOS, 56dp
+on Android, plus the safe-area inset on top) -- `headerLeft` is
+vertically centered and clipped within that fixed box. A margin on the
+button only repositions it inside the same cramped space; it can't add
+real additional room, which is exactly why the earlier nudge wasn't
+enough.
+
+**Fixed**: `MatildaDrawer.tsx` now computes a real, explicitly taller
+`headerStyle.height` (`insets.top + (44 or 56 per platform) + 16`) via
+`useSafeAreaInsets()`, instead of relying on the default. Since the
+icon is still vertically centered within this new, genuinely bigger
+box, the extra 16pt reads as real breathing room both above and below
+it, not just a shift.
+
+`npx tsc --noEmit` clean. Not yet live-confirmed by Darren.
+
 ## Login screen: fixed stacked double-padding squeezing input width (2026-12-16, same day as the parity pass above)
 
 Darren, live, right after the parity pass: "the previous screen looked
