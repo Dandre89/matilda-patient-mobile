@@ -765,11 +765,17 @@ const styles = StyleSheet.create({
   widgetIconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   widgetInfo: { flex: 1 },
   widgetName: { fontSize: 12, fontWeight: '600' },
-  widgetCount: { fontSize: 16, fontWeight: '700', marginTop: 2 },
+  widgetCount: { fontSize: 16, fontWeight: '700', marginTop: 2, marginBottom: 8 },
   widgetUnit: { fontSize: 12, fontWeight: '500' },
-  progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden', marginBottom: 8 },
   progressFill: { height: '100%', borderRadius: 4 },
-  progressPct: { fontSize: 11.5, marginTop: 4 },
+  // Darren, live: "there's essentially no vertical spacing there"
+  // between the progress bar and this label, and between this label
+  // and whatever sits below it (the steps Add/Correct Total toggle on
+  // the Steps widget specifically). Widened on both sides -- this
+  // style backs every widget's '% of goal met' line, so the fix
+  // applies everywhere, not just Steps.
+  progressPct: { fontSize: 12, marginTop: 2, marginBottom: 10 },
   breakdownSection: { marginTop: Spacing.three },
   breakdownTitle: { fontSize: 13, fontWeight: '700', marginBottom: 8 },
   emptyBreakdownText: { fontSize: 12.5, fontStyle: 'italic' },
@@ -804,7 +810,7 @@ const styles = StyleSheet.create({
   presetCancelButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   stepsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepsValue: { fontSize: 16, fontWeight: '700' },
-  stepsModeToggle: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, padding: 3, marginBottom: Spacing.two },
+  stepsModeToggle: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, padding: 3, marginTop: 4, marginBottom: Spacing.two },
   stepsModeBtn: { flex: 1, borderRadius: 999, paddingVertical: 7, alignItems: 'center' },
   stepsModeBtnText: { fontSize: 12.5, fontWeight: '700' },
   stepsInputRow: { flexDirection: 'row', gap: Spacing.two },

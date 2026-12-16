@@ -29,7 +29,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronLeft, ChevronRight, UtensilsCrossed } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing } from '../constants/theme';
+import { Colors, Spacing, CardShadow } from '../constants/theme';
 
 interface CatalogItem { key: string; label: string }
 interface ProgressRow { item_key: string; item_type: 'checklist' | 'subgoal'; completed: boolean }
@@ -235,6 +235,23 @@ export default function DailyProgressScreen() {
           </View>
         ) : (
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+            {/* Darren, live: "the progress bar looks cheap, and I feel
+                like it should be at the top of the page, not halfway
+                down." Moved from after the checklist to right here,
+                and rebuilt as a real card (shadow + border, matching
+                every other primary card in the app) instead of a bare
+                label-over-a-bar -- taller track, bigger bold
+                percentage, a real heading, not just a thin strip. */}
+            <View style={[styles.progressCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+              <View style={styles.progressCardHeader}>
+                <Text style={[styles.progressLabel, { color: colors.text }]}>Progress Toward Goals</Text>
+                <Text style={[styles.progressPctBig, { color: colors.accent }]}>{checklistProgressPct}%</Text>
+              </View>
+              <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
+                <View style={[styles.progressFill, { width: `${checklistProgressPct}%`, backgroundColor: colors.accent }]} />
+              </View>
+            </View>
+
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               {isViewingToday ? "Today's" : dateKey} Checklist ({completedChecklist} of {CHECKLIST_CATALOG.length})
             </Text>
@@ -272,23 +289,6 @@ export default function DailyProgressScreen() {
                 </AnimatedPressable>
               );
             })}
-
-            {/* Progress bar, ported from web's "Progress Toward Goals"
-                section -- real gap, mobile only ever showed the raw
-                "(X of Y)" count with no visual fill bar. */}
-            <View style={styles.progressSection}>
-              <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>Progress Toward Goals</Text>
-              <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
-                <View style={[styles.progressFill, { width: `${checklistProgressPct}%`, backgroundColor: colors.accent }]}>
-                  {checklistProgressPct >= 12 && (
-                    <Text style={styles.progressFillText}>{checklistProgressPct}%</Text>
-                  )}
-                </View>
-                {checklistProgressPct < 12 && (
-                  <Text style={[styles.progressOutsideText, { color: colors.text }]}>{checklistProgressPct}%</Text>
-                )}
-              </View>
-            </View>
 
             <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>
               Sub-Goals ({completedSubgoals} of {SUBGOAL_CATALOG.length})
@@ -334,12 +334,12 @@ const styles = StyleSheet.create({
   // for this pass generally, not just a one-off number.
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
-  progressSection: { gap: 6 },
-  progressLabel: { fontSize: 12.5, fontWeight: '600' },
-  progressTrack: { height: 20, borderRadius: 10, overflow: 'hidden', justifyContent: 'center' },
-  progressFill: { height: '100%', borderRadius: 10, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 6, minWidth: 20 },
-  progressFillText: { color: '#06161d', fontSize: 11, fontWeight: '700' },
-  progressOutsideText: { position: 'absolute', left: 8, fontSize: 11, fontWeight: '700' },
+  progressCard: { ...CardShadow, borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: 10 },
+  progressCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  progressLabel: { fontSize: 14.5, fontWeight: '700' },
+  progressPctBig: { fontSize: 22, fontWeight: '700' },
+  progressTrack: { height: 12, borderRadius: 6, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 6 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   itemLabel: { flex: 1, fontSize: 14.5 },

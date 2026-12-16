@@ -106,10 +106,22 @@ function HeaderMenuButton() {
         // (2) nothing was nudging the button up at all. marginBottom >
         // marginTop within the header's centered flex row shifts the
         // whole button upward, giving the glow real clearance.
-        { backgroundColor: `${colors.accent}1f`, marginLeft: Spacing.two, marginTop: 2, marginBottom: 8 },
+        // Darren, live: "the horizontal slats for the drawer menu
+        // icon seem like they're a little too dark... should be
+        // brighter, maybe like the Matilda logo or the Iris icon."
+        // The icon color was already the theme's full-brightness
+        // accent cyan (colors.accent, #00bcd4) -- the real gap was
+        // visual WEIGHT, not hue: a thin 2.4-stroke outline icon at
+        // 22-24px inside a barely-tinted 12%-opacity badge reads as
+        // muted next to the logo/Iris icons, which are solid, densely
+        // saturated raster badges. Bumped the badge's background tint
+        // from 12% to 30% opacity (a real, visibly brighter circle,
+        // not just a hint of color) and the stroke from 2.4 to 3 for
+        // more visual mass -- same hue, meaningfully more presence.
+        { backgroundColor: `${colors.accent}4d`, marginLeft: Spacing.two, marginTop: 2, marginBottom: 8 },
       ]}
     >
-      <Menu size={24} color={colors.accent} strokeWidth={2.4} />
+      <Menu size={24} color={colors.accent} strokeWidth={3} />
     </AnimatedPressable>
   );
 }

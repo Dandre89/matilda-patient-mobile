@@ -825,8 +825,13 @@ const styles = StyleSheet.create({
   foodRowActions: { flexDirection: 'row', alignItems: 'center', gap: 14, marginLeft: Spacing.two },
   savingBanner: { position: 'absolute', top: 8, alignSelf: 'center' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, gap: Spacing.two, maxHeight: '85%' },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
+  // Darren, live: "the buttons are squished at the top" (Add to
+  // Dinner's title/close row). Gave the sheet real top breathing room
+  // -- paddingTop bumped past the uniform Spacing.four the other
+  // sides still use -- and widened modalHeader's own bottom margin so
+  // the title doesn't read as crammed against the rounded top edge.
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, paddingTop: Spacing.five, paddingHorizontal: Spacing.four, paddingBottom: Spacing.four, gap: Spacing.two, maxHeight: '85%' },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.two },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 },
   modalTitle: { fontSize: 17, fontWeight: '700' },
@@ -838,7 +843,7 @@ const styles = StyleSheet.create({
   saveButtonText: { color: '#06161d', fontSize: 15, fontWeight: '700' },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: 10 },
   searchInput: { flex: 1, fontSize: 15 },
-  categoryScroll: { marginTop: 2 },
+  categoryScroll: { marginTop: 6, marginBottom: 2 },
   categoryRow: { gap: 6, paddingVertical: 2 },
   categoryChip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   categoryChipText: { fontSize: 12, fontWeight: '600' },

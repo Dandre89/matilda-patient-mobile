@@ -2,6 +2,56 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Live screenshot feedback: Activity Log widget spacing, hamburger icon brightness, Food Log modal header, Daily Progress bar relocated+redesigned (2026-12-16)
+
+Four real items from Darren's live screenshots, same session as the
+page-by-page parity series above (not itself part of that series --
+these are all polish/spacing reports on already-ported screens).
+
+1. **Activity Log: "essentially no vertical spacing" around the "62%
+   of goal met" line.** Confirmed from the screenshot -- the progress
+   bar, its percentage label, and the steps Add/Correct Total toggle
+   right below it were nearly touching. `progressPct` (the shared
+   style backing every widget's "% of goal met" line -- Steps/Active
+   Minutes/Calories/Heart Rate) widened on both sides (marginTop 4->2,
+   new marginBottom 10); `progressTrack` and `widgetCount` both got a
+   real marginBottom too, so this reads as a fix for the whole widget
+   group's rhythm, not just the one line Darren pointed at. Noted as a
+   standing instruction, not a one-off: more generous spacing by
+   default going forward, not just where specifically flagged.
+
+2. **Drawer hamburger icon "too dark... should be brighter, like the
+   Matilda logo or the Iris icon."** The icon's color was already the
+   theme's full-brightness accent cyan -- the real gap was visual
+   WEIGHT, not hue: a thin 2.4-stroke outline icon inside a
+   barely-tinted 12%-opacity badge reads as muted next to the solid,
+   densely-saturated logo/Iris raster badges. Bumped the badge
+   background from 12% to 30% opacity and the stroke from 2.4 to 3 --
+   same hue, meaningfully more presence. (Darren's "everything was
+   better before" read as directed at this same icon, not the drawer
+   panel's contents, which were unchanged.)
+
+3. **Food Log: "the buttons are squished at the top"** (the Add to
+   Dinner modal's title/close row). Gave the sheet real top padding
+   (paddingTop bumped to Spacing.five, past the uniform Spacing.four
+   the other sides keep) and widened modalHeader's own bottom margin;
+   also widened the category-chip row's top margin, which read as
+   similarly cramped against the search box above it in the same
+   screenshot.
+
+4. **Daily Progress: "the progress bar looks cheap, and I feel like it
+   should be at the top of the page, not halfway down."** Moved from
+   after the full 7-item checklist to right at the top of the scroll
+   content, and rebuilt as a real card (shadow + border, matching
+   every other primary card in the app -- previously just a bare label
+   over a thin 20px strip with the percentage crammed inside or beside
+   the fill). Now a proper heading + a large bold percentage on its
+   own line, a taller 12px track.
+
+Verified: `npx tsc --noEmit` clean. Not yet re-confirmed live --
+worth Darren specifically re-checking the four screens these came
+from against his original screenshots.
+
 ## Full My Documents parity audit against web (eighth of the page-by-page series) -- real cross-logging gap closed (2026-12-16)
 
 Same methodology as the seven prior pages. Mobile's manual-entry form
