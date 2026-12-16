@@ -58,7 +58,7 @@
 // banner covers the one case (a failed save) that actually needs
 // visible feedback.
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -185,6 +185,20 @@ export default function FoodLogScreen() {
   // add a new one -- submitCustomForm replaces this entry in place
   // (same id, loggedAt preserved) instead of appending.
   const [editingEntry, setEditingEntry] = useState<{ meal: MealType; id?: string; index: number } | null>(null);
+  // Darren, live: "the buttons are squeezed... seem to expand to
+  // normal size during scrolling, something's going on with the
+  // animation." Real cause: the search field's `autoFocus` fired the
+  // instant this modal mounted, racing the Modal's own
+  // animationType="slide" transition -- the keyboard's own slide-up
+  // animation and KeyboardAvoidingView's padding recalculation ran
+  // concurrently with the sheet still sliding into place, which is
+  // exactly the kind of transient layout squeeze-then-settle Darren
+  // described (and why it looked "normal" again after anything forced
+  // a relayout, like scrolling). Fixed by moving the focus to the
+  // Modal's own onShow callback (fires once the native presentation
+  // animation has actually finished) instead of autoFocus (fires on
+  // mount, before any animation has settled).
+  const searchInputRef = useRef<any>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -529,7 +543,7 @@ export default function FoodLogScreen() {
         )}
       </SafeAreaView>
 
-      <Modal visible={activeMeal !== null} transparent animationType="slide" onRequestClose={closePicker}>
+      <Modal visible={activeMeal !== null} transparent animationType="slide" onRequestClose={closePicker} onShow={() => { if (pickerView === 'search') searchInputRef.current?.focus(); }}>
         <KeyboardAvoidingView
           style={styles.modalOverlay}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -547,12 +561,12 @@ export default function FoodLogScreen() {
                 <View style={[styles.searchBox, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <Search size={17} color={colors.textSecondary} />
                   <TextInput
+                    ref={searchInputRef}
                     style={[styles.searchInput, { color: colors.text }]}
                     placeholder="Search foods..."
                     placeholderTextColor={colors.textSecondary}
                     value={query}
                     onChangeText={setQuery}
-                    autoFocus
                   />
                 </View>
 

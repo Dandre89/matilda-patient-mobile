@@ -2,6 +2,84 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Real root-cause fix: AnimatedPressable's style-split, drawer icon-over-text regression, Food Log modal squeeze-then-settle animation, hamburger icon color (2026-12-16)
+
+Darren's second round of live feedback on the same day's earlier fixes
+-- the drawer complaint in particular ("this extra line where the icon
+is taking up the top line and the text is taking up the bottom... the
+text should always be to the right of the icon... looked better
+before") turned out to be a real regression from THIS SAME SESSION's
+earlier AnimatedPressable fix, not a new bug -- worth reading in full
+since the fix changed shape twice today and the final version is the
+one to build on going forward.
+
+**The AnimatedPressable saga, in order:**
+1. Original design: the caller's whole `style` lived on the INNER
+   Animated.View only. Worked for everything except one case.
+2. Bug #1 (found via Darren's screenshot): a flex:1 toggle button
+   (Activity Log's Add/Correct Total) collapsed to a tiny circle,
+   because flex:1 on the inner View has no real flex CONTAINER to
+   size against -- the outer Pressable, its actual parent, had no
+   style at all. Fixed by moving the WHOLE style to the outer
+   Pressable instead.
+3. Bug #2 (found via Darren's screenshot, this round): that fix broke
+   the drawer's nav items -- icon above label instead of side by side.
+   Moving the whole style to ONLY the outer Pressable left the inner
+   Animated.View (which actually wraps the icon+label children) with
+   no layout properties at all, so RN's view default
+   (`flexDirection: 'column'`) took over for how those children
+   arrange. The outer Pressable's own `flexDirection: 'row'` only ever
+   governed how its one child (the Animated.View) sits, never how that
+   child's OWN children lay out.
+4. **Real fix, this entry**: split the style by what each wrapper
+   actually needs, rather than moving the whole thing back and forth.
+   A narrow allowlist of SIZING keys (`flex`/`flexGrow`/`flexShrink`/
+   `flexBasis`/`width`/`minWidth`/`maxWidth` -- `extractSizing()`) goes
+   to the outer Pressable; everything else (paint properties, and the
+   flex-CONTAINER properties that arrange a caller's own children --
+   `flexDirection`/`alignItems`/`justifyContent`/`gap`) stays on the
+   inner Animated.View, exactly where it always worked. A fourth
+   option -- putting the WHOLE style on both wrappers -- was tried and
+   rejected before landing on the split: it paints the same
+   background/border twice, and since only the inner wrapper animates,
+   pressing a button would show the outer (unscaled) copy's border
+   sitting still behind the inner one shrinking -- a visible doubled/
+   ghost outline on every press.
+
+**Food Log: "squeezed... seem to expand to normal size during
+scrolling, something's going on with the animation."** Real cause,
+not the same bug: the search field's `autoFocus` fired the instant the
+picker modal mounted, racing the `Modal`'s own `animationType="slide"`
+transition -- the keyboard's slide-up animation and
+`KeyboardAvoidingView`'s padding recalculation ran concurrently with
+the sheet still sliding into place, producing exactly the transient
+squeeze-then-settle Darren described (and why it looked normal again
+after anything forced a relayout, like scrolling). Fixed by moving the
+focus call to the `Modal`'s own `onShow` callback (fires once the
+native presentation animation has actually finished) instead of
+`autoFocus` (fires on mount, before anything has settled) -- a new
+`searchInputRef` + `onShow={() => searchInputRef.current?.focus()}`,
+gated to only fire when the search step is the one showing.
+
+**Hamburger icon, second pass**: "try making the slats completely
+white instead of the teal color. I just need it to be a little bit
+more there." The first pass (this same day, see the entry above)
+brightened the badge's background tint but kept the lines themselves
+the theme's accent cyan. Switched the icon color itself to plain white
+against the teal-tinted circle -- the real contrast jump.
+
+Verified: `npx tsc --noEmit` clean (two real type errors along the
+way, both fixed: `StyleSheet.flatten`'s return type includes `null`,
+and this React Native version's `TextInput` ref type didn't line up
+cleanly with `useRef<TextInput>` -- typed that ref `any` rather than
+fight a library-level type mismatch). Not yet re-confirmed live on
+device -- this is the third round on the same two screens (drawer,
+Food Log modal), worth Darren specifically re-checking both: the
+drawer's nav items should read icon-left-label-right again, the
+Activity Log steps toggle should still be two even halves (the
+original bug this whole saga started from), and the Food Log "Add to
+X" modal should no longer visibly squeeze/settle when it first opens.
+
 ## Live screenshot feedback: Activity Log widget spacing, hamburger icon brightness, Food Log modal header, Daily Progress bar relocated+redesigned (2026-12-16)
 
 Four real items from Darren's live screenshots, same session as the

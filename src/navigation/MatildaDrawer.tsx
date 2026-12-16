@@ -121,7 +121,13 @@ function HeaderMenuButton() {
         { backgroundColor: `${colors.accent}4d`, marginLeft: Spacing.two, marginTop: 2, marginBottom: 8 },
       ]}
     >
-      <Menu size={24} color={colors.accent} strokeWidth={3} />
+      {/* Darren, live, second pass: "try making the slats completely
+          white instead of the teal color. I just need it to be a
+          little bit more there." Brightening the badge tint alone
+          (12% -> 30%) kept the lines themselves teal -- switching
+          the icon color itself to white against that teal-tinted
+          circle is the real contrast jump he's after. */}
+      <Menu size={24} color="#ffffff" strokeWidth={3} />
     </AnimatedPressable>
   );
 }
