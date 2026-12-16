@@ -2,6 +2,48 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Key-prop warning FOUND AND FIXED, via the expanded LogBox stack trace Darren sent (2026-12-15, same evening)
+
+Closes out the item flagged across the last several entries as
+unresolved despite three independent automated sweeps -- all three
+sweeps were correct that there was no literal missing `key=` anywhere in
+the codebase, which is exactly why static analysis alone couldn't find
+this one.
+
+Darren tapped the warning banner (not its X) and sent the expanded
+LogBox view, which named the real culprit directly: "Check the render
+method of `ScrollView`. It was passed a child from AccountScreen" ->
+`account-screen.tsx` line 417-418, `visibleLinks.map((link) => (<View
+key={link.invite_code} ...`.
+
+**Real cause: not a missing key, a non-unique one.** `invite_code` WAS
+present as a key on every item -- but `healthcare-ai-main`'s own
+CLAUDE.md documents a known, real backend data-quality issue: a patient
+can end up with duplicate `clinician_links` rows (see that repo's "A1C
+sync mismatch" follow-up entry, "Cleanup needed on Darren's data...
+there are now two duplicate accepted clinician_links rows for his own
+account"), and depending on how a given row was created, `invite_code`
+itself can come back empty/null rather than a real generated code. Two
+`visibleLinks` entries sharing the same key value (whether a duplicated
+real code or two empty ones) is exactly what produces this specific
+warning -- React's message for a non-unique key is textually identical to
+its message for a missing one, which is why grepping for "no key=" came
+up empty three times: the key was there, it just wasn't unique for every
+item.
+
+**Fixed**: the map now also takes the array `index` and keys on
+`` `${link.invite_code || 'link'}-${index}` `` -- guarantees a unique key
+per rendered item regardless of what the backend returns, without
+needing the underlying duplicate-row data cleaned up first (that cleanup
+is still a separate, real to-do flagged in the backend repo's own
+CLAUDE.md, unrelated to this client-side fix).
+
+`npx tsc --noEmit` clean. Not yet clicked through live -- worth Darren
+confirming the warning doesn't resurface on Account (especially since
+his own account is a known case with duplicate clinician_links rows per
+the backend notes above, making this exactly the account most likely to
+have exercised the bug).
+
 ## Real "Unauthenticated" bug found and fixed (concurrent SecureStore-read race); card-border pass completed everywhere (2026-12-15, same evening, Darren's Dashboard screenshot)
 
 Darren's screenshot: Dashboard showing a raw red "Unauthenticated" line

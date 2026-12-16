@@ -414,8 +414,24 @@ export default function AccountScreen() {
           {visibleLinks.length === 0 ? (
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No clinician connections yet.</Text>
           ) : (
-            visibleLinks.map((link) => (
-              <View key={link.invite_code} style={[styles.linkRow, { backgroundColor: colors.backgroundElement }]}>
+            // Keyed on invite_code + index together, not invite_code alone,
+            // 2026-12-15 (found via the expanded LogBox stack trace Darren
+            // sent -- "Check the render method of ScrollView. It was
+            // passed a child from AccountScreen" pointing right at this
+            // map). Real, confirmed cause: the backend has a known,
+            // documented data-quality issue where a patient can end up
+            // with duplicate clinician_links rows (see
+            // healthcare-ai-main's own CLAUDE.md, "Cleanup needed on
+            // Darren's data... two duplicate accepted clinician_links
+            // rows for his own account") -- and depending on how a given
+            // row was created, invite_code itself can come back empty/
+            // null rather than a real generated code. Either way, two
+            // visibleLinks entries can share the same key value under
+            // invite_code alone. Appending the array index guarantees a
+            // unique key regardless of what the backend returns, without
+            // needing a backend data cleanup first.
+            visibleLinks.map((link, index) => (
+              <View key={`${link.invite_code || 'link'}-${index}`} style={[styles.linkRow, { backgroundColor: colors.backgroundElement }]}>
                 <View style={styles.linkInfo}>
                   <Text style={[styles.linkPractice, { color: colors.text }]}>{link.practice_name}</Text>
                   {!!link.clinician_label && (
