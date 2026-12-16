@@ -2,6 +2,44 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Follow-up to the Voice Chat chimes: "go ahead" was routing through the earpiece, not the speaker (2026-12-16, same thread)
+
+Darren, live, right after the chimes above shipped: "while Iris is
+hanging up, I hear the chime through the speakerphone, but the initial
+chime... is coming through the earpiece. It's 2 separate volume
+controls." Real, confirmed bug, not a misperception -- and the same
+root-cause family this file's own earlier entries already fought for
+Iris's spoken replies (the "sounds way too quiet... going through the
+earpiece instead of speakerphone" fix, 2026-12-15).
+
+**Cause**: `startListening` fired `playStartListeningChime()` and then
+called `ExpoSpeechRecognitionModule.start()` essentially in the same
+tick. `start()` configures its own recording AVAudioSession on iOS --
+exactly the same route-reset this file's own header comment already
+documents for playback -- and since starting an audio player and its
+sound actually coming out of the hardware aren't the same instant, the
+recognition module's session setup could steal the route back before
+the chime had genuinely finished sounding. The "closing" chime never
+had this problem, since nothing calls `recognition.start()` after it --
+which is exactly why Darren heard one through the speaker and the other
+through the earpiece.
+
+**Fixed, two parts**:
+- `chime.ts`'s `playChime` now returns a promise that resolves once
+  playback has GENUINELY finished (via the same `playbackStatusUpdate`/
+  `didJustFinish` listener already used elsewhere in this app for TTS
+  playback), instead of firing and forgetting.
+- `startListening` (now `async`) re-forces the speaker route
+  immediately before the chime (not relying on whatever route happened
+  to already be active -- same "re-apply before every playback"
+  discipline the TTS path already follows), then genuinely `await`s the
+  chime's playback-finished promise BEFORE calling
+  `ExpoSpeechRecognitionModule.start()` at all -- so the chime is
+  guaranteed to have already finished sounding, in the speaker route,
+  before anything gets a chance to reset it out from under it.
+
+`npx tsc --noEmit` clean. Not yet live-confirmed by Darren.
+
 ## Voice Chat chimes: never existed on mobile, now built from scratch (2026-12-16)
 
 Darren: "the chime in / chime out for talking to or closing out Iris is
