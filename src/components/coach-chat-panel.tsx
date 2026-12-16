@@ -10,6 +10,33 @@
 // "tapping it navigates to the full screen" was an honest, flagged
 // scope cut, not an oversight, and it's being closed now as its own
 // real, deliberate piece of work.
+//
+// Full parity audit against web's real CoachChatPanel.tsx, 2026-12-16
+// (eleventh and final page in the page-by-page series). This panel
+// was already extremely mature -- the full Voice Chat system (real
+// STT, sentence-chunked Polly TTS, speaker-forcing audio session
+// fixes) closely mirrors web's own heavily-iterated implementation,
+// confirmed by reading useVoiceChat.ts in full. One real gap found:
+// web short-circuits BEFORE calling the backend once the daily chat
+// cap is already known to be hit client-side (`chatUsage.used >=
+// chatUsage.cap`), showing a friendly "come back tomorrow" message
+// instead of spending a real LLM round trip just to get the same
+// answer back as an error. Mobile already fetches and displays the
+// same usage count but never checked it before sending -- a message
+// sent after the cap was reached would just surface whatever raw
+// error the backend happened to return. Added the same short-circuit,
+// same message wording, disabling both the Send button and Voice
+// Chat once the known count is at or past the cap.
+//
+// Deliberately NOT ported in this pass: web's separate manual-
+// dictation mic (a plain "fill the text box, don't auto-send" speech
+// button, distinct from the full Voice Chat conversation mode) --
+// mobile only has the fuller Voice Chat experience. A real, flagged
+// gap, not an oversight; scoped out here because building it well
+// means real new native-audio wiring (its own silence-timer and
+// auto-punctuation call, per web's own multi-session history on this
+// exact feature) that can't be properly verified without a device in
+// hand, unlike the text/logic-only fixes in the rest of this series.
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
@@ -268,6 +295,10 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+  const usageRef = useRef<UsageResponse | null>(null);
+  useEffect(() => {
+    usageRef.current = usage;
+  }, [usage]);
 
   useEffect(() => {
     apiGet<UsageResponse>('/api/chatbot/usage-today')
@@ -286,6 +317,19 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
       const nextMessages = [...messagesRef.current, userMessage];
       setMessages(nextMessages);
       scrollToEnd();
+
+      // Real daily chat cap, same gate web applies BEFORE calling the
+      // backend -- once the cap is already known to be hit, there's no
+      // reason to spend a real LLM round trip just to get the same
+      // answer back as an error. Same message wording as web's own
+      // coachDailyCapReachedMessage.
+      const liveUsage = usageRef.current;
+      if (liveUsage && liveUsage.used >= liveUsage.cap) {
+        const capText = `You've used all ${liveUsage.cap} of today's chats with me. I'll be ready to help again once your count resets at midnight -- feel free to come back tomorrow!`;
+        setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: capText }]);
+        scrollToEnd();
+        return capText;
+      }
       // LATENCY FIX 2026-12-16 (Darren: trying to close the gap between
       // speaking to Iris and a reply appearing). This used to `await`
       // refetchLanguage() here -- a full extra network round trip

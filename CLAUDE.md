@@ -2,6 +2,66 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Ask Iris / My Coach parity audit against web (eleventh and final page in the series) -- 1 real gap closed (2026-12-16)
+
+Same methodology as the ten prior pages, closing out the full
+page-by-page parity series. This panel was already extremely mature --
+`useVoiceChat.ts`'s real STT, sentence-chunked Polly TTS, and
+speaker-forcing audio-session fixes closely mirror web's own heavily-
+iterated `CoachChatPanel.tsx` implementation (confirmed by reading
+both in full), and the typing-dots/message-entrance animations/Keep
+Listening wording were all already addressed in earlier passes today.
+
+One real gap found: web short-circuits BEFORE ever calling the
+backend once the daily chat cap is already known to be hit client-side
+(`chatUsage.used >= chatUsage.cap`) -- shows a friendly "you've used
+all your chats today, come back tomorrow" message instead of spending
+a real LLM round trip just to get the same answer back as a raw
+error. Mobile already fetched and displayed the same usage count
+(`{used} of {cap} messages today`) but never checked it before
+sending -- a message sent after the cap was reached would surface
+whatever raw error the backend happened to return instead. Added the
+same short-circuit inside `sendText` (the one call path both typed
+messages and Voice Chat turns funnel through), same message wording
+as web's `coachDailyCapReachedMessage`, via a `usageRef` so the check
+always reads the live count without re-creating the callback.
+**Deliberately NOT added**: disabling the Send button or input once
+capped -- confirmed web itself doesn't do that either (the cap check
+only lives inside the send handler, not as a UI-disabled state), so
+matching that is the real parity target, not inventing a stricter UX
+web doesn't have.
+
+**Deliberately NOT ported in this pass**: web's separate manual-
+dictation mic (a plain "fill the text box, don't auto-send" speech
+button, distinct from the full Voice Chat conversation mode) -- mobile
+only has the fuller Voice Chat experience. A real, flagged gap, not an
+oversight; scoped out because building it well means genuinely new
+native-audio wiring (its own silence-timer and auto-punctuation call,
+per web's own multi-session history on this exact feature) that can't
+be properly verified without a physical device in hand, unlike the
+text/logic-only fixes that made up the rest of this series.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device.
+
+**This closes the full page-by-page parity series** (Activity Log,
+Food Log, Blood Pressure, Sleep Tracking, Charts & Metrics, Daily
+Progress, Dashboard, My Documents, Account Management, Insights, Ask
+Iris/My Coach -- all 11 pages read in full against web and compared).
+Real gaps closed across the series, in addition to the many graphics/
+animation/spacing passes done the same day: date navigation on Food
+Log, edit-in-place on Food Log/Blood Pressure/Sleep Tracking, real
+biomarker cross-logging on My Documents, headline values + a real
+grouped bar chart on Charts & Metrics, a calendar launcher + a real
+runtime-crash bug on Dashboard, a progress bar relocated and
+redesigned on Daily Progress, DOB editability on Account Management,
+a header/unread-badge/card-metadata pass on Insights, and this daily-
+cap guard on Ask Iris. The manual-dictation-mic gap (Ask Iris) and the
+full theme/text-size system (flagged earlier the same day, a
+cross-cutting undertaking on the scale of the still-deferred Spanish
+i18n pass) remain the two largest known gaps left, both explicitly
+flagged rather than silently skipped.
+
 ## Full Insights parity audit against web (tenth of the page-by-page series) -- 3 real gaps closed (2026-12-16)
 
 Same methodology as the nine prior pages. This screen was already
