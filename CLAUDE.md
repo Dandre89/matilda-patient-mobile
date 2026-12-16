@@ -2,6 +2,28 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Login screen: fixed stacked double-padding squeezing input width (2026-12-16, same day as the parity pass above)
+
+Darren, live, right after the parity pass: "the previous screen looked
+better... maybe because it's truncating the username... widen the
+boxes." Real cause: the new card added its own `paddingHorizontal` on
+top of `scrollContent`'s, stacking two full padding layers
+(`Spacing.four` + `Spacing.five` = 56px per side, 112px total) before
+the input's own internal padding even started -- confirmed as a real
+regression against the rest of this app's convention, not a design
+choice: every other screen's own scroll container is a single padding
+layer (`account-screen.tsx`'s `scrollContent: { padding: Spacing.three
+}`, no second card layer stacked on top).
+
+**Fixed**: `scrollContent` dropped to `Spacing.three` horizontal
+(matching the rest of the app), and the card's own horizontal padding
+cut to `Spacing.two` rather than a second full layer -- the input boxes
+get real width back. Vertical padding on the card (`Spacing.five`) was
+untouched; that wasn't the complaint and keeps the card from feeling
+cramped top-to-bottom.
+
+`npx tsc --noEmit` clean. Not yet live-confirmed by Darren.
+
 ## Login screen: real parity pass against web's Login.tsx (2026-12-16)
 
 Darren, standalone request: "the login screen is not in parity with the
