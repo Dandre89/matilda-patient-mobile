@@ -2,6 +2,35 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full Blood Pressure parity audit against web (third of the page-by-page series) -- 4 real gaps closed (2026-12-16)
+
+Same methodology as Activity Log/Food Log. This screen was already in
+good shape (trend chart + CSV export both built in an earlier pass),
+so the gap list was shorter -- four real items, all closed:
+
+1. **No edit, only delete.** Added an edit (pencil) button per history
+   row, reopening the log form pre-filled (`openForm(reading)`).
+   `submit()` now upserts via the backend's own (user, measured_at)
+   key and, when editing moved the date/time to a different key,
+   deletes the stale original row afterward -- same dedup logic as
+   web's own `handleSaveLog`.
+2. **The add form always stamped "now," no way to log a reading for an
+   earlier date/time** -- real gap, since a backfilled reading simply
+   couldn't be entered. Added date/time fields to the form. One
+   deliberate choice: web's are native `<input type="date"/"time">`;
+   there's no date/time-picker dependency anywhere in this app yet
+   (confirmed by grep), so these are plain text fields in the same
+   YYYY-MM-DD/HH:MM format web's own inputs store, rather than
+   introducing a new native module for one screen.
+3. **Pulse never shown on the latest-reading card**, only in the
+   history rows below -- added to the card's meta line.
+4. **Notes were captured on entry but never displayed anywhere.**
+   Added to each history row (italic, 2-line clamp) and a plain empty
+   state ("No readings recorded.") for when the list is empty.
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device.
+
 ## Full Food Log parity audit against web (second of the page-by-page series) -- real gaps found and closed (2026-12-16)
 
 Same methodology as Activity Log (read web's complete `FoodLog.tsx`

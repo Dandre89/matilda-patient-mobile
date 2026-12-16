@@ -22,6 +22,23 @@
 // undefined -- Android's windowSoftInputMode already resizes the screen
 // by default, so 'padding' there would double-shift the content).
 
+// Full parity audit against web's real BloodPressure.tsx, 2026-12-16
+// (third page in the page-by-page series). This screen was already in
+// good shape (trend chart + CSV export both built in an earlier pass),
+// but four real gaps remained: (1) no edit -- only delete, web has a
+// real Edit2 icon per row that reopens the form pre-filled; (2) the
+// add form always stamped "now" with no way to log a reading for an
+// earlier date/time, so a backfilled reading couldn't be entered at
+// all; (3) the latest-reading card never showed pulse, even though
+// it's logged and shown in the history; (4) notes were captured on
+// entry but never displayed anywhere. All four closed below. One
+// deliberate choice, not a silent gap: web's date/time fields are
+// native HTML <input type="date"/"time">; there's no date/time-picker
+// dependency anywhere in this app yet (confirmed by grep), so these
+// use plain text fields in the same YYYY-MM-DD/HH:MM format web's own
+// inputs store, rather than introducing a new native module for one
+// screen -- flaggable later if Darren wants a real native picker.
+
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
@@ -39,7 +56,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Polyline, Circle, Line as SvgLine } from 'react-native-svg';
-import { Plus, Trash2, X, HeartPulse, Download } from 'lucide-react-native';
+import { Plus, Trash2, X, HeartPulse, Download, Pencil } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
@@ -68,6 +85,28 @@ function classify(systolic: number, diastolic: number) {
   if (systolic >= 130 || diastolic >= 80) return { label: 'High (Stage 1)', color: '#ff9800' };
   if (systolic >= 120) return { label: 'Elevated', color: '#ff9800' };
   return { label: 'Normal', color: '#4caf50' };
+}
+
+// Same date/time-input shape as web's own BloodPressure.tsx
+// toDateInput/toTimeInput/emptyForm -- YYYY-MM-DD and 24h HH:MM,
+// defaulting to right now for a fresh reading.
+function toDateInput(iso: string): string {
+  return new Date(iso).toISOString().split('T')[0];
+}
+function toTimeInput(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function emptyForm() {
+  const now = new Date();
+  return {
+    date: now.toISOString().split('T')[0],
+    time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+    systolic: '',
+    diastolic: '',
+    pulse: '',
+    notes: '',
+  };
 }
 
 // Hand-rolled dual-line SVG trend chart -- same 14-point window, same
@@ -119,7 +158,13 @@ export default function BloodPressureScreen() {
   const [readings, setReadings] = useState<BpReading[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState({ systolic: '', diastolic: '', pulse: '', notes: '' });
+  // Set when the form was opened to edit an existing reading rather
+  // than log a new one -- submit() upserts on (user, measured_at) via
+  // the same backend endpoint, then cleans up the original row if the
+  // edited date/time moved it to a different key (same dedup logic as
+  // web's own handleSaveLog).
+  const [editingReading, setEditingReading] = useState<BpReading | null>(null);
+  const [form, setForm] = useState(emptyForm());
 
   const load = useCallback(() => {
     return apiGet<Envelope<BpReading[]>>('/api/blood-pressure/log')
@@ -131,20 +176,51 @@ export default function BloodPressureScreen() {
     load().finally(() => setIsLoading(false));
   }, [load]);
 
+  const openForm = (reading?: BpReading) => {
+    if (reading) {
+      setEditingReading(reading);
+      setForm({
+        date: toDateInput(reading.measured_at),
+        time: toTimeInput(reading.measured_at),
+        systolic: String(reading.systolic),
+        diastolic: String(reading.diastolic),
+        pulse: reading.pulse != null ? String(reading.pulse) : '',
+        notes: reading.notes ?? '',
+      });
+    } else {
+      setEditingReading(null);
+      setForm(emptyForm());
+    }
+    setFormOpen(true);
+  };
+
   const submit = async () => {
     const systolic = Number(form.systolic);
     const diastolic = Number(form.diastolic);
     if (!systolic || !diastolic) return;
+    const measuredAt = new Date(`${form.date}T${form.time}`);
+    if (isNaN(measuredAt.getTime())) return;
+    const wasEditing = !!editingReading;
     try {
       await apiPost('/api/blood-pressure/log', {
-        measuredAt: new Date().toISOString(),
+        measuredAt: measuredAt.toISOString(),
         systolic,
         diastolic,
         pulse: form.pulse ? Number(form.pulse) : null,
         notes: form.notes.trim() || null,
       });
+      // The backend upserts on (user, measured_at) -- if editing also
+      // changed the date/time, that's a different key, so the save
+      // above just inserted a new row rather than replacing the
+      // original. Clean up the old one so editing the timestamp
+      // doesn't leave a stale duplicate reading behind. Same dedup
+      // logic as web's own handleSaveLog.
+      if (wasEditing && editingReading && editingReading.measured_at !== measuredAt.toISOString()) {
+        await apiFetch(`/api/blood-pressure/log/${editingReading.id}`, { method: 'DELETE' }).catch(() => {});
+      }
       setFormOpen(false);
-      setForm({ systolic: '', diastolic: '', pulse: '', notes: '' });
+      setEditingReading(null);
+      setForm(emptyForm());
       load();
     } catch {
       // Fail soft -- modal stays open, form isn't lost.
@@ -222,6 +298,10 @@ export default function BloodPressureScreen() {
               <Text style={[styles.latestCategory, { color: classify(latest.systolic, latest.diastolic).color }]}>
                 {classify(latest.systolic, latest.diastolic).label}
               </Text>
+              <Text style={[styles.latestMeta, { color: colors.textSecondary }]}>
+                {latest.pulse ? `${latest.pulse} bpm · ` : ''}
+                {new Date(latest.measured_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+              </Text>
             </View>
           ) : (
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No readings logged yet.</Text>
@@ -252,11 +332,14 @@ export default function BloodPressureScreen() {
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>History</Text>
-            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={() => setFormOpen(true)}>
+            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={() => openForm()}>
               <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
           </View>
 
+          {readings.length === 0 && (
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No readings recorded.</Text>
+          )}
           {readings.map((r) => {
             const cat = classify(r.systolic, r.diastolic);
             return (
@@ -268,10 +351,18 @@ export default function BloodPressureScreen() {
                   <Text style={[styles.entryDate, { color: colors.textSecondary }]}>
                     {new Date(r.measured_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                   </Text>
+                  {!!r.notes && (
+                    <Text style={[styles.entryNotes, { color: colors.textSecondary }]} numberOfLines={2}>{r.notes}</Text>
+                  )}
                 </View>
-                <Pressable onPress={() => deleteReading(r.id)} hitSlop={8}>
-                  <Trash2 size={18} color={colors.textSecondary} />
-                </Pressable>
+                <View style={styles.entryActions}>
+                  <Pressable onPress={() => openForm(r)} hitSlop={8}>
+                    <Pencil size={16} color={colors.textSecondary} />
+                  </Pressable>
+                  <Pressable onPress={() => deleteReading(r.id)} hitSlop={8}>
+                    <Trash2 size={18} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
               </View>
             );
           })}
@@ -285,10 +376,26 @@ export default function BloodPressureScreen() {
         >
           <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Log Blood Pressure</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{editingReading ? 'Edit Reading' : 'Log Blood Pressure'}</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
                 <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
+            </View>
+            <View style={styles.formRow}>
+              <TextInput
+                style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.textSecondary}
+                value={form.date}
+                onChangeText={(v) => setForm((f) => ({ ...f, date: v }))}
+              />
+              <TextInput
+                style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                placeholder="HH:MM"
+                placeholderTextColor={colors.textSecondary}
+                value={form.time}
+                onChangeText={(v) => setForm((f) => ({ ...f, time: v }))}
+              />
             </View>
             <View style={styles.formRow}>
               <TextInput
@@ -328,7 +435,7 @@ export default function BloodPressureScreen() {
               onPress={submit}
               disabled={!form.systolic || !form.diastolic}
             >
-              <Text style={styles.saveButtonText}>Save Reading</Text>
+              <Text style={styles.saveButtonText}>{editingReading ? 'Save Changes' : 'Save Reading'}</Text>
             </Pressable>
           </View>
         </KeyboardAvoidingView>
@@ -347,6 +454,7 @@ const styles = StyleSheet.create({
   latestValue: { fontSize: 28, fontWeight: '700' },
   latestUnit: { fontSize: 14, fontWeight: '500' },
   latestCategory: { fontSize: 13, fontWeight: '700' },
+  latestMeta: { fontSize: 12, marginTop: 2 },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
   chartCard: { borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two },
   exportButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -362,6 +470,8 @@ const styles = StyleSheet.create({
   entryInfo: { flex: 1 },
   entryValue: { fontSize: 14.5, fontWeight: '600' },
   entryDate: { fontSize: 12.5, marginTop: 4 },
+  entryNotes: { fontSize: 12, marginTop: 4, fontStyle: 'italic' },
+  entryActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, gap: Spacing.two },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
