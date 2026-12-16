@@ -2,6 +2,54 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Full My Documents parity audit against web (eighth of the page-by-page series) -- real cross-logging gap closed (2026-12-16)
+
+Same methodology as the seven prior pages. Mobile's manual-entry form
+(title/type/date/provider/summary, edit, delete, move-category,
+real cross-session download) was already solid and ahead of web in
+one way (a freely-editable title and summary; web hardcodes the title
+to "Manual Lab Entry" with no way to change it). But reading web's
+real `handleManualSave` in full surfaced a materially different
+behavior mobile's plain free-text summary field could never produce:
+web's ONLY manual-entry path isn't actually free text at all -- it's
+a structured biomarker picker (`AVAILABLE_MARKERS`: glucose, A1c,
+total/LDL/HDL cholesterol, triglycerides, blood pressure, weight,
+BMI, sleep duration), and entering glucose or A1c through it ALSO
+writes a real glucose/A1c log entry (`addReading`/`addA1cReading`),
+not just document metadata. Someone logging a lab result through My
+Documents on mobile would never see it reflected in their glucose/A1c
+history at all -- a real, material gap, not cosmetic.
+
+**Fixed, layered onto mobile's existing form rather than replacing it
+outright**: ported `AVAILABLE_MARKERS` + `buildMarkerSummary`
+verbatim, added a "Log Biomarkers" section (tap to add a marker, a
+value input per selected marker, a weight-unit toggle, a remove
+button -- same interaction shape as web's add-marker dropdown + rows,
+just chip-based instead of a `<select>`). `submit()` now POSTs a real
+`/api/blood-glucose` and/or `/api/a1c` entry when those specific
+markers are present, and when any marker is selected the summary is
+auto-built from them on save (same always-overwrite behavior web's
+own manual-entry path has for this case) -- mobile's title/summary
+fields stay freely editable the rest of the time, since that's a
+real, useful difference from web worth keeping, not something to
+remove for parity's own sake.
+
+Also converted the form modal to a `ScrollView` (was a plain `View`,
+no internal scroll) since the new marker section can push total
+content height past what fits on a smaller phone -- same
+`maxHeight: '85%'` pattern Sleep Tracking's own modal already
+established; moved the lost inter-field spacing from a parent `gap`
+onto each input's own `marginBottom`, matching that same file's
+convention.
+
+PDF/file-upload extraction (`pdfjs-dist`, browser-only) remains
+out of scope, same already-documented reason as before (needs
+`expo-document-picker`, a native module not in the current dev
+build -- would require another full EAS build-and-install cycle).
+
+Verified: `npx tsc --noEmit` clean. Not yet clicked through live on
+device.
+
 ## Full Dashboard parity audit against web (seventh of the page-by-page series) -- 1 real gap closed, 1 real runtime bug caught (2026-12-16)
 
 Same methodology as the six prior pages. This screen had already been

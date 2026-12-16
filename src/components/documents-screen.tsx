@@ -10,6 +10,26 @@
 // cycle before anything else in this pass could even be tested. Flagged
 // in CLAUDE.md as the next real gap to close, not silently dropped.
 //
+// Full parity audit against web's real MyDocuments.tsx, 2026-12-16
+// (eighth page in the page-by-page series). Real gap found and closed:
+// web's ONLY manual-entry path isn't a free-text summary form at all --
+// it's a structured biomarker picker (AVAILABLE_MARKERS: glucose, A1c,
+// cholesterol panel, blood pressure, weight, BMI, sleep), and entering
+// glucose or A1c through it ALSO creates a real glucose/A1c log entry
+// (handleManualSave calls addReading/addA1cReading), not just document
+// metadata -- a materially different behavior from what mobile's
+// plain free-text summary field could ever produce. Added the marker
+// picker + the same glucose/A1c cross-logging side effect, layered
+// onto mobile's existing form rather than replacing it outright:
+// mobile's title/summary fields stay freely editable (a real, useful
+// divergence from web, which hardcodes the title to "Manual Lab
+// Entry" with no way to customize it) -- but when one or more markers
+// are selected, the summary is auto-built from them on save
+// (buildMarkerSummary, ported verbatim, same "literal restatement,
+// never an estimate" discipline), same as web's own always-overwrite
+// behavior for this path. PDF/file-upload extraction (pdfjs-dist,
+// browser-only) remains out of scope, same reason as above.
+//
 // Download works with what's already installed: expo-file-system (a
 // dependency since the very first scaffold, already compiled into the
 // dev client) can fetch the authenticated endpoint with a Bearer header
@@ -83,6 +103,32 @@ const TYPE_COLORS: Record<HealthRecord['recordType'], string> = {
   report: '#ff9800',
 };
 
+// Ported verbatim from web's own AVAILABLE_MARKERS / buildMarkerSummary
+// -- same ids/labels/units, backing the "Log Biomarkers" section below.
+const AVAILABLE_MARKERS: { id: string; label: string; unit: string }[] = [
+  { id: 'glucose', label: 'Fasting Glucose', unit: 'mg/dL' },
+  { id: 'a1c', label: 'HbA1c', unit: '%' },
+  { id: 'totalCholesterol', label: 'Total Cholesterol', unit: 'mg/dL' },
+  { id: 'ldl', label: 'LDL Cholesterol', unit: 'mg/dL' },
+  { id: 'hdl', label: 'HDL Cholesterol', unit: 'mg/dL' },
+  { id: 'triglycerides', label: 'Triglycerides', unit: 'mg/dL' },
+  { id: 'bloodPressure', label: 'Blood Pressure', unit: 'mmHg' },
+  { id: 'weight', label: 'Weight', unit: '' },
+  { id: 'bmi', label: 'BMI', unit: '' },
+  { id: 'sleep', label: 'Sleep Duration', unit: 'hours' },
+];
+
+function buildMarkerSummary(healthcareData: Record<string, any>): string | undefined {
+  const parts: string[] = [];
+  AVAILABLE_MARKERS.forEach(({ id, label, unit }) => {
+    const val = healthcareData[id];
+    if (val === undefined || val === null || val === '') return;
+    const unitSuffix = id === 'weight' || !unit ? '' : ` ${unit}`;
+    parts.push(`${label}: ${val}${unitSuffix}`);
+  });
+  return parts.length > 0 ? parts.join(', ') : undefined;
+}
+
 export default function DocumentsScreen() {
   const scheme = useColorScheme() ?? 'dark';
   const colors = Colors[scheme];
@@ -109,6 +155,12 @@ export default function DocumentsScreen() {
     provider: '',
     summary: '',
   });
+  // Structured biomarker entry, mirroring web's own Manual Target
+  // Addition section -- see top-of-file comment. Glucose/A1c markers
+  // here also create a real log entry, not just document metadata.
+  const [selectedMarkerIds, setSelectedMarkerIds] = useState<string[]>([]);
+  const [markerValues, setMarkerValues] = useState<Record<string, string>>({});
+  const [weightUnit, setWeightUnit] = useState<'lbs' | 'kg' | 'stone'>('lbs');
 
   const load = useCallback(() => {
     return apiGet<Envelope<HealthRecord[]>>('/api/health-records')
@@ -129,6 +181,9 @@ export default function DocumentsScreen() {
       provider: '',
       summary: '',
     });
+    setSelectedMarkerIds([]);
+    setMarkerValues({});
+    setWeightUnit('lbs');
     setFormOpen(true);
   };
 
@@ -141,17 +196,45 @@ export default function DocumentsScreen() {
       provider: r.provider || '',
       summary: r.summary || '',
     });
+    setSelectedMarkerIds([]);
+    setMarkerValues({});
+    setWeightUnit('lbs');
     setFormOpen(true);
   };
 
   const submit = async () => {
     if (!form.title.trim() || !form.recordDate) return;
+
+    // Biomarker side effects -- same as web's handleManualSave: logging
+    // glucose or A1c through this form also writes a real reading,
+    // not just document metadata.
+    if (selectedMarkerIds.includes('glucose') && markerValues.glucose) {
+      apiPost('/api/blood-glucose', { value: parseFloat(markerValues.glucose), type: 'fasting' }).catch(() => {});
+    }
+    if (selectedMarkerIds.includes('a1c') && markerValues.a1c) {
+      apiPost('/api/a1c', { date: form.recordDate, value: parseFloat(markerValues.a1c) }).catch(() => {});
+    }
+
+    let summary = form.summary.trim() || null;
+    if (selectedMarkerIds.length > 0) {
+      const healthcareData: Record<string, any> = {};
+      selectedMarkerIds.forEach((id) => {
+        const val = markerValues[id];
+        if (val === undefined || val === '') return;
+        healthcareData[id] = id === 'weight' ? `${val} ${weightUnit}` : (isNaN(parseFloat(val)) ? val : parseFloat(val));
+      });
+      // Same always-overwrite behavior as web's own manual-entry path
+      // when markers are present -- a literal restatement of exactly
+      // what was entered, never an estimate.
+      summary = buildMarkerSummary(healthcareData) ?? summary;
+    }
+
     const body = {
       title: form.title.trim(),
       recordType: form.recordType,
       recordDate: form.recordDate,
       provider: form.provider.trim() || null,
-      summary: form.summary.trim() || null,
+      summary,
     };
     try {
       if (editingId) {
@@ -311,7 +394,7 @@ export default function DocumentsScreen() {
           style={styles.modalOverlay}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
+          <ScrollView showsVerticalScrollIndicator={false} style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>{editingId ? 'Edit Record' : 'New Record'}</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
@@ -325,7 +408,7 @@ export default function DocumentsScreen() {
               value={form.title}
               onChangeText={(v) => setForm((f) => ({ ...f, title: v }))}
             />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeRow} style={styles.typeRowScroll}>
               {CATEGORIES.filter((c) => c.id !== 'all').map((cat) => {
                 const active = form.recordType === cat.id;
                 return (
@@ -358,12 +441,75 @@ export default function DocumentsScreen() {
             />
             <TextInput
               style={[styles.input, styles.inputMultiline, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Summary (optional)"
+              placeholder="Summary (optional -- auto-filled from markers below if any are added)"
               placeholderTextColor={colors.textSecondary}
               value={form.summary}
               onChangeText={(v) => setForm((f) => ({ ...f, summary: v }))}
               multiline
             />
+
+            {/* Log Biomarkers -- ported from web's "Add Target Markers"
+                section. Picking Glucose or A1c here also writes a real
+                reading, not just document metadata -- see submit(). */}
+            <View style={[styles.markerSection, { borderColor: colors.cardBorder }]}>
+              <Text style={[styles.markerSectionLabel, { color: colors.accent }]}>Log Biomarkers</Text>
+              {AVAILABLE_MARKERS.filter((m) => !selectedMarkerIds.includes(m.id)).length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.markerAddRow}>
+                  {AVAILABLE_MARKERS.filter((m) => !selectedMarkerIds.includes(m.id)).map((m) => (
+                    <Pressable
+                      key={m.id}
+                      style={[styles.markerAddChip, { borderColor: colors.backgroundSelected, backgroundColor: colors.backgroundElement }]}
+                      onPress={() => setSelectedMarkerIds((prev) => [...prev, m.id])}
+                    >
+                      <Plus size={13} color={colors.accent} />
+                      <Text style={[styles.markerAddChipText, { color: colors.text }]}>{m.label}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              )}
+              {selectedMarkerIds.map((id) => {
+                const markerDef = AVAILABLE_MARKERS.find((m) => m.id === id)!;
+                return (
+                  <View key={id} style={styles.markerValueRow}>
+                    <Text style={[styles.markerValueLabel, { color: colors.textSecondary }]}>
+                      {markerDef.label}{id !== 'weight' && markerDef.unit ? ` (${markerDef.unit})` : ''}
+                    </Text>
+                    <View style={styles.markerValueInputRow}>
+                      <TextInput
+                        style={[styles.input, styles.markerValueInput, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+                        placeholder={id === 'bloodPressure' ? '120/80' : '0'}
+                        placeholderTextColor={colors.textSecondary}
+                        keyboardType={id === 'bloodPressure' ? 'default' : 'decimal-pad'}
+                        value={markerValues[id] ?? ''}
+                        onChangeText={(v) => setMarkerValues((prev) => ({ ...prev, [id]: v }))}
+                      />
+                      {id === 'weight' && (
+                        <Pressable
+                          style={[styles.weightUnitChip, { backgroundColor: colors.backgroundSelected }]}
+                          onPress={() => setWeightUnit((u) => (u === 'lbs' ? 'kg' : u === 'kg' ? 'stone' : 'lbs'))}
+                        >
+                          <Text style={[styles.weightUnitChipText, { color: colors.text }]}>{weightUnit}</Text>
+                        </Pressable>
+                      )}
+                      <Pressable
+                        hitSlop={8}
+                        onPress={() => {
+                          setSelectedMarkerIds((prev) => prev.filter((mId) => mId !== id));
+                          setMarkerValues((prev) => {
+                            const next = { ...prev };
+                            delete next[id];
+                            return next;
+                          });
+                        }}
+                      >
+                        <X size={18} color={colors.textSecondary} />
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+
             <Pressable
               style={[styles.saveButton, { backgroundColor: colors.accent }, !form.title.trim() && styles.saveButtonDisabled]}
               onPress={submit}
@@ -371,7 +517,7 @@ export default function DocumentsScreen() {
             >
               <Text style={styles.saveButtonText}>{editingId ? 'Save Changes' : 'Add Record'}</Text>
             </Pressable>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </View>
@@ -403,15 +549,27 @@ const styles = StyleSheet.create({
   moveChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   moveChipText: { fontSize: 11.5, fontWeight: '600' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, gap: Spacing.two },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
+  modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1.5, padding: Spacing.four, maxHeight: '85%' },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.two },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   modalTitle: { fontSize: 17, fontWeight: '700' },
-  input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 15 },
+  input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 15, marginBottom: Spacing.two },
   inputMultiline: { minHeight: 70, textAlignVertical: 'top' },
   typeRow: { gap: Spacing.two, paddingVertical: 2 },
+  typeRowScroll: { marginBottom: Spacing.two },
   typeChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   typeChipLabel: { fontSize: 12.5, fontWeight: '600' },
+  markerSection: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, padding: Spacing.three, marginBottom: Spacing.two, gap: Spacing.two },
+  markerSectionLabel: { fontSize: 13, fontWeight: '700' },
+  markerAddRow: { gap: 6, paddingVertical: 2 },
+  markerAddChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  markerAddChipText: { fontSize: 11.5, fontWeight: '600' },
+  markerValueRow: { gap: 4 },
+  markerValueLabel: { fontSize: 11.5, fontWeight: '600' },
+  markerValueInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  markerValueInput: { flex: 1, marginBottom: 0 },
+  weightUnitChip: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 11 },
+  weightUnitChipText: { fontSize: 12.5, fontWeight: '600' },
   saveButton: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', marginTop: Spacing.two },
   saveButtonDisabled: { opacity: 0.5 },
   saveButtonText: { color: '#06161d', fontSize: 15, fontWeight: '700' },
