@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
   rowText: { flex: 1 },
   rowLabel: { fontSize: 14.5, fontWeight: '600' },
-  rowDescription: { fontSize: 12.5, marginTop: 2 },
+  rowDescription: { fontSize: 12.5, marginTop: 5, lineHeight: 17 },
   languageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
   languagePicker: { flexDirection: 'row', gap: 6 },
   languageChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1.5 },

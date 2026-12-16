@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   entryTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   entryInfo: { flex: 1, paddingRight: Spacing.two },
   entryTitle: { fontSize: 14.5, fontWeight: '600' },
-  entryMeta: { fontSize: 12.5, marginTop: 2 },
+  entryMeta: { fontSize: 12.5, marginTop: 4 },
   entryActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   entrySummary: { fontSize: 12.5, lineHeight: 17 },
   moveRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 10 },

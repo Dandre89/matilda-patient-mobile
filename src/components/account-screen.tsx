@@ -84,6 +84,17 @@ const MESSAGE_SEVERITY_COLOR: Record<PatientClinicianMessage['severity'], string
   warning: '#ffb74d',
   alert: '#f44336',
 };
+// Real per-status colors, exact values from AccountManagement.css's own
+// .clinician-link-status--* rules -- fixed 2026-12-15, Darren's "looks a
+// little bit too plain" report. The status text was previously always
+// rendered in plain muted gray regardless of status; web actually colors
+// it (pending amber, accepted cyan, declined/revoked gray).
+const LINK_STATUS_COLOR: Record<ClinicianLink['status'], string> = {
+  pending: '#ffb74d',
+  accepted: '#00bcd4',
+  declined: '#8b9cb6',
+  revoked: '#8b9cb6',
+};
 
 export default function AccountScreen() {
   const scheme = useColorScheme() ?? 'dark';
@@ -407,10 +418,13 @@ export default function AccountScreen() {
               <View key={link.invite_code} style={[styles.linkRow, { backgroundColor: colors.backgroundElement }]}>
                 <View style={styles.linkInfo}>
                   <Text style={[styles.linkPractice, { color: colors.text }]}>{link.practice_name}</Text>
-                  <Text style={[styles.linkStatus, { color: colors.textSecondary }]}>
-                    {link.clinician_label ? `${link.clinician_label} · ` : ''}
-                    {link.status}
-                  </Text>
+                  {!!link.clinician_label && (
+                    <Text style={[styles.linkClinicianLabel, { color: colors.textSecondary }]}>{link.clinician_label}</Text>
+                  )}
+                  <View style={styles.linkStatusRow}>
+                    <View style={[styles.linkStatusDot, { backgroundColor: LINK_STATUS_COLOR[link.status] }]} />
+                    <Text style={[styles.linkStatus, { color: LINK_STATUS_COLOR[link.status] }]}>{link.status}</Text>
+                  </View>
                 </View>
                 {link.status === 'pending' ? (
                   <View style={styles.linkActions}>
@@ -506,7 +520,10 @@ const styles = StyleSheet.create({
   linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   linkInfo: { flex: 1 },
   linkPractice: { fontSize: 14, fontWeight: '700' },
-  linkStatus: { fontSize: 12, marginTop: 2, textTransform: 'capitalize' },
+  linkClinicianLabel: { fontSize: 12, marginTop: 4 },
+  linkStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  linkStatusDot: { width: 6, height: 6, borderRadius: 3 },
+  linkStatus: { fontSize: 11.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
   linkActions: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
   linkButton: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   linkButtonText: { color: '#06161d', fontSize: 12.5, fontWeight: '700' },

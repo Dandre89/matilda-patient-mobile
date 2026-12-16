@@ -183,7 +183,7 @@ export default function TwoFactorSection() {
 const styles = StyleSheet.create({
   card: { ...CardShadow, borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
   description: { fontSize: 13, lineHeight: 18 },
-  label: { fontSize: 12.5, marginTop: 2 },
+  label: { fontSize: 12.5, marginTop: 4 },
   qrWrap: { alignItems: 'center', marginVertical: 4 },
   qrCard: { backgroundColor: '#ffffff', padding: 12, borderRadius: 12 },
   secretBox: { borderRadius: 8, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },

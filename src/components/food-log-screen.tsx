@@ -569,7 +569,7 @@ const styles = StyleSheet.create({
   foodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   foodInfo: { flex: 1 },
   foodName: { fontSize: 14.5, fontWeight: '600' },
-  foodMacros: { fontSize: 12.5, marginTop: 2 },
+  foodMacros: { fontSize: 12.5, marginTop: 4 },
   savingBanner: { position: 'absolute', top: 8, alignSelf: 'center' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two, maxHeight: '85%' },

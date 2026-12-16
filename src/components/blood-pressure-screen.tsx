@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
   entryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderLeftWidth: 3, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   entryInfo: { flex: 1 },
   entryValue: { fontSize: 14.5, fontWeight: '600' },
-  entryDate: { fontSize: 12.5, marginTop: 2 },
+  entryDate: { fontSize: 12.5, marginTop: 4 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: Spacing.four, gap: Spacing.two },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.one },
