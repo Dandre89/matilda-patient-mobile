@@ -5,6 +5,18 @@
 // approach than porting the watch-specific BLE protocol work) remains
 // a real follow-up, tracked in CLAUDE.md's parity backlog.
 //
+// Existing Conditions + Medications, Matilda's Learning Progress, and
+// Messages from Clinician added 2026-12-15 (parity re-audit): all
+// three existed on web and had zero mobile equivalent -- confirmed by
+// grepping this file for each section's real heading text before
+// starting. All three are read-only GETs against endpoints that
+// already exist and need no new native module. Deliberately NOT
+// ported: web's "Reset Learning Progress" action (password-reverified
+// against Cognito, a deliberately heavyweight confirmation flow for a
+// real, if rare, destructive action) -- scoped out as its own,
+// separate piece of work rather than rushed into this pass; the
+// progress display itself is fully real either way.
+//
 // Emergency contacts share the SAME save action as the rest of the
 // profile -- the backend's updateProfile is this app's one catch-all
 // "save everything" endpoint (POST /api/user/profile, required fields
@@ -43,7 +55,35 @@ interface ClinicianLink {
   clinician_label?: string;
   status: 'pending' | 'accepted' | 'declined' | 'revoked';
 }
+interface PatientMedication {
+  id: number;
+  name: string;
+  dosage: string | null;
+  frequency: string | null;
+  status: string;
+  prescriber: string | null;
+}
+interface PatientClinicianMessage {
+  id: number;
+  message: string;
+  severity: 'info' | 'warning' | 'alert';
+  created_at: string;
+  clinician_display_name: string | null;
+  clinician_practice_name: string | null;
+}
+interface LearningProgress {
+  daysLogged: number;
+  daysRequired: number;
+  pct: number;
+  complete: boolean;
+}
 interface Envelope<T> { success: boolean; data: T }
+
+const MESSAGE_SEVERITY_COLOR: Record<PatientClinicianMessage['severity'], string> = {
+  info: '#00bcd4',
+  warning: '#ffb74d',
+  alert: '#f44336',
+};
 
 export default function AccountScreen() {
   const scheme = useColorScheme() ?? 'dark';
@@ -57,6 +97,11 @@ export default function AccountScreen() {
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', address: '' });
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [medications, setMedications] = useState<PatientMedication[]>([]);
+  const [medicationsLoading, setMedicationsLoading] = useState(true);
+  const [clinicianMessages, setClinicianMessages] = useState<PatientClinicianMessage[]>([]);
+  const [clinicianMessagesLoading, setClinicianMessagesLoading] = useState(true);
+  const [learningProgress, setLearningProgress] = useState<LearningProgress | null>(null);
 
   const normalizeContacts = (raw?: EmergencyContact[] | EmergencyContact): EmergencyContact[] => {
     if (!raw) return [];
@@ -67,7 +112,10 @@ export default function AccountScreen() {
     return Promise.allSettled([
       apiGet<ActiveUser>('/api/user/active'),
       apiGet<Envelope<ClinicianLink[]>>('/api/clinician-link/mine'),
-    ]).then(([userRes, linksRes]) => {
+      apiGet<Envelope<PatientMedication[]>>('/api/patient/medications'),
+      apiGet<Envelope<PatientClinicianMessage[]>>('/api/patient/clinician-messages'),
+      apiGet<Envelope<LearningProgress>>('/api/insights/learning-progress'),
+    ]).then(([userRes, linksRes, medsRes, messagesRes, progressRes]) => {
       if (userRes.status === 'fulfilled') {
         setUser(userRes.value);
         setForm({
@@ -79,6 +127,11 @@ export default function AccountScreen() {
         setContacts(normalizeContacts(userRes.value.emergencyContacts));
       }
       if (linksRes.status === 'fulfilled') setLinks(linksRes.value?.data ?? []);
+      if (medsRes.status === 'fulfilled') setMedications(medsRes.value?.data ?? []);
+      setMedicationsLoading(false);
+      if (messagesRes.status === 'fulfilled') setClinicianMessages(messagesRes.value?.data ?? []);
+      setClinicianMessagesLoading(false);
+      if (progressRes.status === 'fulfilled') setLearningProgress(progressRes.value?.data ?? null);
     });
   }, []);
 
@@ -210,6 +263,64 @@ export default function AccountScreen() {
             </View>
           )}
 
+          {/* Existing Conditions -- same fixed, non-dynamic list web shows
+              (AccountManagement.tsx) -- not real per-patient data, just
+              standing informational text. */}
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Existing Conditions</Text>
+          <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+            <Text style={[styles.listItem, { color: colors.text }]}>• Hypertension</Text>
+            <Text style={[styles.listItem, { color: colors.text }]}>• High Cholesterol</Text>
+            <Text style={[styles.listItem, { color: colors.text }]}>• Type 2 Diabetes</Text>
+
+            <Text style={[styles.subheading, { color: colors.text }]}>Medications</Text>
+            {medicationsLoading ? (
+              <Text style={[styles.listItem, { color: colors.textSecondary }]}>Checking medications...</Text>
+            ) : medications.filter((m) => m.status === 'active').length === 0 ? (
+              <Text style={[styles.listItem, { color: colors.textSecondary }]}>No active medications.</Text>
+            ) : (
+              medications
+                .filter((m) => m.status === 'active')
+                .map((m) => (
+                  <View key={m.id} style={styles.medicationRow}>
+                    <Text style={[styles.listItem, { color: colors.text }]}>
+                      • {m.name}
+                      {(m.dosage || m.frequency) ? ` — ${[m.dosage, m.frequency].filter(Boolean).join(', ')}` : ''}
+                    </Text>
+                    {!!m.prescriber && (
+                      <Text style={[styles.medicationPrescriber, { color: colors.textSecondary }]}>Prescribed by {m.prescriber}</Text>
+                    )}
+                  </View>
+                ))
+            )}
+          </View>
+
+          {/* Matilda's Learning Progress -- real 30-day-logging progress
+              bar. Reset-with-password-reverification intentionally not
+              ported this pass -- see header comment. */}
+          {learningProgress && (
+            <>
+              <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Matilda's Learning Progress</Text>
+              <View style={[styles.card, { backgroundColor: colors.backgroundElement }]}>
+                <Text style={[styles.listItem, { color: colors.textSecondary }]}>
+                  {learningProgress.complete
+                    ? "Matilda has learned your routine and lifestyle -- she's now giving you proactive advocacy and insights."
+                    : `Matilda needs ${learningProgress.daysRequired} days of real logged data to learn your routine before she starts giving proactive advice.`}
+                </Text>
+                <View style={[styles.progressTrack, { backgroundColor: 'rgba(0, 188, 212, 0.12)' }]}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${learningProgress.pct}%`, backgroundColor: learningProgress.complete ? '#2e7d32' : colors.accent },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>
+                  {learningProgress.daysLogged} of {learningProgress.daysRequired} days
+                </Text>
+              </View>
+            </>
+          )}
+
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Emergency Contacts</Text>
             {isEditing && (
@@ -319,6 +430,31 @@ export default function AccountScreen() {
             ))
           )}
 
+          <Text style={[styles.subheading, { color: colors.text, marginTop: Spacing.two }]}>Messages from Clinician</Text>
+          {clinicianMessagesLoading ? (
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Checking messages...</Text>
+          ) : clinicianMessages.length === 0 ? (
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No messages yet.</Text>
+          ) : (
+            clinicianMessages.map((m) => (
+              <View
+                key={m.id}
+                style={[styles.messageRow, { backgroundColor: colors.backgroundElement, borderLeftColor: MESSAGE_SEVERITY_COLOR[m.severity] }]}
+              >
+                <View style={styles.messageMeta}>
+                  <Text style={[styles.messageFrom, { color: colors.textSecondary }]}>
+                    {m.clinician_display_name || 'Your clinician'}
+                    {m.clinician_practice_name ? ` · ${m.clinician_practice_name}` : ''}
+                  </Text>
+                  <Text style={[styles.messageTime, { color: colors.textSecondary }]}>
+                    {new Date(m.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                  </Text>
+                </View>
+                <Text style={[styles.messageText, { color: colors.text }]}>{m.message}</Text>
+              </View>
+            ))
+          )}
+
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Security</Text>
           <TwoFactorSection />
 
@@ -355,6 +491,18 @@ const styles = StyleSheet.create({
   input: { borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: 11, fontSize: 14.5 },
   inputHalf: { flex: 1 },
   emptyText: { fontSize: 13, fontStyle: 'italic' },
+  listItem: { fontSize: 13.5, lineHeight: 20 },
+  subheading: { fontSize: 13.5, fontWeight: '700', marginTop: Spacing.two, marginBottom: 2 },
+  medicationRow: { marginBottom: 2 },
+  medicationPrescriber: { fontSize: 11.5, marginLeft: 10 },
+  progressTrack: { height: 10, borderRadius: 6, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 6 },
+  progressLabel: { fontSize: 12, fontWeight: '600' },
+  messageRow: { borderRadius: 8, borderLeftWidth: 3, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 4 },
+  messageMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  messageFrom: { fontSize: 11.5, fontWeight: '600' },
+  messageTime: { fontSize: 11 },
+  messageText: { fontSize: 13.5, lineHeight: 19 },
   linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   linkInfo: { flex: 1 },
   linkPractice: { fontSize: 14, fontWeight: '700' },
