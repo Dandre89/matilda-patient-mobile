@@ -2,6 +2,67 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Login screen: real parity pass against web's Login.tsx (2026-12-16)
+
+Darren, standalone request: "the login screen is not in parity with the
+desktop app... go ahead and fix that now." Read web's
+`front-end/src/components/Login/Login.tsx` + `Login.css` in full against
+mobile's old `login-screen.tsx`, which was a bare centered form with no
+card, no logo, plain placeholder-only inputs, plain red error text, and
+no forgot-password flow at all.
+
+**Built, matching web's 4-screen structure** (sign-in / MFA code /
+request-reset / confirm-reset), each wrapped in the same brand header +
+card treatment web uses:
+- Logo (`assets/matilda-logo.png`, already in the app, used elsewhere)
+  + "MATILDA" wordmark + a tagline, above a real card
+  (`colors.backgroundElement` + `colors.cardBorder`, the same card
+  convention every other screen in this app already uses, with
+  `CardShadow`), replacing the old bare full-bleed form.
+- Every input now has a label above it (web: a real `<label>` per
+  field; mobile had placeholder-only inputs with no labels at all).
+- Error and success banners are now colored boxes (red/teal,
+  translucent background + border), matching web's `.login-error`/
+  `.login-success` -- not plain red `Text` like before.
+- **Real branded forgot-password flow, built from scratch** -- this
+  was a genuine missing FEATURE, not just styling. New
+  `requestPasswordResetCode`/`confirmPasswordReset` in `api/auth.ts`,
+  same direct, unauthenticated Cognito calls as web's own
+  ForgotPassword/ConfirmForgotPassword (no backend involved, same
+  `COGNITO_IDP_ENDPOINT`/`COGNITO_CLIENT_ID` sign-in already uses).
+  Two screens: request a code by email, then submit the code + a new
+  password -- same copy and flow as web.
+- The MFA code screen got the same brand/card treatment it was
+  missing before (previously a bare screen, same as sign-in).
+
+**Deliberately NOT built, flagged rather than faked**:
+- Web's Google/Facebook sign-in buttons. Real OAuth needs
+  `expo-auth-session` wired up with a registered mobile redirect URI
+  on the Cognito app client -- genuine new infrastructure, not a
+  styling change (confirmed via `package.json`: no auth-session
+  package installed, nothing in `app.json` for it either). Showing
+  non-functional social buttons would be worse than omitting them, so
+  the whole divider + social-button section is left out rather than
+  faked.
+- Web's separate in-app "Create Account" sign-up wizard
+  (`components/SignUp/SignUp.tsx`). Confirmed via search: this app has
+  NO sign-up screen at all yet -- a whole separate feature (multi-step
+  wizard, Cognito SignUpCommand, email verification), not a
+  login-screen parity gap. Account creation on mobile today has to
+  happen on web first.
+- Web's CSS gradient submit button (`linear-gradient(135deg,
+  var(--color-primary), var(--color-secondary))`) -- kept solid
+  `colors.accent` instead, matching every other button's convention
+  already established across the rest of this app, rather than add a
+  new native dependency (`expo-linear-gradient`, not currently
+  installed) for one button.
+
+`npx tsc --noEmit` clean. Not yet live-confirmed by Darren -- worth him
+specifically testing the full forgot-password round trip (request a
+code, check email, confirm with a new password, sign in with it), since
+that's new, never-before-exercised code on this app, not just a visual
+change.
+
 ## Global dark-theme secondary-text color brightened (2026-12-16)
 
 Darren, live, reading an Insights detail card's "Physiological Analysis &
