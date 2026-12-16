@@ -2,6 +2,51 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Dashboard + Charts & Metrics: major graphics/richness pass (2026-12-15, Darren's "get better with the graphics in line with the desktop app" direction)
+
+Darren, live, after the Activity Log/Food Log color pass: "continue
+building off of what you see on the desktop app... I'm noticing
+there's very few icons throughout the entire mobile app... in the
+dashboard area... only those 4 squares there... in charts and metrics,
+there should definitely be more of a chart to it." Two substantial
+rebuilds, both audited against the real web source rather than
+guessing at "richer":
+
+**Dashboard** (`src/app/index.tsx`, full rewrite): web's real
+Dashboard.tsx/.css has a 5th metric card (Calories/Nutrition -- mobile
+only had 4), a status badge on every card (trend icon + real text:
+"Within target range", "Excellent control", "X% of goal", weight
+change since last entry), labeled min/target-label/max ticks under
+every progress bar, a full Quick Log panel (glucose/BP/weight, right
+on the Dashboard -- mobile had zero logging on this screen before,
+only navigation), a Quick Actions row (4 icon shortcuts: Log Progress/
+Ask Health Coach/View Documents/View Charts), and a richer Recent
+Insights list (category icon colored BY CATEGORY -- a different
+convention from the Insights page's own BY-SEVERITY coloring, confirmed
+by reading both files -- plus a severity badge, age, unread dot, and a
+real action button deep-linking via the same target_page map Insights'
+detail modal uses). All colors/icons pulled from the real
+`Dashboard.css`, nothing invented. Deliberate simplification: web's
+Recent Insights is a literal HTML `<table>`, kept as a card list on
+mobile instead since a table doesn't translate to a mobile layout.
+
+**Charts & Metrics** (`src/components/trend-line-chart.tsx`, the one
+shared component backing all 6 trend charts on this screen): added
+real horizontal gridlines (3, evenly spaced, each labeled with its
+value -- previously just one bottom baseline), a gradient area fill
+under the curve (SVG LinearGradient fading to transparent -- a genuine
+enhancement past web's own plainer hand-rolled chart on this specific
+page), every x-axis label shown via horizontal scroll for ranges with
+more than a handful of points (previously only first/last), a thicker
+line, and bigger point markers. One shared upgrade cascades across
+Glucose/A1C/Weight/Heart Rate/SpO2/Stress all at once.
+
+Both typechecked clean. No new native module in either -- react-native-
+svg's Defs/LinearGradient/Stop/Path are standard exports already
+available (same package used for the QR code and Blood Pressure's
+trend chart). Hot-reloads, no rebuild needed.
+
+
 ## Food Log: colored macro bars + real fiber tracking (2026-12-15, same color-pass thread as Activity Log above)
 
 Continuing the color-pass request, re-checked Food Log against web's
