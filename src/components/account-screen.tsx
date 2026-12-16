@@ -25,7 +25,7 @@
 // separate endpoint, matching the web app's own AccountManagement.tsx.
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, useColorScheme } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, useColorScheme, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2 } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
@@ -205,6 +205,24 @@ export default function AccountScreen() {
     } catch {
       load();
     }
+  };
+
+  // Confirm before disconnecting, 2026-12-16 parity pass -- web's own
+  // AccountManagement.tsx treats this as deliberately NOT a one-tap
+  // action ("Disconnecting a clinician link is a big deal (your doctor
+  // loses visibility...)", its own code comment) and always opens a
+  // confirmation first. Mobile called revokeLink directly on tap with
+  // no confirmation at all -- a real safety gap, not just a visual one,
+  // found while redesigning this card's layout.
+  const confirmRevokeLink = (link: ClinicianLink) => {
+    Alert.alert(
+      'Disconnect clinician access?',
+      `${link.practice_name || 'This clinician'} will no longer be able to see your synced health data. You can reconnect later if they invite you again.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Disconnect', style: 'destructive', onPress: () => revokeLink(link.invite_code) },
+      ],
+    );
   };
 
   if (isLoading || !user) {
@@ -437,24 +455,39 @@ export default function AccountScreen() {
             // status), reading as buried at the bottom-left under
             // everything else with no clear relationship to the
             // Disconnect/Accept-Decline action. Now a real two-row card:
-            // practice name + status badge share the top row (status
-            // mirrored to the right, immediately next to the name it
-            // describes, not stacked three lines below it), and the
-            // action (Disconnect, or Accept/Decline) gets its own
-            // bottom row instead of being vertically centered against a
-            // whole multi-line text block.
+            // REBUILT 2026-12-16 (Darren's live report: "the text
+            // doesn't line up near disconnected... I almost feel like
+            // we need to redesign the inside of that card"). Went back
+            // to web's real AccountManagement.tsx for this one rather
+            // than guess at a third layout -- it uses a genuinely
+            // different, simpler shape than either of mobile's first
+            // two attempts: a two-column row, info stacked on the left
+            // (practice name, clinician label, a full descriptive
+            // status SENTENCE, not a bare status word), actions
+            // vertically centered on the right -- never a separate
+            // badge pulled out to its own corner. Also ported two real
+            // things found only by reading that file: a practice-name
+            // fallback ("A clinician practice") for when it's blank
+            // (web: `link.practiceName || 'A clinician practice'` --
+            // explains the literally-blank space in Darren's
+            // screenshot, not a mobile-only bug), and real descriptive
+            // status copy per state instead of the bare enum value.
             visibleLinks.map((link, index) => (
               <View key={`${link.invite_code || 'link'}-${index}`} style={[styles.linkRow, { backgroundColor: colors.backgroundElement }]}>
-                <View style={styles.linkTopRow}>
-                  <Text style={[styles.linkPractice, { color: colors.text }]} numberOfLines={1}>{link.practice_name}</Text>
-                  <View style={[styles.linkStatusBadge, { backgroundColor: `${LINK_STATUS_COLOR[link.status]}20` }]}>
-                    <View style={[styles.linkStatusDot, { backgroundColor: LINK_STATUS_COLOR[link.status] }]} />
-                    <Text style={[styles.linkStatus, { color: LINK_STATUS_COLOR[link.status] }]}>{link.status}</Text>
-                  </View>
+                <View style={styles.linkInfo}>
+                  <Text style={[styles.linkPractice, { color: colors.text }]} numberOfLines={1}>
+                    {link.practice_name || 'A clinician practice'}
+                  </Text>
+                  {!!link.clinician_label && (
+                    <Text style={[styles.linkClinicianLabel, { color: colors.textSecondary }]}>{link.clinician_label}</Text>
+                  )}
+                  <Text style={[styles.linkStatus, { color: LINK_STATUS_COLOR[link.status] }]}>
+                    {link.status === 'pending' && 'Wants to connect to your MATILDA data'}
+                    {link.status === 'accepted' && 'Connected — can view your synced health data'}
+                    {link.status === 'declined' && 'Declined'}
+                    {link.status === 'revoked' && 'Disconnected'}
+                  </Text>
                 </View>
-                {!!link.clinician_label && (
-                  <Text style={[styles.linkClinicianLabel, { color: colors.textSecondary }]}>{link.clinician_label}</Text>
-                )}
                 {link.status === 'pending' ? (
                   <View style={styles.linkActions}>
                     <Pressable style={[styles.linkButton, { backgroundColor: colors.accent }]} onPress={() => respondToInvite(link.invite_code, true)}>
@@ -464,13 +497,13 @@ export default function AccountScreen() {
                       <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>Decline</Text>
                     </Pressable>
                   </View>
-                ) : (
+                ) : link.status === 'accepted' ? (
                   <View style={styles.linkActions}>
-                    <Pressable onPress={() => revokeLink(link.invite_code)}>
+                    <Pressable onPress={() => confirmRevokeLink(link)}>
                       <Text style={{ color: '#f44336', fontSize: 12.5, fontWeight: '600' }}>Disconnect</Text>
                     </Pressable>
                   </View>
-                )}
+                ) : null}
               </View>
             ))
           )}
@@ -552,14 +585,16 @@ const styles = StyleSheet.create({
   // top row, optional label, then actions), not a single row with a
   // vertically-centered text stack on the left -- see the render-side
   // comment above for why.
-  linkRow: { flexDirection: 'column', gap: 6, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
-  linkTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  linkPractice: { flex: 1, fontSize: 14, fontWeight: '700' },
+  // REBUILT 2026-12-16 to match web's real two-column
+  // .clinician-link-row layout (info left, actions right) instead of
+  // the stacked badge-on-top design from the prior pass -- that one
+  // still read as misaligned to Darren live.
+  linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.three, borderRadius: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
+  linkInfo: { flex: 1, gap: 3 },
+  linkPractice: { fontSize: 14.5, fontWeight: '700' },
   linkClinicianLabel: { fontSize: 12 },
-  linkStatusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-  linkStatusDot: { width: 6, height: 6, borderRadius: 3 },
-  linkStatus: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
-  linkActions: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', justifyContent: 'flex-end' },
+  linkStatus: { fontSize: 12.5, fontWeight: '600', marginTop: 2 },
+  linkActions: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', flexShrink: 0 },
   linkButton: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   linkButtonText: { color: '#06161d', fontSize: 12.5, fontWeight: '700' },
   linkButtonGhost: { paddingHorizontal: 4 },
