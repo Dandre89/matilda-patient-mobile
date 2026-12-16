@@ -11,6 +11,32 @@
 // end-of-speech detection per turn, which sidesteps most of that
 // category of problem outright rather than needing a hand-rolled
 // silence timer and circuit breaker to be ported too.
+//
+// Two real bugs fixed 2026-12-15, Darren's live report ("still too
+// quiet... going through the earpiece instead of speakerphone" + "a
+// little slow to respond"):
+// 1. `shouldRouteThroughEarpiece: false` was only ever applied ONCE,
+//    at the moment Voice Chat is first toggled on (toggleVoiceChat
+//    below). But `ExpoSpeechRecognitionModule.start()` -- called again
+//    at the top of every single listening turn via startListening --
+//    configures its own recording AVAudioSession on iOS, which very
+//    plausibly resets the route override each time. So turn 1 might
+//    sound right, but every reply after the mic re-engages for a
+//    second turn was likely routing back to the quiet earpiece
+//    speaker. Fixed by re-applying the same setAudioModeAsync call
+//    immediately before EVERY playback, not just once at the start of
+//    the session.
+// 2. Replies were synthesized as one single TTS request for the whole
+//    reply -- on a longer reply, nothing plays until the ENTIRE text
+//    has been synthesized server-side, which is exactly what reads as
+//    "slow to respond." Ported web's own fix for this same problem
+//    (CoachChatPanel.tsx's splitForSpeech/speakCoachReply, Seventeenth
+//    follow-up in that app's CLAUDE.md): split the reply into
+//    sentences, fire every sentence's synthesis request CONCURRENTLY,
+//    then play them back in order as each one's audio actually
+//    arrives -- time-to-first-sound now tracks the first (usually
+//    short) sentence, not the whole reply, and later sentences are
+//    already fetching in the background while the first one plays.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -31,6 +57,29 @@ import { fetchSpeechAudioUri } from '../api/speech';
 // ask-iris-screen.tsx (which recreates this hook) silently reset back to
 // the `true` default.
 const KEEP_LISTENING_KEY = 'matilda_voice_chat_keep_listening';
+
+// Decimal-safe sentence split, ported verbatim from web's own
+// splitForSpeech -- splits only on whitespace immediately following
+// sentence-ending punctuation, so it never fractures a number like
+// "98.6" or "6.5%" mid-reading.
+function splitForSpeech(text: string): string[] {
+  const parts = text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length ? parts : [text];
+}
+
+// Forces playback through the speaker rather than the earpiece. Must be
+// re-applied right before every playback, not just once per session --
+// see the file header comment for why.
+async function forceSpeakerRoute() {
+  await setAudioModeAsync({
+    playsInSilentMode: true,
+    allowsRecording: true,
+    shouldRouteThroughEarpiece: false,
+  });
+}
 
 export type VoiceChatPhase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
@@ -134,11 +183,9 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     // speaker (meant for phone calls) unless told otherwise. Confirmed
     // from expo-audio's own AudioMode docs: this option "only has an
     // effect when allowsRecording is true," which is exactly this case.
-    await setAudioModeAsync({
-      playsInSilentMode: true,
-      allowsRecording: true,
-      shouldRouteThroughEarpiece: false,
-    });
+    // Re-applied again before every playback below, not just here --
+    // see the file header comment.
+    await forceSpeakerRoute();
     activeRef.current = true;
     startListening();
   }, [startListening, stopVoiceChat]);
@@ -179,29 +226,44 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
         if (!activeRef.current) return;
         setPhase('speaking');
         try {
-          const uri = await fetchSpeechAudioUri(replyText);
-          if (!activeRef.current) return;
-          if (!uri) {
-            // Nothing to speak (e.g. an emoji-only reply) -- just move on.
-            if (keepListeningRef.current) startListening();
-            else stopVoiceChat();
-            return;
+          // Fire every sentence's synthesis request now, concurrently --
+          // this is what lets sentence 2's audio be ready and waiting by
+          // the time sentence 1 finishes playing, instead of only
+          // starting that fetch after sentence 1 ends.
+          const sentences = splitForSpeech(replyText);
+          const fetches = sentences.map((s) => fetchSpeechAudioUri(s));
+
+          for (let i = 0; i < fetches.length; i++) {
+            if (!activeRef.current) return;
+            const uri = await fetches[i];
+            if (!activeRef.current) return;
+            if (!uri) continue; // Nothing to speak for this sentence (e.g. emoji-only) -- skip it.
+            // Re-applied before every chunk, not just once per session --
+            // see the file header comment for why this has to happen here.
+            await forceSpeakerRoute();
+            await new Promise<void>((resolve) => {
+              const player = createAudioPlayer(uri);
+              playerRef.current = player;
+              player.addListener('playbackStatusUpdate', (status) => {
+                if (status.didJustFinish) {
+                  playerRef.current = null;
+                  resolve();
+                }
+              });
+              player.play();
+            });
           }
-          const player = createAudioPlayer(uri);
-          playerRef.current = player;
-          player.addListener('playbackStatusUpdate', (status) => {
-            if (status.didJustFinish && activeRef.current) {
-              playerRef.current = null;
-              if (keepListeningRef.current) startListening();
-              else stopVoiceChat();
-            }
-          });
-          player.play();
+
+          if (!activeRef.current) return;
+          if (keepListeningRef.current) startListening();
+          else stopVoiceChat();
         } catch {
           // TTS failed -- still resume/stop normally rather than
           // leaving Voice Chat stuck in "speaking" forever.
-          if (keepListeningRef.current) startListening();
-          else stopVoiceChat();
+          if (activeRef.current) {
+            if (keepListeningRef.current) startListening();
+            else stopVoiceChat();
+          }
         }
       })
       .catch(() => {
