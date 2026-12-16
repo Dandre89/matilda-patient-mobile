@@ -307,6 +307,14 @@ distance/calories/notes) was already at parity.
 - Emergency contacts -- CLOSED 2026-12-15 (same session): view/add/
   edit/remove, same `{name,relationship,phone,email?,address?}` shape
   as web, saved through the same profile-save action.
+- Existing Conditions/Medications, Matilda's Learning Progress,
+  Messages from Clinician -- CLOSED 2026-12-15 (same session,
+  re-audit pass): all three had zero mobile equivalent before this --
+  confirmed by section-by-section comparison against
+  `AccountManagement.tsx`. All real GETs against already-existing
+  endpoints. Web's "Reset Learning Progress" (password-reverified
+  destructive action) deliberately NOT ported -- flagged as its own
+  separate follow-up, not rushed into this pass.
 - No device/Bluetooth pairing (My Devices card, Da Fit/Moyoung watch
   sync) -- web's entire smartwatch-sync feature (file import, Web
   Bluetooth live sync, auto-resync) has zero mobile equivalent. This
