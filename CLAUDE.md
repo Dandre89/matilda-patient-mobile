@@ -2,6 +2,36 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Global dark-theme secondary-text color brightened (2026-12-16)
+
+Darren, live, reading an Insights detail card's "Physiological Analysis &
+Recommendations" body text and the bullet list underneath it: didn't
+think the text color had enough contrast against the dark background,
+suggested something closer to white (explicitly not a literal `#ffffff`
+hex), and correctly flagged that this would need to be a global fix if
+the same color is reused elsewhere.
+
+It is -- `colors.textSecondary` (`src/constants/theme.ts`) is the one
+shared token behind every secondary/body-copy text color across the
+whole app: this exact Insights detail body + bullets, Food Log entry
+subtext, Activity/Sleep/Blood Pressure notes, Dashboard card labels,
+Account Management descriptions, chat timestamps -- anywhere a screen
+passes `colors.textSecondary` rather than `colors.text`. One token
+change covers every one of those call sites with no per-screen edits.
+
+**Changed**: `Colors.dark.textSecondary` from `'#9fb6c7'` to
+`'#c7dae4'` -- a meaningfully brighter light blue-gray, not pushed all
+the way to white so it still reads as visually secondary to `colors.text`
+(`'#eef4f7'`), just clearly easier to read. `Colors.light.textSecondary`
+left untouched -- the app runs in dark by default today and Darren's
+report was specifically about the dark background.
+
+`npx tsc --noEmit` clean (style-token-only change). Not yet live-confirmed
+by Darren -- worth him re-checking the same Insights detail card plus a
+couple of other screens that lean on this token (Dashboard, Account
+Management) to confirm the brighter shade reads well everywhere it's
+used, not just in the one place he spotted it.
+
 ## Food Log modal squeeze: real second fix (transform, not padding); Ask Iris Keep On/One Reply pill text re-centered (2026-12-16)
 
 Darren's live follow-up on the SAME Food Log bug the two prior entries
