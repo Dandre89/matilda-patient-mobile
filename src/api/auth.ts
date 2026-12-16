@@ -193,6 +193,53 @@ export async function confirmMfaCode(email: string, session: string, code: strin
   }
 }
 
+// Branded forgot-password flow, 2026-12-16 -- parity with web's
+// Login.tsx (same direct, unauthenticated Cognito calls: ForgotPassword
+// then ConfirmForgotPassword at the regional identity-provider endpoint,
+// no backend involved, no hosted-UI redirect). Two steps: request a code
+// by email, then submit that code + a new password.
+export interface SimpleResult { status: 'success' | 'error'; message?: string }
+
+export async function requestPasswordResetCode(email: string): Promise<SimpleResult> {
+  try {
+    const response = await fetch(COGNITO_IDP_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-amz-json-1.1',
+        'X-Amz-Target': 'AWSCognitoIdentityProviderService.ForgotPassword',
+      },
+      body: JSON.stringify({ ClientId: COGNITO_CLIENT_ID, Username: email }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      return { status: 'error', message: data.message || data.__type || "Could not send a reset code. Please check the email address and try again." };
+    }
+    return { status: 'success' };
+  } catch (err: any) {
+    return { status: 'error', message: err?.message || 'Could not reach the sign-in service.' };
+  }
+}
+
+export async function confirmPasswordReset(email: string, code: string, newPassword: string): Promise<SimpleResult> {
+  try {
+    const response = await fetch(COGNITO_IDP_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-amz-json-1.1',
+        'X-Amz-Target': 'AWSCognitoIdentityProviderService.ConfirmForgotPassword',
+      },
+      body: JSON.stringify({ ClientId: COGNITO_CLIENT_ID, Username: email, ConfirmationCode: code, Password: newPassword }),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      return { status: 'error', message: data.message || data.__type || "Could not reset the password. Please check the code and try again." };
+    }
+    return { status: 'success' };
+  } catch (err: any) {
+    return { status: 'error', message: err?.message || 'Could not reach the sign-in service.' };
+  }
+}
+
 export async function logout(): Promise<void> {
   await Promise.all([
     SecureStore.deleteItemAsync(KEY_ACCESS_TOKEN),
