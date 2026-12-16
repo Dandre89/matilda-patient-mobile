@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   error: {
-    color: '#ef5a5a',
+    color: '#f44336',
     fontSize: 13,
     textAlign: 'center',
   },

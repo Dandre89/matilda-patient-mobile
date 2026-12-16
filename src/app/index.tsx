@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   error: {
-    color: '#ef5a5a',
+    color: '#f44336',
     fontSize: 13,
   },
   grid: {

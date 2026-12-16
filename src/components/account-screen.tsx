@@ -312,7 +312,7 @@ export default function AccountScreen() {
                   </View>
                 ) : (
                   <Pressable onPress={() => revokeLink(link.invite_code)}>
-                    <Text style={{ color: '#ef5a5a', fontSize: 12.5, fontWeight: '600' }}>Disconnect</Text>
+                    <Text style={{ color: '#f44336', fontSize: 12.5, fontWeight: '600' }}>Disconnect</Text>
                   </Pressable>
                 )}
               </View>

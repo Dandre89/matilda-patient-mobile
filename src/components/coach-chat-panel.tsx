@@ -301,15 +301,20 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
         <Pressable
           style={[
             styles.voiceChatButton,
+            // Matches web's real .voice-chat-toggle-button.active treatment
+            // (MyCoach.css) -- a translucent red fill + a red ring, not a
+            // solid red circle. Corrected 2026-12-15 (graphics pass) --
+            // mobile had invented a different solid #ef5350 fill with a
+            // white icon instead.
             voiceChat.voiceChatActive
-              ? { backgroundColor: '#ef5350' }
+              ? { backgroundColor: 'rgba(255, 107, 107, 0.22)', borderColor: 'rgba(255, 107, 107, 0.85)', borderWidth: 2 }
               : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
           ]}
           onPress={voiceChat.toggleVoiceChat}
         >
-          {voiceChat.voiceChatActive ? <PhoneOff size={16} color="#fff" /> : <Phone size={16} color={colors.accent} />}
+          {voiceChat.voiceChatActive ? <PhoneOff size={16} color="#ff6b6b" /> : <Phone size={16} color={colors.accent} />}
           {!compact && (
-            <Text style={[styles.voiceChatLabel, { color: voiceChat.voiceChatActive ? '#fff' : colors.text }]}>
+            <Text style={[styles.voiceChatLabel, { color: voiceChat.voiceChatActive ? '#ff6b6b' : colors.text }]}>
               {voiceChatLabel}
             </Text>
           )}
@@ -448,7 +453,7 @@ const styles = StyleSheet.create({
   bubbleRowUser: { justifyContent: 'flex-end' },
   bubble: { maxWidth: '82%', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, gap: 6 },
   bubbleCompact: { maxWidth: '88%', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12 },
-  bubbleError: { borderColor: '#ef5a5a', borderWidth: 1 },
+  bubbleError: { borderColor: '#f44336', borderWidth: 1 },
   bubbleText: { fontSize: 15, lineHeight: 20 },
   bubbleTextCompact: { fontSize: 13.5, lineHeight: 18 },
   bold: { fontWeight: '700' },

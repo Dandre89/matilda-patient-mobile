@@ -167,9 +167,9 @@ export default function TwoFactorSection() {
           </Text>
           {!!error && <Text style={styles.error}>{error}</Text>}
           <Pressable style={[styles.actionButton, styles.disableButton]} onPress={disable} disabled={submitting}>
-            {submitting ? <ActivityIndicator color="#ef5a5a" /> : (
+            {submitting ? <ActivityIndicator color="#f44336" /> : (
               <>
-                <ShieldOff size={16} color="#ef5a5a" />
+                <ShieldOff size={16} color="#f44336" />
                 <Text style={styles.disableButtonText}>Disable Two-Factor Authentication</Text>
               </>
             )}
@@ -196,6 +196,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   cancelButton: { paddingHorizontal: Spacing.two, paddingVertical: 13 },
   disableButton: { backgroundColor: 'rgba(239, 90, 90, 0.12)', borderWidth: 1, borderColor: 'rgba(239, 90, 90, 0.4)' },
-  disableButtonText: { color: '#ef5a5a', fontSize: 14, fontWeight: '700' },
-  error: { color: '#ef5a5a', fontSize: 12.5 },
+  disableButtonText: { color: '#f44336', fontSize: 14, fontWeight: '700' },
+  error: { color: '#f44336', fontSize: 12.5 },
 });
