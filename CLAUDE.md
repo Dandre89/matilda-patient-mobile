@@ -2,6 +2,40 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Same "Invalid Date" bug on Charts & Metrics -- found and fixed in the ONE shared helper backing all 7 metric trend charts, plus a full app-wide sweep (2026-12-16)
+
+Darren, right after the Sleep Tracking fix: same "Invalid Date" text
+under the Sleep AND Weight trend charts on Charts & Metrics, and asked
+to check the whole app since other cards might be silently showing the
+same thing without having been expanded/looked at yet.
+
+**Confirmed real and systemic, not a one-off.** `charts-screen.tsx`'s
+`shortDate()` is the ONE shared helper backing the x-axis label for
+ALL SEVEN metric trend charts on that page (glucose, weight, A1C, sleep,
+heart rate, SpO2, stress) -- and it had the exact same bug just fixed in
+Sleep Tracking: unconditionally appending `'T00:00:00'` onto a date
+string that, for at least the weight and sleep endpoints (confirmed
+live in the screenshot), already comes back as a complete ISO timestamp.
+Fixed with one conditional check (`dateStr.includes('T')`) so it
+correctly handles both a bare "YYYY-MM-DD" and an already-complete ISO
+string -- covers all 7 charts with the one fix, not just the two Darren
+happened to have open.
+
+**Full app-wide sweep done, per Darren's explicit ask to check
+everything**: grepped for the exact buggy pattern
+(`+ 'T00:00:00'`) across the whole `src/` tree -- after this fix, zero
+remaining instances anywhere. Also reviewed every other
+`new Date(...)`/`.toLocaleDateString()`/`.toLocaleString()` call site in
+the app (Account's message timestamps, Blood Pressure's chart/entry
+dates, Documents' record dates, Daily Progress's date-strip math) --
+every one of them either parses a raw API date string directly with no
+risky concatenation, or operates on an already-constructed `Date` object
+(not a raw string at all). No further instances of this bug class found.
+
+`npx tsc --noEmit` clean. Not yet clicked through live -- worth Darren
+confirming every one of the 7 Charts & Metrics trend charts now shows a
+real date range under its x-axis, not just Sleep and Weight.
+
 ## Sleep Tracking: "Invalid Date" under the chart + a raw ISO timestamp dumped in the Nightly Log card, both fixed (2026-12-16)
 
 Darren's screenshot: Weekly Sleep Stages chart's x-axis read literally

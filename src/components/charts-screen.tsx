@@ -52,7 +52,20 @@ const RANGES: { id: 7 | 30 | 90; label: string }[] = [
 ];
 
 function shortDate(dateStr: string): string {
-  const d = new Date(dateStr + 'T00:00:00');
+  // FIXED 2026-12-16 (Darren's live report: "Invalid Date" under the
+  // Sleep and Weight trend charts, same screen this function backs for
+  // ALL 7 metrics -- glucose/weight/A1C/sleep/heart-rate/SpO2/stress all
+  // share this one helper). Root cause, same as the identical bug just
+  // fixed in Sleep Tracking: this used to unconditionally append
+  // 'T00:00:00' onto dateStr, assuming it was always a bare
+  // "YYYY-MM-DD" -- but confirmed live, at least the weight and sleep
+  // endpoints already return a complete ISO timestamp
+  // ("2026-12-15T00:00:00.000Z"), and appending another time component
+  // onto an already-complete one produces an unparseable string, which
+  // is exactly what rendered as the literal text "Invalid Date". Now
+  // handles both shapes: only appends the time component for a genuine
+  // bare date, parses an already-complete ISO string directly.
+  const d = dateStr.includes('T') ? new Date(dateStr) : new Date(dateStr + 'T00:00:00');
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 function todayDateString(): string {
