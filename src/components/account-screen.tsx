@@ -49,7 +49,7 @@
 // emergencyContacts rides along in the same payload rather than a
 // separate endpoint, matching the web app's own AccountManagement.tsx.
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, RotateCcw, Bluetooth, ChevronDown, ChevronUp } from 'lucide-react-native';
@@ -155,7 +155,9 @@ export default function AccountScreen() {
   const watchSync = useWatchSync();
   const [showDevicePicker, setShowDevicePicker] = useState(false);
   const [showSyncLog, setShowSyncLog] = useState(false);
-  const devicePickerScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const [pickerViewHeight, setPickerViewHeight] = useState(0);
+  const [pickerContentHeight, setPickerContentHeight] = useState(0);
+  const [pickerScrollY, setPickerScrollY] = useState(0);
 
   const normalizeContacts = (raw?: EmergencyContact[] | EmergencyContact): EmergencyContact[] => {
     if (!raw) return [];
@@ -229,21 +231,6 @@ export default function AccountScreen() {
     setShowDevicePicker(true);
     watchSync.startScan();
   };
-
-  useEffect(() => {
-    if (!showDevicePicker) return;
-    // iOS only shows its scroll indicator while actively scrolling by
-    // default -- flashScrollIndicators() is the same imperative nudge
-    // most native apps use to cue "there's more below" the moment a list
-    // first appears, rather than waiting for the person to discover it
-    // by scrolling. The short delay gives the ScrollView time to actually
-    // lay out first; calling this before it has real content/height is
-    // a silent no-op. Re-fires as more devices turn up mid-scan
-    // (watchSync.foundDevices.length in the deps) so the cue reappears
-    // once there's actually more to scroll to, not just on first open.
-    const timer = setTimeout(() => devicePickerScrollRef.current?.flashScrollIndicators(), 300);
-    return () => clearTimeout(timer);
-  }, [showDevicePicker, watchSync.foundDevices.length]);
 
   const handlePickDevice = (deviceId: string) => {
     watchSync.stopScan();
@@ -815,27 +802,71 @@ export default function AccountScreen() {
                     <Text style={[styles.listItem, { color: colors.textSecondary }]}>Scanning...</Text>
                   </View>
                 )}
-                <ScrollView
-                  ref={devicePickerScrollRef}
-                  style={{ marginTop: Spacing.two, maxHeight: 280 }}
-                  indicatorStyle="white"
-                  persistentScrollbar
-                >
-                  {watchSync.foundDevices.length === 0 && !watchSync.scanning && (
-                    <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No devices found yet.</Text>
+                <View style={{ flexDirection: 'row', marginTop: Spacing.two }}>
+                  <ScrollView
+                    style={{ flex: 1, maxHeight: 280 }}
+                    showsVerticalScrollIndicator={false}
+                    onLayout={(e) => setPickerViewHeight(e.nativeEvent.layout.height)}
+                    onContentSizeChange={(_w, h) => setPickerContentHeight(h)}
+                    onScroll={(e) => setPickerScrollY(e.nativeEvent.contentOffset.y)}
+                    scrollEventThrottle={32}
+                  >
+                    {watchSync.foundDevices.length === 0 && !watchSync.scanning && (
+                      <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No devices found yet.</Text>
+                    )}
+                    {/* 2026-12-17, Darren: "there are still plenty of unknown
+                        devices all over the place in a huge Bluetooth list."
+                        Named/confirmed devices (a resolved real name, or the
+                        "Smartwatch (your watch)" confirmation) are grouped
+                        ahead of every still-unresolved "Unknown device" --
+                        a device can only ever move from one group to the
+                        other ONCE, when its name actually resolves, so this
+                        never causes the live-reordering problem the RSSI
+                        sort used to (that changed every tick; this changes
+                        at most once per device, ever). */}
+                    {[...watchSync.foundDevices]
+                      .sort((a, b) => {
+                        const aUnknown = a.name === 'Unknown device' ? 1 : 0;
+                        const bUnknown = b.name === 'Unknown device' ? 1 : 0;
+                        return aUnknown - bUnknown;
+                      })
+                      .map((d) => (
+                        <Pressable key={d.id} style={styles.devicePickerRow} onPress={() => handlePickDevice(d.id)}>
+                          <Bluetooth size={16} color={colors.accent} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.infoValue, { color: colors.text }]}>{d.name}</Text>
+                            {d.rssi != null && (
+                              <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 11 }]}>Signal: {d.rssi} dBm</Text>
+                            )}
+                          </View>
+                        </Pressable>
+                      ))}
+                  </ScrollView>
+                  {/* Hand-drawn, always-visible track + thumb -- iOS's
+                      native scroll indicator has no "stay visible, never
+                      fade" mode, and repeatedly flashing it (the previous
+                      approach) was exactly what read as annoying flicker.
+                      This one just sits there: thumb height shrinks as
+                      more devices are found (a taller content height), no
+                      flashing or fading logic at all. */}
+                  {pickerContentHeight > pickerViewHeight && pickerViewHeight > 0 && (
+                    <View style={{ width: 4, marginLeft: 6, height: pickerViewHeight, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                      <View
+                        style={{
+                          position: 'absolute',
+                          width: 4,
+                          borderRadius: 2,
+                          backgroundColor: colors.textSecondary,
+                          height: Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24),
+                          top: Math.min(
+                            Math.max((pickerScrollY / (pickerContentHeight - pickerViewHeight)) * (pickerViewHeight - Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24)), 0),
+                            pickerViewHeight - Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24),
+                          ),
+                        }}
+                      />
+                    </View>
                   )}
-                  {watchSync.foundDevices.map((d) => (
-                    <Pressable key={d.id} style={styles.devicePickerRow} onPress={() => handlePickDevice(d.id)}>
-                      <Bluetooth size={16} color={colors.accent} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.infoValue, { color: colors.text }]}>{d.name}</Text>
-                        {d.rssi != null && (
-                          <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 11 }]}>Signal: {d.rssi} dBm</Text>
-                        )}
-                      </View>
-                    </Pressable>
-                  ))}
-                </ScrollView>
+                </View>
                 <Pressable
                   style={[styles.devicePickerCancel, { borderColor: colors.cardBorder }]}
                   onPress={() => { watchSync.stopScan(); setShowDevicePicker(false); }}
