@@ -79,6 +79,15 @@ const WELCOME: ChatMessage = {
   content: "Hello, I'm Iris, your health coach. How can I help you today?",
 };
 
+/** Builds a personalized version of WELCOME once the patient's real first name is known. */
+function welcomeMessageFor(firstName: string | null | undefined): ChatMessage {
+  if (!firstName) return WELCOME;
+  return {
+    ...WELCOME,
+    content: `Hello, I'm Iris, your health coach. How can I help you today, ${firstName}?`,
+  };
+}
+
 let idCounter = 0;
 function nextId(): string {
   idCounter += 1;
@@ -257,6 +266,27 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
+  // 2026-12-17, Darren: "maybe even change its permanent stamped
+  // greeting... I'm sure it's just placeholder text." Confirmed it was
+  // -- the welcome message is a fixed string with no personalization at
+  // all, unrelated to (and not fixed by) the same-day backend fix that
+  // taught Iris's own LLM replies the patient's first name. Fetches the
+  // real name once on mount and swaps in a personalized greeting, but
+  // ONLY while the conversation is still untouched (messages still
+  // exactly [WELCOME]) -- if the person has already started chatting by
+  // the time this resolves, overwriting message history out from under
+  // them would be a much worse bug than a generic greeting for a few
+  // hundred ms.
+  useEffect(() => {
+    apiGet<{ firstName?: string }>('/api/user/active')
+      .then((user) => {
+        if (!user?.firstName) return;
+        setMessages((prev) => (prev.length === 1 && prev[0].id === 'welcome' ? [welcomeMessageFor(user.firstName)] : prev));
+      })
+      .catch(() => {
+        // Best-effort -- the generic greeting stands if this fails.
+      });
+  }, []);
   const [inputValue, setInputValue] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [usage, setUsage] = useState<UsageResponse | null>(null);

@@ -504,6 +504,20 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   useSpeechRecognitionEvent('audiostart', () => {
     if (!activeRef.current || !turnActiveRef.current) return;
     console.log('[VoiceChat] audiostart event -- mic genuinely capturing now', 'ts=', Date.now());
+    // 2026-12-17, Darren's live report: "one of the chimes is still
+    // coming through the watch... when I tap on the mic again, I'm
+    // hearing the prompt chime coming through my watch." Real,
+    // confirmed-live (Listen Once mode, so genuinely this chime and not
+    // the ended one) gap: the earlier reassertSpeakerCategoryIOS() call
+    // in startListening() runs right after .start() is CALLED, but the
+    // native audio engine's own setup appears to continue asynchronously
+    // past that point -- 'audiostart' (fired once capture has ACTUALLY
+    // begun, i.e. after the engine has genuinely finished its own setup)
+    // is a later point in time than that, so re-asserting the category
+    // here too, immediately before the chime itself plays, closes
+    // whatever window let the engine's own setup win the race and
+    // silently re-open a Bluetooth-eligible route.
+    reassertSpeakerCategoryIOS();
     if (suppressNextStartChimeRef.current) {
       // A no-speech quiet restart -- silently still within the same
       // "waiting for the first word" window from the person's own
