@@ -2,6 +2,45 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Personalized Ask Iris greeting (ported to web too); one more chime-routing gap closed; rest of today's asks deliberately deferred (2026-12-17)
+
+Timestamped logs showed mic warm-up is now consistently ~200-400ms
+(`.start()` to `audiostart`) -- genuinely good, confirms the earlier
+audiostart-based rework is working as intended. Remaining perceived
+slowness is most likely the separate chat/TTS network round-trip, not
+the mic-listening path these logs cover; not chased further this pass.
+
+Two concrete fixes shipped, explicitly scoped down per Darren's own
+"go ahead with the items I mentioned above where I said also, but the
+rest will probably need to be done later tonight" -- the Clinician
+Access Disconnect-button styling, clinician insight sync, push
+notifications, and a full app-wide error/uniformity pass are ALL
+deliberately NOT done this pass, held for later the same day:
+
+1. **Personalized welcome greeting.** "Maybe even change its permanent
+   stamped greeting, which I'm sure is just placeholder text." Confirmed
+   it was -- fetches the real first name once on mount and swaps it into
+   the (still-untouched) welcome message. Ported to web's
+   `CoachChatPanel.tsx` too, folded into its existing generation-tone
+   welcome-swap effect rather than a second competing one.
+2. **Chime still routing through the watch, Listen Once mode
+   confirmed.** The earlier `reassertSpeakerCategoryIOS()` call (right
+   after `.start()`) apparently isn't the last word -- the native audio
+   engine's own setup seems to keep going asynchronously past that
+   point, and `'audiostart'` (capture ACTUALLY begun) is later still.
+   Added a second reassert call right inside the `'audiostart'` handler,
+   immediately before the chime plays, to close that remaining window.
+
+**Not independently re-confirmed this pass**: whether Iris now actually
+answers "what's my name" correctly after today's two backend prompt
+fixes (firstName + the wording-ambiguity fix) -- Darren's Voice Chat
+test said "call me by my first name" but didn't separately re-ask to
+confirm the reply used it. Worth him trying that directly next.
+
+`npx tsc --noEmit` clean on mobile; brace-balance clean on web (no tsc
+available there, standard caveat).
+
+
 ## Voice Chat fixes confirmed good; Sync Now/Forget Device uniformity + Matilda's gendered pronoun fixed (2026-12-17)
 
 Darren confirmed the no-speech and chime-timing rework is working well
