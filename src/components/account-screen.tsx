@@ -56,7 +56,7 @@ import { Plus, Trash2, RotateCcw, Bluetooth, ChevronDown, ChevronUp } from 'luci
 import { apiGet, apiPost } from '../api/client';
 import { verifyPassword } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
-import { useWatchSync } from '../hooks/useWatchSync';
+import { useWatchSync } from '../context/WatchSyncContext';
 import { Spacing, CardShadow, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { Text } from './scaled-text';
@@ -688,7 +688,28 @@ export default function AccountScreen() {
 
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>My Devices</Text>
           <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-            {watchSync.pairedDeviceId ? (
+            {watchSync.syncing ? (
+              // 2026-12-17 fix (Darren: "nothing happened for 5-10 seconds
+              // until it paired... need some type of spinner"). Checked
+              // FIRST, ahead of the paired/unpaired branches below --
+              // pairedDeviceId doesn't get set until a sync actually
+              // succeeds, so without this the entire first pair-and-sync
+              // round trip (connect, discover services, several protocol
+              // round trips) had nothing on screen at all. Shows the
+              // live-streamed log's own latest line so this reads as real
+              // progress, not just a generic spinner.
+              <View style={styles.deviceRow}>
+                <ActivityIndicator color={colors.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.infoValue, { color: colors.text }]}>
+                    {watchSync.pairedDeviceId ? 'Syncing...' : 'Connecting...'}
+                  </Text>
+                  <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12 }]} numberOfLines={2}>
+                    {watchSync.syncLog[watchSync.syncLog.length - 1] || 'Talking to your watch...'}
+                  </Text>
+                </View>
+              </View>
+            ) : watchSync.pairedDeviceId ? (
               <>
                 <View style={styles.deviceRow}>
                   <Bluetooth size={18} color={colors.accent} />
@@ -702,15 +723,22 @@ export default function AccountScreen() {
                     )}
                   </View>
                 </View>
+                {/* 2026-12-17: clarifies the real behavior -- syncing is
+                    automatic (every 5 minutes while the app is open, plus
+                    on reopening/foregrounding the app -- see
+                    WatchSyncContext.tsx), Sync Now is a manual override to
+                    do it early, not the only way it ever happens. */}
+                <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12, marginTop: 2 }]}>
+                  Syncs automatically while MATILDA is open -- Sync Now just does it right now instead of waiting.
+                </Text>
                 <View style={styles.deviceActions}>
                   <Pressable
-                    style={[styles.linkButton, { backgroundColor: colors.accent, opacity: watchSync.syncing ? 0.6 : 1 }]}
+                    style={[styles.linkButton, { backgroundColor: colors.accent }]}
                     onPress={watchSync.syncPairedDevice}
-                    disabled={watchSync.syncing}
                   >
-                    {watchSync.syncing ? <ActivityIndicator color="#06161d" size="small" /> : <Text style={styles.linkButtonText}>Sync Now</Text>}
+                    <Text style={styles.linkButtonText}>Sync Now</Text>
                   </Pressable>
-                  <Pressable style={styles.linkButtonGhost} onPress={handleForgetDevice} disabled={watchSync.syncing}>
+                  <Pressable style={styles.linkButtonGhost} onPress={handleForgetDevice}>
                     <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>Forget Device</Text>
                   </Pressable>
                 </View>
@@ -718,8 +746,8 @@ export default function AccountScreen() {
             ) : (
               <>
                 <Text style={[styles.listItem, { color: colors.textSecondary }]}>
-                  Pair your watch to sync steps, heart rate, sleep and stress data directly from this app. Syncing only
-                  runs while MATILDA is open.
+                  Pair your watch to sync steps, heart rate, sleep and stress data directly from this app. Once paired,
+                  it syncs automatically while MATILDA is open -- no need to come back and tap anything.
                 </Text>
                 <Pressable
                   style={[styles.linkButton, { backgroundColor: colors.accent, alignSelf: 'flex-start', marginTop: 6 }]}

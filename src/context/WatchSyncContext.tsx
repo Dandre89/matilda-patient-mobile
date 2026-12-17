@@ -1,34 +1,50 @@
-// Watch pairing + sync, wired to the same Moyoung BLE protocol as web's
-// Chrome-Bluetooth sync (watchBluetooth.ts) and the same real backend
-// import endpoint (POST /api/devices/dafit-import). Unlike web's
-// Python/Task-Scheduler auto-sync path (which needs a separate paired
-// token), this mirrors web's in-browser "Pair & Sync (Chrome Bluetooth)"
-// flow -- it runs entirely inside the app, using the same Cognito
-// session already authenticating every other screen, tagged with its
-// own X-Sync-Trigger value so "last synced" can tell a mobile-app sync
-// apart from a desktop-browser one or the unattended script.
+// Watch pairing + sync, as an app-root Context (not a per-screen hook) --
+// 2026-12-17, Darren's live report after first trying it: "I need to know
+// there is still automatic syncing taking place... the user does not
+// need to tap Sync Now in order to have their watch data sync up."
 //
-// Real, honest limitation carried over from web's own BLE sync: this
-// only runs while the app is open and in the foreground -- there is no
-// way to keep a BLE GATT connection alive from a backgrounded RN app on
-// either platform without a much bigger (and battery-costly) background-
-// mode setup, which hasn't been asked for.
+// Moved out of a plain hook (the original useWatchSync.ts, now deleted)
+// specifically so the periodic auto-resync timer and the "sync once we
+// know a device is paired" logic live in exactly ONE place, mounted once
+// at the app root (src/app/_layout.tsx) -- same reasoning web's own
+// BluetoothSyncContext.tsx documents for why it moved out of
+// AccountManagement.tsx local state: a per-screen hook would only run
+// its auto-sync while that one screen happened to be mounted, same as
+// web's own pre-fix bug.
 //
-// FLAGGED HONESTLY (see watchBluetooth.ts's own top-of-file comment):
-// this has never run against real hardware. Expect a live-debugging pass
-// with Darren's actual phone + watch, the same way web's own version
-// needed several rounds before the byte offsets/command IDs were right.
+// Real, honest limitation this still can't get around (same as web's
+// in-browser Chrome-Bluetooth sync): this only runs while the app is
+// open. There is no way to keep a BLE GATT connection alive from a
+// backgrounded React Native app without a much bigger (and battery-
+// costly) background-mode setup, which hasn't been asked for -- the
+// AppState 'active' listener below is what gives the practical "don't
+// have to think about it" feel Darren asked for: every time the app is
+// actually opened/foregrounded, if enough has really changed, a sync
+// kicks off on its own, on top of the 5-minute timer covering a long
+// single open session.
+//
+// Protocol logic (watchBluetooth.ts) and the BLE manager/permission/
+// scan-picker mechanics are unchanged from the original hook -- only the
+// auto-sync wiring and the live-streamed sync log (also new, 2026-12-17,
+// same report: "nothing happened for 5-10 seconds until it paired")
+// are new.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, PermissionsAndroid } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Platform, PermissionsAndroid, AppState } from 'react-native';
 import { BleManager, Device, State as BleState } from 'react-native-ble-plx';
 import * as SecureStore from 'expo-secure-store';
 import { apiGet, apiPost } from '../api/client';
+import { useAuth } from './AuthContext';
 import { syncWatch, type WatchSyncResult } from '../utils/watchBluetooth';
 
 const PAIRED_DEVICE_ID_KEY = 'matilda_ble_device_id';
 const PAIRED_DEVICE_NAME_KEY = 'matilda_ble_device_name';
 const SCAN_TIMEOUT_MS = 12000;
+// Matches web's own BluetoothSyncContext.tsx AUTO_RESYNC_INTERVAL_MS
+// exactly -- same cadence, same reasoning (frequent enough to feel
+// automatic, infrequent enough not to hammer the watch's radio or the
+// backend).
+const AUTO_RESYNC_INTERVAL_MS = 5 * 60 * 1000;
 
 export interface FoundDevice {
   id: string;
@@ -43,8 +59,32 @@ export interface SyncStatus {
   deviceLabel: string | null;
 }
 
+interface WatchSyncContextValue {
+  bleState: BleState | null;
+  scanning: boolean;
+  foundDevices: FoundDevice[];
+  startScan: () => Promise<void>;
+  stopScan: () => void;
+  connectAndSync: (deviceId: string) => Promise<void>;
+  syncing: boolean;
+  syncLog: string[];
+  syncError: string | null;
+  lastResult: { daysImported: number; heartRateImported: number } | null;
+  pairedDeviceId: string | null;
+  pairedDeviceName: string | null;
+  syncPairedDevice: () => Promise<void>;
+  forgetDevice: () => Promise<void>;
+  status: SyncStatus | null;
+  refreshStatus: () => Promise<void>;
+}
+
+const WatchSyncContext = createContext<WatchSyncContextValue | null>(null);
+
 // Single module-scope BleManager instance -- react-native-ble-plx docs
-// explicitly warn against creating more than one.
+// explicitly warn against creating more than one. A context Provider
+// mounted once at the app root makes "exactly one" easy to guarantee;
+// this constant is a belt-and-suspenders guard in case anything else
+// ever imports this module directly.
 let managerInstance: BleManager | null = null;
 function getManager(): BleManager {
   if (!managerInstance) managerInstance = new BleManager();
@@ -72,7 +112,8 @@ async function requestAndroidBlePermissions(): Promise<boolean> {
   }
 }
 
-export function useWatchSync() {
+export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useAuth();
   const manager = getManager();
   const [bleState, setBleState] = useState<BleState | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -85,9 +126,15 @@ export function useWatchSync() {
   const [pairedDeviceName, setPairedDeviceName] = useState<string | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const scanTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Read synchronously inside the interval/AppState callbacks below --
+  // `syncing` state itself can't be, since a closure captured when the
+  // effect was set up would see whatever value was current THEN, not
+  // "right now."
+  const isSyncingRef = useRef(false);
+  const autoSyncAttemptedRef = useRef(false);
 
   useEffect(() => {
-    const sub = manager.onStateChange(state => setBleState(state), true);
+    const sub = manager.onStateChange((state) => setBleState(state), true);
     return () => sub.remove();
   }, [manager]);
 
@@ -112,8 +159,8 @@ export function useWatchSync() {
   }, []);
 
   useEffect(() => {
-    refreshStatus();
-  }, [refreshStatus]);
+    if (isAuthenticated) refreshStatus();
+  }, [isAuthenticated, refreshStatus]);
 
   const stopScan = useCallback(() => {
     manager.stopDeviceScan();
@@ -163,12 +210,19 @@ export function useWatchSync() {
   }, []);
 
   const runSync = useCallback(async (device: Device) => {
+    isSyncingRef.current = true;
     setSyncing(true);
     setSyncError(null);
     setSyncLog([]);
     try {
-      const result: WatchSyncResult = await syncWatch(device);
-      setSyncLog(result.log);
+      // Streamed live (2026-12-17) -- each line appears the moment
+      // syncWatch logs it, not just once the whole thing finishes. This
+      // is the actual fix for "nothing happened for 5-10 seconds" -- the
+      // very first line ("Connecting to <name> ...") now shows almost
+      // immediately after a device is picked/a sync starts.
+      const result: WatchSyncResult = await syncWatch(device, (line) => {
+        setSyncLog((prev) => [...prev, line]);
+      });
 
       await SecureStore.setItemAsync(PAIRED_DEVICE_ID_KEY, device.id);
       const label = device.name || device.localName || 'Paired watch';
@@ -199,6 +253,7 @@ export function useWatchSync() {
       } catch {
         // ignore -- already disconnected
       }
+      isSyncingRef.current = false;
       setSyncing(false);
     }
   }, [refreshStatus]);
@@ -226,9 +281,59 @@ export function useWatchSync() {
     }
   }, [manager, pairedDeviceId, pairedDeviceName, runSync]);
 
-  return {
+  // Always points at the CURRENT render's syncPairedDevice -- the
+  // effects below are set up once per (isAuthenticated, pairedDeviceId)
+  // pair and must not re-create their interval/listener every render
+  // just because this callback's own identity changed (it depends on
+  // pairedDeviceName too, which isn't itself something that should
+  // reset the timer). Same ref-indirection pattern web's own
+  // CoachChatPanel.tsx uses for exactly this reason.
+  const syncPairedDeviceRef = useRef(syncPairedDevice);
+  useEffect(() => {
+    syncPairedDeviceRef.current = syncPairedDevice;
+  });
+
+  // Immediate sync once we know we're authenticated and a device is
+  // already paired -- mirrors web's own "silently reacquire + sync
+  // right away on mount" behavior, so opening the app for the first
+  // time in a while doesn't just sit there until the 5-minute timer
+  // happens to fire.
+  useEffect(() => {
+    if (!isAuthenticated || !pairedDeviceId || autoSyncAttemptedRef.current) return;
+    autoSyncAttemptedRef.current = true;
+    syncPairedDeviceRef.current();
+  }, [isAuthenticated, pairedDeviceId]);
+
+  // Periodic resync every 5 minutes while the app is open and a device
+  // is paired -- the actual "you don't have to tap Sync Now" mechanism
+  // for a long single open session.
+  useEffect(() => {
+    if (!isAuthenticated || !pairedDeviceId) return;
+    const interval = setInterval(() => {
+      if (!isSyncingRef.current) syncPairedDeviceRef.current();
+    }, AUTO_RESYNC_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [isAuthenticated, pairedDeviceId]);
+
+  // Resync when the app comes back to the foreground. React Native's own
+  // JS timers get throttled/suspended while the app is backgrounded, so
+  // the 5-minute interval above can't be relied on to have kept firing
+  // across a stretch where the phone was locked or MATILDA wasn't the
+  // active app -- this is what makes "comes back synced without me
+  // tapping Sync Now" true after a real gap, not just during one long
+  // open session.
+  useEffect(() => {
+    if (!isAuthenticated || !pairedDeviceId) return;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && !isSyncingRef.current) {
+        syncPairedDeviceRef.current();
+      }
+    });
+    return () => sub.remove();
+  }, [isAuthenticated, pairedDeviceId]);
+
+  const value: WatchSyncContextValue = {
     bleState,
-    isSupported: Platform.OS === 'ios' || Platform.OS === 'android',
     scanning,
     foundDevices,
     startScan,
@@ -245,4 +350,12 @@ export function useWatchSync() {
     status,
     refreshStatus,
   };
+
+  return <WatchSyncContext.Provider value={value}>{children}</WatchSyncContext.Provider>;
+}
+
+export function useWatchSync(): WatchSyncContextValue {
+  const ctx = useContext(WatchSyncContext);
+  if (!ctx) throw new Error('useWatchSync must be used inside a WatchSyncProvider');
+  return ctx;
 }

@@ -6,6 +6,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import MatildaDrawer from '@/navigation/MatildaDrawer';
 import LoginScreen from '@/components/login-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { WatchSyncProvider } from '@/context/WatchSyncContext';
 import { ThemeProvider as MatildaThemeProvider, useAppTheme } from '@/context/ThemeContext';
 
 SplashScreen.preventAutoHideAsync();
@@ -41,13 +42,22 @@ export default function TabLayout() {
   // keeping AuthProvider above it means that remount never tears down
   // or re-checks the actual signed-in session, only the themed UI below
   // it.
+  //
+  // WatchSyncProvider (2026-12-17) sits in the same outer tier, for the
+  // same reason -- its periodic auto-resync timer and BLE manager must
+  // survive a text-size remount untouched, and it needs to read
+  // AuthContext's isAuthenticated (so it never tries to auto-sync before
+  // anyone's signed in), which means it has to be INSIDE AuthProvider,
+  // not above it.
   return (
     <NavigationThemeProvider value={DarkTheme}>
       <AuthProvider>
-        <MatildaThemeProvider>
-          <AnimatedSplashOverlay />
-          <Gate />
-        </MatildaThemeProvider>
+        <WatchSyncProvider>
+          <MatildaThemeProvider>
+            <AnimatedSplashOverlay />
+            <Gate />
+          </MatildaThemeProvider>
+        </WatchSyncProvider>
       </AuthProvider>
     </NavigationThemeProvider>
   );

@@ -129,10 +129,18 @@ async function forceSpeakerRoute() {
   // linked (it's the same module Voice Chat's own mic input runs on),
   // so this needs no new native dependency.
   try {
+    // 'allowBluetooth' deliberately left OUT (2026-12-17, Darren's live
+    // report: "the chime in, chime out is coming through the watch") --
+    // once the R50 Pro is BLE-paired, iOS can treat it as an eligible
+    // Bluetooth audio accessory for routing purposes, and allowBluetooth
+    // is exactly the flag that permits the session to route there instead
+    // of the speaker. Darren's stated goal has always been speakerphone,
+    // not any connected Bluetooth accessory (headset or otherwise), so
+    // this is the correct fix, not a narrower one than intended.
     ExpoSpeechRecognitionModule.setCategoryIOS({
       category: 'playAndRecord',
       mode: 'default',
-      categoryOptions: ['defaultToSpeaker', 'allowBluetooth'],
+      categoryOptions: ['defaultToSpeaker'],
     });
   } catch {
     // iOS only -- throws (or is a no-op) on Android/web, which already
@@ -219,6 +227,28 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
       voiceChatSilenceTimerRef.current = null;
     }
   }, []);
+  // 2026-12-17, real bug fix (Darren's live report: "Iris is closing
+  // early, after maybe 1 second of pressing the button"): the single
+  // shared timer below used voiceChatSilenceMsRef (the Settings-
+  // configurable 1000-3000ms value) for BOTH the wait for the person to
+  // start talking in the first place AND an ongoing mid-sentence pause
+  // once they already have -- if that setting is on the low end (even
+  // the documented 1000ms floor), there was nowhere near enough time
+  // between pressing the button and the mic genuinely engaging (permission
+  // check, two audio-session negotiations, the full go-ahead chime
+  // playing out) for a real word to land before the timer already fired
+  // and ended the session with an empty transcript. This is the exact
+  // same "waiting for the first word vs. an ongoing pause" conflation
+  // web's own CLAUDE.md history documents hitting and fixing once
+  // already (the "repeating-every-2-2.5s loop" entry) -- same fix here:
+  // a separate, longer INITIAL_WAIT_MS (matches web's own
+  // VOICE_CHAT_INITIAL_WAIT_MS exactly) until speech has actually been
+  // heard this turn, tracked by hasHeardSpeechRef (reset false at the
+  // top of every startListening call, flipped true the moment a `result`
+  // event carries real text) -- only then does the short, Settings-
+  // configurable value take over for genuine mid-sentence pauses.
+  const INITIAL_WAIT_MS = 5000;
+  const hasHeardSpeechRef = useRef(false);
   // Armed on every turn start and re-armed on every `result` event (any
   // new speech means the person is still talking) -- `continuous: true`
   // never auto-ends a turn on its own, so this timer is now the only
@@ -229,13 +259,14 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // `continuous: false` boundary would have.
   const armVoiceChatSilenceTimer = useCallback(() => {
     clearVoiceChatSilenceTimer();
+    const waitMs = hasHeardSpeechRef.current ? voiceChatSilenceMsRef.current : INITIAL_WAIT_MS;
     voiceChatSilenceTimerRef.current = setTimeout(() => {
       try {
         ExpoSpeechRecognitionModule.stop();
       } catch {
         // Not currently running -- fine.
       }
-    }, voiceChatSilenceMsRef.current);
+    }, waitMs);
   }, [clearVoiceChatSilenceTimer]);
 
   const stopPlayback = useCallback(() => {
@@ -265,7 +296,13 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     }
     stopPlayback();
     setPhase('idle');
-    if (wasActive) playVoiceChatEndedChime();
+    if (wasActive) {
+      // Re-force the route before this chime too, not just the "go
+      // ahead" one and the TTS path -- recognition's own session setup
+      // (still active until the .stop() call above actually lands) can
+      // have reset the route since the last time it was forced.
+      forceSpeakerRoute().finally(() => playVoiceChatEndedChime());
+    }
   }, [stopPlayback, clearVoiceChatSilenceTimer]);
 
   // 2026-12-16, Darren's live follow-up: the "go ahead" chime was
@@ -286,6 +323,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // gets a chance to reset it out from under it.
   const startListening = useCallback(async () => {
     transcriptRef.current = '';
+    hasHeardSpeechRef.current = false;
     setPhase('listening');
     await forceSpeakerRoute();
     await playStartListeningChime();
@@ -310,12 +348,12 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     // shouldRouteThroughEarpiece: false is the real fix for "Iris sounds
     // way too quiet" -- on iOS, once allowsRecording is true (needed for
     // the mic), playback defaults to routing through the quiet earpiece
-    // speaker (meant for phone calls) unless told otherwise. Confirmed
-    // from expo-audio's own AudioMode docs: this option "only has an
-    // effect when allowsRecording is true," which is exactly this case.
-    // Re-applied again before every playback below, not just here --
-    // see the file header comment.
-    await forceSpeakerRoute();
+    // speaker (meant for phone calls) unless told otherwise. The actual
+    // forceSpeakerRoute() call for THIS session start lives inside
+    // startListening() itself (called next) -- it already does this as
+    // its very first action every single turn, so doing it again here
+    // first was pure redundant latency on the press-to-listening path,
+    // not a second real effect.
     activeRef.current = true;
     startListening();
   }, [startListening, stopVoiceChat]);
@@ -325,7 +363,10 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   useSpeechRecognitionEvent('result', (event) => {
     if (!activeRef.current) return;
     const text = event.results[0]?.transcript ?? '';
-    if (text) transcriptRef.current = text;
+    if (text) {
+      transcriptRef.current = text;
+      hasHeardSpeechRef.current = true;
+    }
     armVoiceChatSilenceTimer();
   });
 
@@ -354,15 +395,18 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
       return;
     }
 
-    playStopListeningChime();
     setPhase('thinking');
     // Start re-asserting the speaker route NOW, in parallel with the
     // network round trip for the reply -- not right before playback.
     // This gives the route change the whole "thinking" phase (often a
     // second or more) to actually settle on iOS before any audio needs
     // to come out, instead of racing it against playback starting
-    // immediately after.
+    // immediately after. Also used for the stop-listening chime
+    // itself (2026-12-17 fix) -- that chime never had its route forced
+    // before this, which was the other half of "chime in/chime out is
+    // coming through the watch."
     const routePromise = forceSpeakerRoute();
+    routePromise.then(() => playStopListeningChime());
     onTranscriptReady(transcript)
       .then(async (replyText) => {
         if (!activeRef.current) return;

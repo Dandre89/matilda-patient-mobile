@@ -452,9 +452,22 @@ async function fetchStressHistory(
  * request sequence as web's syncWatch(). Returns the data reshaped for
  * the import endpoint, plus a log of what happened for the UI to show.
  */
-export async function syncWatch(device: Device): Promise<WatchSyncResult> {
+export async function syncWatch(
+  device: Device,
+  onProgress?: (line: string) => void,
+): Promise<WatchSyncResult> {
   const log: string[] = [];
-  const push = (msg: string) => log.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
+  // Streams every log line out live via onProgress, in addition to still
+  // building the full `log` array returned at the end -- 2026-12-17,
+  // Darren's live report ("nothing happened for 5-10 seconds until it
+  // paired"): the UI had no way to show real progress during the
+  // connect/discover-services/first-few-commands window because the log
+  // was only ever handed back as one complete array at the very end.
+  const push = (msg: string) => {
+    const line = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    log.push(line);
+    onProgress?.(line);
+  };
 
   push(`Connecting to ${device.name || device.id} ...`);
   let connectedDevice = device;
