@@ -13,6 +13,9 @@
       "infoPlist": {
         "NSSpeechRecognitionUsageDescription": "MATILDA uses speech recognition to turn what you say to Iris into text.",
         "NSMicrophoneUsageDescription": "MATILDA uses your microphone so you can talk to Iris, your health coach.",
+        "NSBluetoothAlwaysUsageDescription": "MATILDA uses Bluetooth to pair with and sync data from your health tracker or smartwatch.",
+        "NSPhotoLibraryUsageDescription": "MATILDA uses your photo library so you can attach a profile photo or a document to My Records.",
+        "NSCameraUsageDescription": "MATILDA uses your camera so you can take a photo for your profile or a document for My Records.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -54,7 +57,29 @@
           "speechRecognitionPermission": "MATILDA uses speech recognition to turn what you say to Iris into text."
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "expo-document-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "MATILDA uses your photo library so you can attach a profile photo or a document to My Records.",
+          "cameraPermission": "MATILDA uses your camera so you can take a photo for your profile or a document for My Records."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#00bcd4"
+        }
+      ],
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "neverForLocation": true,
+          "bluetoothAlwaysPermission": "MATILDA uses Bluetooth to pair with and sync data from your health tracker or smartwatch."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -2,13 +2,16 @@
 // backend (same table the web app's MyDocuments.tsx, the clinician
 // console's Documents tab, and Iris's own coach context all read from).
 //
-// Scoped for this pass: manual entry (title/type/date/provider/summary)
-// and real file DOWNLOAD for a record that already has one -- not file
-// UPLOAD from the phone. Picking a file on-device needs
-// expo-document-picker, a native module that isn't in the current dev
-// build, so adding it now would mean another full EAS build-and-install
-// cycle before anything else in this pass could even be tested. Flagged
-// in CLAUDE.md as the next real gap to close, not silently dropped.
+// Real file UPLOAD added 2026-12-16, closing the gap flagged below --
+// `expo-document-picker` (a new native module, part of this session's
+// batched native-module EAS build) picks a file from the phone's own
+// Files app; its bytes are read as base64 via expo-file-system's
+// `File` class (already used elsewhere in this file for downloads) and
+// POSTed as `fileData`/`fileMimeType` on the same real
+// `POST /api/health-records` endpoint web's own file-upload path
+// already uses (see healthcare-ai-main's "Real file-byte storage +
+// download" CLAUDE.md entry) -- no backend change needed, that storage
+// already exists and already accepts base64 on create.
 //
 // Full parity audit against web's real MyDocuments.tsx, 2026-12-16
 // (eighth page in the page-by-page series). Real gap found and closed:
@@ -63,7 +66,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { Plus, Trash2, X, FileText, Activity, HeartPulse, Pill, ClipboardList, Download, Pencil, FolderInput } from 'lucide-react-native';
+import { Plus, Trash2, X, FileText, Activity, HeartPulse, Pill, ClipboardList, Download, Pencil, FolderInput, Upload } from 'lucide-react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { API_BASE_URL } from '../api/config';
@@ -129,6 +133,13 @@ function buildMarkerSummary(healthcareData: Record<string, any>): string | undef
   return parts.length > 0 ? parts.join(', ') : undefined;
 }
 
+function formatDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export default function DocumentsScreen() {
   const { colors } = useAppTheme();
 
@@ -176,7 +187,13 @@ export default function DocumentsScreen() {
     setForm({
       title: '',
       recordType: selectedCategory === 'all' ? 'bloodwork' : (selectedCategory as HealthRecord['recordType']),
-      recordDate: new Date().toISOString().slice(0, 10),
+      // Fixed 2026-12-16, found while adding file upload below: this was
+      // `new Date().toISOString().slice(0, 10)` -- the exact same
+      // UTC-conversion timezone bug the web app's own CLAUDE.md has
+      // already documented and fixed app-wide (an evening entry rolls
+      // onto tomorrow's date once toISOString converts to UTC first).
+      // formatDateStr below reads the Date's own local fields instead.
+      recordDate: formatDateStr(new Date()),
       provider: '',
       summary: '',
     });
@@ -184,6 +201,44 @@ export default function DocumentsScreen() {
     setMarkerValues({});
     setWeightUnit('lbs');
     setFormOpen(true);
+  };
+
+  // Real file upload -- opens the phone's own file picker, reads the
+  // chosen file's bytes as base64, and creates a record carrying it.
+  // Title defaults to the file's own name (editable later via the
+  // normal edit form, same as any other record); category defaults to
+  // whichever tab is currently active, same convention "move to
+  // category" already established elsewhere in this file.
+  const [isUploading, setIsUploading] = useState(false);
+  const uploadFile = async () => {
+    let result: DocumentPicker.DocumentPickerResult;
+    try {
+      result = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    } catch {
+      return;
+    }
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    setIsUploading(true);
+    try {
+      const file = new File(asset.uri);
+      const base64 = await file.base64();
+      const body = {
+        title: asset.name || 'Uploaded Document',
+        recordType: selectedCategory === 'all' ? 'report' : (selectedCategory as HealthRecord['recordType']),
+        recordDate: formatDateStr(new Date()),
+        provider: null,
+        summary: null,
+        fileData: base64,
+        fileMimeType: asset.mimeType || 'application/octet-stream',
+      };
+      await apiPost('/api/health-records', body);
+      load();
+    } catch {
+      Alert.alert('Upload failed', 'Could not upload that file. Please try again.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const openEdit = (r: HealthRecord) => {
@@ -328,9 +383,19 @@ export default function DocumentsScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               {filtered.length} record{filtered.length === 1 ? '' : 's'}
             </Text>
-            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]} onPress={openNew}>
-              <Plus size={20} color="#06161d" strokeWidth={2.5} />
-            </AnimatedPressable>
+            <View style={styles.headerButtonRow}>
+              <AnimatedPressable
+                scaleTo={0.9}
+                style={[styles.uploadButton, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}
+                onPress={uploadFile}
+                disabled={isUploading}
+              >
+                {isUploading ? <ActivityIndicator size="small" color={colors.accent} /> : <Upload size={18} color={colors.accent} />}
+              </AnimatedPressable>
+              <AnimatedPressable scaleTo={0.9} style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]} onPress={openNew}>
+                <Plus size={20} color="#06161d" strokeWidth={2.5} />
+              </AnimatedPressable>
+            </View>
           </View>
 
           {filtered.length === 0 && (
@@ -535,6 +600,8 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 15, fontWeight: '700' },
   addButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  headerButtonRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  uploadButton: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 13, fontStyle: 'italic', marginTop: Spacing.two },
   entryCard: { borderRadius: 10, borderLeftWidth: 3, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 4 },
   entryTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },

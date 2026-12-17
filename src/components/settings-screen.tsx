@@ -53,6 +53,10 @@ import { apiGet, apiPost } from '../api/client';
 import { Spacing, CardShadow, THEMES, type ThemePalette } from '../constants/theme';
 import { useAppTheme, type TextSize } from '../context/ThemeContext';
 import { Text } from './scaled-text';
+import * as SecureStore from 'expo-secure-store';
+import { registerForPushNotifications } from '../utils/push-notifications';
+
+const PUSH_ENABLED_KEY = 'matilda_push_notifications_enabled';
 
 interface Settings {
   notifyCareTeam: boolean;
@@ -106,6 +110,15 @@ export default function SettingsScreen() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
+  // Push notifications -- device-local state (whether THIS phone has
+  // registered), not a backend `settings` field like the three email
+  // toggles below it. Mobile-only, plumbing-only (2026-12-16): turning
+  // this on requests permission and saves a real Expo push token
+  // against the account, but nothing server-side sends a push through
+  // it yet -- see push-notifications.ts's own header comment.
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState('');
 
   useEffect(() => {
     apiGet<Settings>('/api/settings')
@@ -113,6 +126,31 @@ export default function SettingsScreen() {
       .catch(() => {})
       .finally(() => setIsLoading(false));
     apiGet<UsageResponse>('/api/chatbot/usage-today').then(setUsage).catch(() => {});
+    SecureStore.getItemAsync(PUSH_ENABLED_KEY)
+      .then((stored) => setPushEnabled(stored === 'true'))
+      .catch(() => {});
+  }, []);
+
+  const togglePush = useCallback(async (next: boolean) => {
+    setPushError('');
+    if (!next) {
+      // Turning off is local-only -- there's no "unregister" call on the
+      // backend, just stop treating this device as registered. The
+      // stored token is harmless to leave in place (nothing sends a
+      // push through it yet anyway).
+      setPushEnabled(false);
+      SecureStore.setItemAsync(PUSH_ENABLED_KEY, 'false').catch(() => {});
+      return;
+    }
+    setPushBusy(true);
+    const result = await registerForPushNotifications();
+    setPushBusy(false);
+    if (result.status === 'registered') {
+      setPushEnabled(true);
+      SecureStore.setItemAsync(PUSH_ENABLED_KEY, 'true').catch(() => {});
+    } else {
+      setPushError(result.message || 'Could not enable push notifications.');
+    }
   }, []);
 
   const update = useCallback((patch: Partial<Settings>) => {
@@ -185,6 +223,18 @@ export default function SettingsScreen() {
           </View>
 
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Notifications</Text>
+          <View style={[styles.row, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+            <View style={styles.rowText}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>Push Notifications (This Device)</Text>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
+                Lets this phone receive push alerts from Matilda, in addition to email
+              </Text>
+              {!!pushError && <Text style={[styles.rowDescription, { color: '#f44336', marginTop: 4 }]}>{pushError}</Text>}
+            </View>
+            {pushBusy ? <ActivityIndicator color={colors.accent} /> : (
+              <Switch value={pushEnabled} onValueChange={togglePush} trackColor={{ true: colors.accent }} />
+            )}
+          </View>
           <Row
             label="Care Team Messages"
             description="Emails when your clinician sends a message"
