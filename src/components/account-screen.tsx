@@ -1,9 +1,19 @@
 // Account -- real profile view/edit + Emergency Contacts + Security
-// (2FA) + Clinician Access, against the live backend. Device/Bluetooth
-// pairing (not meaningful on mobile the same way -- a phone's own
-// Bluetooth/HealthKit integration is a different, better-fitting
-// approach than porting the watch-specific BLE protocol work) remains
-// a real follow-up, tracked in CLAUDE.md's parity backlog.
+// (2FA) + Clinician Access, against the live backend.
+//
+// "My Devices" (Bluetooth watch pairing + sync, 2026-12-17): a direct
+// port of web's Moyoung BLE protocol (watchBluetooth.ts -> the same
+// file here, re-targeted at react-native-ble-plx instead of the Web
+// Bluetooth API -- see that file's own top comment). Mirrors web's
+// in-browser "Pair & Sync (Chrome Bluetooth)" flow, not the separate
+// Python/Task-Scheduler auto-sync path -- there's no equivalent of a
+// background script on a phone, so this runs the same way web's own
+// browser-tab sync does: foreground only, same real limitation web's
+// own CLAUDE.md already documents for its version. FLAGGED HONESTLY:
+// this has never run against real hardware -- see useWatchSync.ts and
+// watchBluetooth.ts's own comments. Treat the first live attempt as a
+// debugging session, the same way web's version needed several rounds
+// before the byte offsets and command IDs were right.
 //
 // Existing Conditions + Medications, Matilda's Learning Progress, and
 // Messages from Clinician added 2026-12-15 (parity re-audit): all
@@ -32,12 +42,6 @@
 // instead of porting a full calendar-picker UI -- same established
 // pattern as Blood Pressure/Sleep Tracking's own date fields, since
 // no date-picker native dependency exists anywhere in this app yet.
-// "My Devices" (Bluetooth/Da Fit watch pairing) remains out of scope,
-// per this file's own standing note above -- a phone's native
-// Bluetooth/HealthKit integration is a different, better-fitting
-// approach than porting the watch-specific BLE protocol work, not an
-// oversight.
-//
 // Emergency contacts share the SAME save action as the rest of the
 // profile -- the backend's updateProfile is this app's one catch-all
 // "save everything" endpoint (POST /api/user/profile, required fields
@@ -48,10 +52,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, RotateCcw } from 'lucide-react-native';
+import { Plus, Trash2, RotateCcw, Bluetooth, ChevronDown, ChevronUp } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { verifyPassword } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
+import { useWatchSync } from '../hooks/useWatchSync';
 import { Spacing, CardShadow, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { Text } from './scaled-text';
@@ -144,6 +149,13 @@ export default function AccountScreen() {
   const [resetError, setResetError] = useState('');
   const [resetSubmitting, setResetSubmitting] = useState(false);
 
+  // "My Devices" (Bluetooth watch pairing + sync, 2026-12-17) -- the
+  // actual BLE/protocol/sync state lives in useWatchSync.ts; this screen
+  // only owns the picker-modal-open and log-expanded UI flags.
+  const watchSync = useWatchSync();
+  const [showDevicePicker, setShowDevicePicker] = useState(false);
+  const [showSyncLog, setShowSyncLog] = useState(false);
+
   const normalizeContacts = (raw?: EmergencyContact[] | EmergencyContact): EmergencyContact[] => {
     if (!raw) return [];
     return Array.isArray(raw) ? raw : [raw];
@@ -210,6 +222,28 @@ export default function AccountScreen() {
     } finally {
       setResetSubmitting(false);
     }
+  };
+
+  const handleOpenDevicePicker = () => {
+    setShowDevicePicker(true);
+    watchSync.startScan();
+  };
+
+  const handlePickDevice = (deviceId: string) => {
+    watchSync.stopScan();
+    setShowDevicePicker(false);
+    watchSync.connectAndSync(deviceId);
+  };
+
+  const handleForgetDevice = () => {
+    Alert.alert(
+      'Forget this watch?',
+      "You'll need to pair it again the next time you want to sync.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Forget', style: 'destructive', onPress: () => watchSync.forgetDevice() },
+      ],
+    );
   };
 
   const saveProfile = async () => {
@@ -652,6 +686,119 @@ export default function AccountScreen() {
             ))
           )}
 
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>My Devices</Text>
+          <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+            {watchSync.pairedDeviceId ? (
+              <>
+                <View style={styles.deviceRow}>
+                  <Bluetooth size={18} color={colors.accent} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.infoValue, { color: colors.text }]}>{watchSync.pairedDeviceName || 'Paired watch'}</Text>
+                    {!!watchSync.status?.lastImportedAt && (
+                      <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12 }]}>
+                        Last synced {new Date(watchSync.status.lastImportedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        {watchSync.status.lastImportSource === 'mobile-bluetooth' ? ' (this app)' : watchSync.status.lastImportSource === 'browser-bluetooth' ? ' (desktop browser)' : watchSync.status.lastImportSource === 'auto' ? ' (automatic)' : ''}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+                <View style={styles.deviceActions}>
+                  <Pressable
+                    style={[styles.linkButton, { backgroundColor: colors.accent, opacity: watchSync.syncing ? 0.6 : 1 }]}
+                    onPress={watchSync.syncPairedDevice}
+                    disabled={watchSync.syncing}
+                  >
+                    {watchSync.syncing ? <ActivityIndicator color="#06161d" size="small" /> : <Text style={styles.linkButtonText}>Sync Now</Text>}
+                  </Pressable>
+                  <Pressable style={styles.linkButtonGhost} onPress={handleForgetDevice} disabled={watchSync.syncing}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>Forget Device</Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.listItem, { color: colors.textSecondary }]}>
+                  Pair your watch to sync steps, heart rate, sleep and stress data directly from this app. Syncing only
+                  runs while MATILDA is open.
+                </Text>
+                <Pressable
+                  style={[styles.linkButton, { backgroundColor: colors.accent, alignSelf: 'flex-start', marginTop: 6 }]}
+                  onPress={handleOpenDevicePicker}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Bluetooth size={14} color="#06161d" />
+                    <Text style={styles.linkButtonText}>Pair &amp; Sync</Text>
+                  </View>
+                </Pressable>
+              </>
+            )}
+
+            {!!watchSync.syncError && <Text style={[styles.errorText, { marginTop: 6 }]}>{watchSync.syncError}</Text>}
+
+            {watchSync.syncLog.length > 0 && (
+              <>
+                <Pressable style={styles.syncLogToggle} onPress={() => setShowSyncLog((v) => !v)}>
+                  {showSyncLog ? <ChevronUp size={14} color={colors.textSecondary} /> : <ChevronDown size={14} color={colors.textSecondary} />}
+                  <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12.5 }]}>
+                    {showSyncLog ? 'Hide' : 'Show'} sync details
+                  </Text>
+                </Pressable>
+                {showSyncLog && (
+                  <View style={styles.syncLogBox}>
+                    {watchSync.syncLog.map((line, i) => (
+                      <Text key={i} style={styles.syncLogLine}>{line}</Text>
+                    ))}
+                  </View>
+                )}
+              </>
+            )}
+          </View>
+
+          <Modal
+            visible={showDevicePicker}
+            transparent
+            animationType="slide"
+            onRequestClose={() => { watchSync.stopScan(); setShowDevicePicker(false); }}
+          >
+            <View style={styles.resetModalOverlay}>
+              <View style={[styles.resetModalCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder, maxHeight: '70%' }]}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Select Your Watch</Text>
+                <Text style={[styles.listItem, { color: colors.textSecondary, marginTop: 4 }]}>
+                  Most watches don't advertise their name clearly -- if you're not sure which one is yours, check the
+                  strongest signal first, or look for a name close to your watch's model.
+                </Text>
+                {watchSync.scanning && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: Spacing.two }}>
+                    <ActivityIndicator color={colors.accent} />
+                    <Text style={[styles.listItem, { color: colors.textSecondary }]}>Scanning...</Text>
+                  </View>
+                )}
+                <ScrollView style={{ marginTop: Spacing.two, maxHeight: 280 }}>
+                  {watchSync.foundDevices.length === 0 && !watchSync.scanning && (
+                    <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No devices found yet.</Text>
+                  )}
+                  {watchSync.foundDevices.map((d) => (
+                    <Pressable key={d.id} style={styles.devicePickerRow} onPress={() => handlePickDevice(d.id)}>
+                      <Bluetooth size={16} color={colors.accent} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.infoValue, { color: colors.text }]}>{d.name}</Text>
+                        {d.rssi != null && (
+                          <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 11 }]}>Signal: {d.rssi} dBm</Text>
+                        )}
+                      </View>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+                <Pressable
+                  style={styles.resetModalCancel}
+                  onPress={() => { watchSync.stopScan(); setShowDevicePicker(false); }}
+                >
+                  <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+                </Pressable>
+              </View>
+            </View>
+          </Modal>
+
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Security</Text>
           <TwoFactorSection />
 
@@ -729,4 +876,11 @@ const styles = StyleSheet.create({
   linkButtonGhost: { paddingHorizontal: 4 },
   signOut: { marginTop: Spacing.four, alignItems: 'center', padding: Spacing.two },
   signOutText: { fontSize: 14, textDecorationLine: 'underline' },
+  // "My Devices" -- Bluetooth watch pairing + sync (2026-12-17).
+  deviceRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  deviceActions: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two },
+  syncLogToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: Spacing.two },
+  syncLogBox: { marginTop: 6, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.25)', padding: Spacing.two, gap: 2 },
+  syncLogLine: { fontSize: 10.5, color: '#9fb6c7', fontFamily: 'Courier' },
+  devicePickerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
 });

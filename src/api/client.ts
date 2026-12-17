@@ -50,6 +50,14 @@ export function apiGet<T = unknown>(path: string): Promise<T> {
   return apiFetch<T>(path, { method: 'GET' });
 }
 
-export function apiPost<T = unknown>(path: string, body?: unknown): Promise<T> {
-  return apiFetch<T>(path, { method: 'POST', body: body !== undefined ? JSON.stringify(body) : undefined });
+export function apiPost<T = unknown>(
+  path: string,
+  body?: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<T> {
+  return apiFetch<T>(path, {
+    method: 'POST',
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: extraHeaders,
+  });
 }
