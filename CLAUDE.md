@@ -2,6 +2,100 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Theme system (full 6-palette port) + app-wide text-size scaling -- the two biggest remaining non-native-module gaps, closed (2026-12-16)
+
+Darren confirmed the full 6-palette port (not a simplified System/
+Light/Dark reinterpretation) when asked directly. Both items were
+previously flagged as cross-cutting, deliberately-deferred gaps
+touching nearly every screen in the app -- here's the real
+architecture built for each.
+
+**Theme system.** `constants/theme.ts` gained `THEMES` (Ocean/
+Midnight/Forest/Sunset/Nord/Dracula, web's own literal hex values,
+copied verbatim from `utils/theme.ts#THEMES`) and
+`resolveThemePalette(themeId)`, which expands a theme's 4 web-defined
+colors (`primary`/`secondary`/`background`/`text`) into the full
+8-token shape every screen already uses (`text`/`background`/
+`backgroundElement`/`backgroundSelected`/`textSecondary`/`accent`/
+`accentDim`/`cardBorder`). Two real decisions worth knowing:
+- `textSecondary` stays the SAME brightened value for all 6 themes --
+  confirmed by reading web's own `index.css`, `applyTheme()` only ever
+  touches 4 CSS custom properties; text-secondary and card borders are
+  fixed regardless of which theme is active on web too, not something
+  invented here.
+- Ocean specifically is hardcoded to today's exact, already-approved
+  hex values (not run through the derivation math) -- zero risk of
+  shifting the one theme that's been through many rounds of live
+  visual tuning this session. The other 5 (brand new, no existing
+  approved look to protect) derive `backgroundElement`/
+  `backgroundSelected` via a `lighten()` helper and `cardBorder` via
+  `hexToRgba(primary, 0.28)` -- confirmed that formula against Ocean's
+  own real `cardBorder` literal, not approximated.
+
+New `context/ThemeContext.tsx` (`ThemeProvider`/`useAppTheme()`)
+replaces every real screen's own `const scheme = useColorScheme() ??
+'dark'; const colors = Colors[scheme];` pair -- 16 files touched
+(all 14 real screen components + `app/index.tsx` + `navigation/
+MatildaDrawer.tsx`), each swapped for `const { colors } =
+useAppTheme();`. Web has no light theme and no device-driven light/
+dark concept at all, so the app's own color theme no longer follows
+the phone's system appearance setting -- one of 6 named dark palettes,
+picked explicitly in Settings, persisted via SecureStore, defaulting
+to Ocean. `TealGlow` (hardcoded to Ocean's own teal) got a companion
+`tealGlowFor(color)` so the drawer's glowing hamburger button and
+featured buttons glow in whichever theme's own accent is active, not
+always teal.
+
+**Text-size scaling.** Web scales the whole page via one CSS custom
+property (`--text-zoom`); React Native has no equivalent, and this
+app's ~16 screens each declare dozens of literal `fontSize` numbers in
+their own `StyleSheet.create()` calls -- threading a multiplier through
+every single one individually would be an enormous, high-risk
+mechanical rewrite. Real, deliberate choice instead: new
+`components/scaled-text.tsx` exports a drop-in `Text` replacement
+(same name, so the only change needed anywhere is the IMPORT line, not
+any JSX) that reads the active `fontScale` from `useAppTheme()` and
+multiplies whatever fontSize a given Text element already had
+(defaulting to RN's own 14 if none was set). Every real screen's
+`import { Text } from 'react-native'` was swapped for `import { Text }
+from '../components/scaled-text'` -- 16 files again, plus
+`trend-line-chart.tsx` (a shared sub-component `charts-screen.tsx`
+uses, found via a full sweep for any remaining `Text` import from
+`'react-native'` across real files). `fontScale` matches web's
+TEXT_ZOOM percentages exactly (small 90%, medium 100%, large 115%),
+persisted via SecureStore.
+
+One real technique worth flagging honestly, not quietly: changing
+`textSize` forces a full remount of everything inside
+`MatildaThemeProvider` (a `key={textSize}` on a wrapping `View`) -- the
+only reliable way to guarantee every ALREADY-MOUNTED Text instance
+picks up a new scale, since nothing else would cause existing screens
+to re-render just because a module-level value changed. (An earlier
+attempt at monkey-patching RN's own `Text.render`, the classic
+approach for this exact problem in older React Native, turned out to
+be a dead end on this RN version -- confirmed by reading
+`node_modules/react-native/Libraries/Text/Text.js`: modern RN's `Text`
+is a plain function component with no static `.render` method to
+patch at all. Abandoned before it shipped, in favor of the
+`scaled-text.tsx` approach above.) To make sure this remount never
+touches real auth state, `AuthProvider` was moved OUTSIDE
+`MatildaThemeProvider` in `app/_layout.tsx` (previously nested inside
+it) -- a text-size change now only remounts the themed UI below
+`AuthProvider`, never the session itself.
+
+**Settings screen**: new "Appearance" section (a 6-card theme grid,
+each a small preview swatch + name, the active one outlined in its own
+accent) and "Display Settings" section (Small/Medium/Large, same
+3-button-group pattern the existing language picker already uses) --
+both ahead of Notifications, matching web's own section order.
+
+`npx tsc --noEmit` clean across the whole app after this pass (both
+changes touched the same ~16-17 files, verified together). Not yet
+live-confirmed by Darren -- worth him specifically checking: every
+screen renders correctly under at least 2-3 of the 6 themes (not just
+Ocean), text actually gets visibly bigger/smaller at Large/Small, and
+the hamburger/featured-button glow changes color when the theme does.
+
 ## Account: Reset Learning Progress, closing the one gap left from the 2026-12-15 Learning Progress port (2026-12-16)
 
 Darren asked for a wider pass today ("let's tackle all of these" across
