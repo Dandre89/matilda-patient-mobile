@@ -87,9 +87,44 @@ function splitForSpeech(text: string): string[] {
   return parts.length ? parts : [text];
 }
 
-// Forces playback through the speaker rather than the earpiece. Must be
-// re-applied right before every playback, not just once per session --
-// see the file header comment for why.
+// Cheap, synchronous-ish re-assertion of speaker routing -- just the
+// direct AVAudioSession category call, no session deactivate/reactivate
+// dance. Safe to call as often as needed (e.g. right after recognition's
+// own .start(), which may reset the category itself) without the real
+// latency cost forceSpeakerRoute() below carries.
+function reassertSpeakerCategoryIOS() {
+  try {
+    // 'allowBluetooth' deliberately left OUT (2026-12-17, Darren's live
+    // report: "the chime in, chime out is coming through the watch") --
+    // once the R50 Pro is BLE-paired, iOS can treat it as an eligible
+    // Bluetooth audio accessory for routing purposes, and allowBluetooth
+    // is exactly the flag that permits the session to route there instead
+    // of the speaker. Darren's stated goal has always been speakerphone,
+    // not any connected Bluetooth accessory (headset or otherwise), so
+    // this is the correct fix, not a narrower one than intended.
+    ExpoSpeechRecognitionModule.setCategoryIOS({
+      category: 'playAndRecord',
+      mode: 'default',
+      categoryOptions: ['defaultToSpeaker'],
+    });
+  } catch {
+    // iOS only -- throws (or is a no-op) on Android/web, which already
+    // route correctly by default and don't need this at all.
+  }
+}
+
+// Forces playback through the speaker rather than the earpiece, AND
+// makes sure the session is genuinely (re)activated -- the full,
+// comparatively expensive version. Must be re-applied right before
+// every playback, not just once per session -- see the file header
+// comment for why. NOT used before every single mic-start any more
+// (see startListening's own 2026-12-17 comment) -- this full
+// deactivate/reactivate dance is real, measurable latency, and calling
+// it again immediately after Iris's own TTS reply JUST did the exact
+// same thing moments earlier was adding a real, avoidable gap between
+// "Iris stops talking" and "the go-ahead chime plays" -- part of what
+// Darren described as "a lot of lag... between the chime for me to
+// keep talking."
 async function forceSpeakerRoute() {
   await setAudioModeAsync({
     playsInSilentMode: true,
@@ -128,24 +163,7 @@ async function forceSpeakerRoute() {
   // `.default` every time, closing the gap in point 1 above. Already
   // linked (it's the same module Voice Chat's own mic input runs on),
   // so this needs no new native dependency.
-  try {
-    // 'allowBluetooth' deliberately left OUT (2026-12-17, Darren's live
-    // report: "the chime in, chime out is coming through the watch") --
-    // once the R50 Pro is BLE-paired, iOS can treat it as an eligible
-    // Bluetooth audio accessory for routing purposes, and allowBluetooth
-    // is exactly the flag that permits the session to route there instead
-    // of the speaker. Darren's stated goal has always been speakerphone,
-    // not any connected Bluetooth accessory (headset or otherwise), so
-    // this is the correct fix, not a narrower one than intended.
-    ExpoSpeechRecognitionModule.setCategoryIOS({
-      category: 'playAndRecord',
-      mode: 'default',
-      categoryOptions: ['defaultToSpeaker'],
-    });
-  } catch {
-    // iOS only -- throws (or is a no-op) on Android/web, which already
-    // route correctly by default and don't need this at all.
-  }
+  reassertSpeakerCategoryIOS();
 }
 
 export type VoiceChatPhase = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -335,6 +353,12 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   const pendingStartsRef = useRef(0);
   const noSpeechRestartCountRef = useRef(0);
   const MAX_NO_SPEECH_RESTARTS = 6; // same precedent as web's own MAX_CONSECUTIVE_VOICE_CHAT_RESTARTS
+  // A no-speech quiet restart is silently still within the same
+  // "waiting for the first word" window from the person's own
+  // perspective -- nothing really changed for them, so the go-ahead
+  // chime shouldn't replay on every one of these. Same purpose as web's
+  // own suppressNextStartChimeRef (CoachChatPanel.tsx).
+  const suppressNextStartChimeRef = useRef(false);
 
   const stopVoiceChat = useCallback(() => {
     // Only chime if a session was actually active -- stopVoiceChat() is
@@ -369,36 +393,65 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   }, [stopPlayback, clearVoiceChatSilenceTimer]);
 
   // 2026-12-16, Darren's live follow-up: the "go ahead" chime was
-  // routing through the quiet earpiece instead of the speaker, even
-  // though the "closing" chime and Iris's own replies correctly use the
-  // speaker. Real cause: `ExpoSpeechRecognitionModule.start()` (below)
-  // configures its own recording AVAudioSession on iOS -- the exact
-  // same route-reset this file's header comment already documents --
-  // and it was being called essentially in the same tick as the chime,
-  // so recognition's own session setup could steal the route back
-  // before the chime's audio had actually rendered through hardware.
-  // Fixed by re-forcing the speaker route immediately before the chime
-  // (not relying on whatever route was already active, same "re-apply
-  // before every playback" discipline as the TTS path), then genuinely
-  // AWAITING the chime's own playback-finished promise before calling
-  // recognition.start() at all -- so the chime is guaranteed to have
-  // already finished sounding, in the speaker route, before anything
-  // gets a chance to reset it out from under it.
-  const startListening = useCallback(async () => {
-    console.log('[VoiceChat] startListening() called');
+  // routing through the quiet earpiece instead of the speaker. Real
+  // cause: `ExpoSpeechRecognitionModule.start()` configures its own
+  // recording AVAudioSession on iOS, which can reset the route. The
+  // original fix made the chime fully finish BEFORE calling .start() at
+  // all, so nothing could reset the route out from under it.
+  //
+  // 2026-12-17 REWORKED ENTIRELY, Darren's live report after that fix
+  // was confirmed working: "there was a lot of lag between the chime
+  // for me to keep talking when Iris would finish talking," and
+  // separately, speaking within half a second of the chime ending
+  // wasn't being picked up at all -- "there's a lag between when it's
+  // actually listening again and when the chime is going off... as soon
+  // as that chime ends, it needs to be listening again."
+  //
+  // The old code played the chime FIRST (fully awaited), THEN called
+  // .start() -- meaning recognition's own real native startup latency
+  // (spinning up the audio engine/tap, which is NOT instant) landed
+  // entirely AFTER the chime, as dead air the person had to wait through
+  // before their speech actually started being captured. An initial
+  // attempt at this fix tried reordering (start() before the chime, so
+  // the chime's own playback time doubles as warm-up) -- but there's a
+  // much more direct, correct fix available, and it's exactly what web's
+  // CoachChatPanel.tsx already does (per Darren's own standing
+  // direction: anything fixed here needs to be considered for desktop
+  // too) -- expo-speech-recognition fires a real 'audiostart' event the
+  // moment audio capture has GENUINELY begun, the same role web's own
+  // `recognition.onstart` plays (see that file's own comment: "the
+  // audible + visual cue and the real start of capture are the same
+  // moment"). So now: call .start() immediately, and let the 'audiostart'
+  // handler below (not this function) play the chime and arm the
+  // silence timer -- there's no more guessing at how long warm-up takes,
+  // the chime plays at the ACTUAL moment the mic is ready, on both
+  // platforms' own best signal for that.
+  const startListening = useCallback(async (opts: { skipFullReactivation?: boolean } = {}) => {
+    console.log('[VoiceChat] startListening() called, skipFullReactivation=', !!opts.skipFullReactivation);
     transcriptRef.current = '';
     hasHeardSpeechRef.current = false;
     noSpeechRestartCountRef.current = 0;
     setPhase('listening');
-    await forceSpeakerRoute();
-    await playStartListeningChime();
+    // The FULL session reactivation (forceSpeakerRoute) is still real,
+    // measurable latency -- but it's only actually needed when the
+    // session state is genuinely unknown (a brand new Voice Chat
+    // session). A Keep-Listening restart's session was JUST configured
+    // correctly by the previous turn's own TTS playback moments earlier;
+    // redoing the full dance there added a real, avoidable gap between
+    // "Iris stops talking" and "the go-ahead chime plays."
+    // skipFullReactivation lets that path use the cheap reassertion
+    // instead.
+    if (opts.skipFullReactivation) {
+      reassertSpeakerCategoryIOS();
+    } else {
+      await forceSpeakerRoute();
+    }
     // Bail here, BEFORE actually engaging the mic, if Voice Chat was
-    // stopped (or already moved on to yet another turn) while we were
-    // awaiting the route/chime above -- without this, a tap on the
-    // hang-up button mid-chime would still silently re-open the mic
-    // right after.
+    // stopped while we were awaiting the route above -- without this, a
+    // tap on the hang-up button landing in this window would still
+    // silently re-open the mic right after.
     if (!activeRef.current) {
-      console.log('[VoiceChat] startListening() bailed: activeRef is false after chime');
+      console.log('[VoiceChat] startListening() bailed: activeRef is false before start()');
       return;
     }
     turnActiveRef.current = true;
@@ -409,8 +462,13 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
       interimResults: true,
       continuous: true,
     });
-    armVoiceChatSilenceTimer();
-  }, [armVoiceChatSilenceTimer]);
+    // Re-assert speaker routing right after start() too (cheap, no
+    // deactivate/reactivate) -- recognition's own session setup may have
+    // reset the category, and this guarantees the chime (played from
+    // 'audiostart', once capture genuinely begins) still comes out the
+    // speaker regardless.
+    reassertSpeakerCategoryIOS();
+  }, []);
 
   const toggleVoiceChat = useCallback(async () => {
     if (activeRef.current) {
@@ -434,6 +492,28 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     activeRef.current = true;
     startListening();
   }, [startListening, stopVoiceChat]);
+
+  // Fires the moment audio capture has GENUINELY begun -- the native
+  // equivalent of web's own `recognition.onstart` (CoachChatPanel.tsx),
+  // and the actual fix for "there's a lag between when it's actually
+  // listening again and when the chime is going off." The chime and the
+  // silence timer both start from here instead of right after calling
+  // .start(), so the audible cue and the real start of capture are
+  // always the same moment, regardless of how long native warm-up
+  // happens to take on a given device/attempt.
+  useSpeechRecognitionEvent('audiostart', () => {
+    if (!activeRef.current || !turnActiveRef.current) return;
+    console.log('[VoiceChat] audiostart event -- mic genuinely capturing now');
+    if (suppressNextStartChimeRef.current) {
+      // A no-speech quiet restart -- silently still within the same
+      // "waiting for the first word" window from the person's own
+      // perspective, so don't re-announce "go ahead" again.
+      suppressNextStartChimeRef.current = false;
+    } else {
+      playStartListeningChime();
+    }
+    armVoiceChatSilenceTimer();
+  });
 
   // Accumulate the latest transcript as results come in (interim + final
   // both land here -- we only act on it once 'end' fires).
@@ -472,13 +552,17 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
       }
       try {
         pendingStartsRef.current += 1;
+        suppressNextStartChimeRef.current = true;
         console.log('[VoiceChat] quiet restart after no-speech, attempt', noSpeechRestartCountRef.current);
         ExpoSpeechRecognitionModule.start({
           lang: 'en-US',
           interimResults: true,
           continuous: true,
         });
-        armVoiceChatSilenceTimer();
+        reassertSpeakerCategoryIOS();
+        // Timer is armed from the 'audiostart' handler once this restart
+        // genuinely begins capturing, not here -- same reasoning as
+        // startListening's own 2026-12-17 rework.
       } catch {
         // Couldn't restart -- don't leave the session stuck claiming to
         // listen while nothing is actually running.
@@ -569,13 +653,18 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
           }
 
           if (!activeRef.current) return;
-          if (keepListeningRef.current) startListening();
+          // skipFullReactivation: true -- routePromise (forceSpeakerRoute)
+          // was already awaited above this turn, so the session is
+          // already in a known-good, freshly-forced state; redoing the
+          // full dance again here would just be the same avoidable
+          // latency this whole rework is trying to remove.
+          if (keepListeningRef.current) startListening({ skipFullReactivation: true });
           else stopVoiceChat();
         } catch {
           // TTS failed -- still resume/stop normally rather than
           // leaving Voice Chat stuck in "speaking" forever.
           if (activeRef.current) {
-            if (keepListeningRef.current) startListening();
+            if (keepListeningRef.current) startListening({ skipFullReactivation: true });
             else stopVoiceChat();
           }
         }
