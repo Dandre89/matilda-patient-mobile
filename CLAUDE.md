@@ -2,6 +2,110 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Native-module batch, part 1: file upload + push-notification plumbing; two scope corrections; Bluetooth pairing still pending (2026-12-16)
+
+Darren confirmed native-module batch next (Bluetooth pairing, file
+upload, push notifications, profile photo), Spanish i18n after. Four
+new dependencies added via `npx expo install` (exact resolved versions
+below) -- `expo-document-picker`/`expo-notifications`/
+`expo-image-picker`/`react-native-ble-plx`, plus matching permission
+strings and config-plugin entries in `app.json`. **Darren needs to run
+`npm install` natively on his own machine before the next EAS build**
+(standing convention -- `node_modules` never goes through the device
+bridge).
+
+**Two real scope corrections, found before building anything, not
+guessed around:**
+- **Profile photo -- not a real parity gap.** Confirmed by reading
+  web's `AccountManagement.tsx` and the backend's `user` module in
+  full: there is no profile-photo field, upload endpoint, or UI
+  anywhere on web. The earlier backlog note calling this a gap was
+  itself wrong -- there's nothing to port. Skipped, per Darren's
+  explicit confirmation. `expo-image-picker` is still installed (zero
+  cost, already resolved) in case a genuinely new (not-parity) photo
+  feature is wanted later.
+- **Push notifications -- real, but NOT a web-parity port.** Web only
+  ever had email notifications (Settings' three toggles, sent via
+  SES) -- no native push of any kind to port. A full mobile push
+  feature needs real NEW backend work (storing a token, and deciding
+  what server-side event should actually trigger a send), which is a
+  bigger product decision than "port what web has." Darren's explicit
+  scope call: mobile-side plumbing only for now.
+
+**File upload, My Documents -- real, closes an explicitly-flagged
+gap.** New Upload button next to the existing "+" (Plus) button opens
+the phone's own file picker (`expo-document-picker`), reads the
+chosen file's bytes as base64 via `expo-file-system`'s `File` class
+(already used elsewhere in this file for downloads), and POSTs
+`fileData`/`fileMimeType` on the same real `POST /api/health-records`
+endpoint web's own file-upload path already uses -- no backend change
+needed, that BYTEA storage already exists and already accepts base64
+on create. Title defaults to the file's own name, category to
+whichever tab is active. **Found and fixed a real, pre-existing bug
+while in this file**: `openNew()`'s default date was
+`new Date().toISOString().slice(0, 10)` -- the exact UTC-conversion
+timezone bug web's own CLAUDE.md has already documented and fixed app-
+wide elsewhere (an evening entry rolls onto tomorrow's date). Replaced
+with the same local-date `formatDateStr` helper every other screen in
+this app already uses.
+
+**Push-notification registration -- mobile-side plumbing, confirmed
+scope with Darren.** New `src/utils/push-notifications.ts`
+(`registerForPushNotifications()`) requests permission, obtains this
+device's real Expo push token (`expo-notifications`, using the real
+EAS `projectId` already in `app.json`), and POSTs it to a NEW backend
+endpoint. **Backend change, `healthcare-ai-main`** (separate repo,
+same session): new `expo_push_token` column on `users`
+(`2026-12-16-add-expo-push-token-to-users.js`), new
+`updateExpoPushToken(sub, token)` in `user.service.js` (a small,
+targeted UPDATE, not the big profile-upsert `updateUser()`), new
+`POST /api/user/push-token` (`user.controller.js#savePushToken` +
+`user.routes.js`). Pushed to that repo's `origin/main`
+(`5d19a61`/`1609c5e`); propagated to `peterorigin` as a PR branch
+(`push-token-mobile`, since this is new feature work, not a hotfix) --
+the actual PR still needs opening at
+`https://github.com/myoolala/matilda/pull/new/push-token-mobile` (no
+`gh` CLI available from this session's device bridge to do it
+directly). **Deliberately NOT built**: anything that actually SENDS a
+push. No server-side trigger (the daily insights job, a missed-log
+reminder, anything) reads this column yet -- that's real, separate
+follow-up work, a product decision about what should fire a push, not
+bundled into this pass.
+
+**New "Push Notifications (This Device)" toggle in Settings** (per
+Darren's explicit placement -- "push settings... can live in Settings
+in the app"), at the top of the Notifications section, above the
+three real email toggles -- device-local state (SecureStore), not a
+backend `settings` field, since it's literally "has THIS phone
+registered," not an account-wide preference. Turning it on calls the
+registration flow above; turning it off is local-only (no
+unregister call exists, nothing sends a push through the stored token
+regardless).
+
+`npx tsc --noEmit` clean across the whole app. `node --check` clean on
+all 3 changed backend files + the new migration (healthcare-ai-main
+side) -- that migration has NOT been run against a real database yet.
+
+**Still pending in this batch, explicitly not started**: Bluetooth/
+device pairing (the original ask that kicked off this whole session --
+porting web's 761-line Moyoung BLE watch-sync protocol
+(`watchBluetooth.ts`) to React Native via the newly-added
+`react-native-ble-plx`). Confirmed `react-native-ble-plx` resolves
+clean for this SDK (`^3.5.1`) and its config plugin is wired into
+`app.json`, but the actual pairing/sync code hasn't been written yet.
+Flagging honestly, not quietly: this is the one item in the whole
+backlog that genuinely CANNOT be verified without live hardware (a
+real BLE radio, a real watch nearby) -- every other change this
+session was either pure UI/logic (typecheck-verifiable) or, at worst,
+needed live confirmation of a timing/audio detail. A translated BLE
+protocol built blind, with zero ability to test the actual radio
+handshake, packet framing, or the watch's real responses, should be
+treated as a true first draft needing a live debugging round with
+Darren and the real watch in hand -- not a "should just work" port,
+consistent with how every actual BLE fix in this project's history
+(see `healthcare-ai-main`'s own CLAUDE.md) has needed at least one
+live-device correction pass.
+
 ## Voice Chat: manual dictation mode + real Settings-configurable silence-length (2026-12-16)
 
 Closes the last two Ask Iris gaps flagged in the parity backlog: web's
