@@ -2,6 +2,31 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## BACKLOG (2026-12-17, held with the push-token deploy): clinician console not showing Darren's latest insight
+
+Darren, mid-session, as a side note while testing Bluetooth/Voice Chat on
+mobile: "the latest insight I'm seeing on the app is not in my account
+on the clinician UI." Confirmed it's on the real deployed AWS clinician
+console, not his local Docker stack. Checked both halves of the real
+code in git -- both look correct: `clinician-export.service.js`'s
+`getRecentInsights` queries the real `insights` table directly with no
+caching, and `PatientDetail.tsx` already re-syncs the clinician's whole
+roster on every patient-page mount (a 2026-12-02 fix for exactly this
+kind of staleness). Since I can't check the live ECS task's actual image
+tag or the clinician console's deployed bundle from here, this is most
+likely the same class of gap as the push-token 404 earlier today (code
+correct in git, deployed container/build may be older) rather than a new
+code bug -- but not confirmed either way yet.
+
+**Darren's explicit call: hold this with the push-token backend deploy,
+keep going on mobile for now.** Next step whenever that AWS pass happens:
+first try a plain reload of that patient's page (rules out "just a stale
+already-open tab," free and instant); if the insight still doesn't show
+up after that, check whether the deployed dev-api image and the
+clinician console's deployed build are actually current, same investigation
+needed for the push-token route.
+
+
 ## Device-picker polish pass: scroll cue, button uniformity, device naming (2026-12-17, same live-testing session)
 
 Three small follow-ups from the same first live test, each confirmed
