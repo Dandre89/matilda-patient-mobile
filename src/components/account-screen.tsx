@@ -10,12 +10,15 @@
 // three existed on web and had zero mobile equivalent -- confirmed by
 // grepping this file for each section's real heading text before
 // starting. All three are read-only GETs against endpoints that
-// already exist and need no new native module. Deliberately NOT
-// ported: web's "Reset Learning Progress" action (password-reverified
-// against Cognito, a deliberately heavyweight confirmation flow for a
-// real, if rare, destructive action) -- scoped out as its own,
-// separate piece of work rather than rushed into this pass; the
-// progress display itself is fully real either way.
+// already exist and need no new native module.
+//
+// "Reset Learning Progress" (2026-12-16, closing the gap flagged
+// above): same password-reverification web's own
+// handleResetLearningProgress uses -- a real Cognito InitiateAuth
+// check (new `verifyPassword` in api/auth.ts, no session/token
+// side-effects) before the actual backend reset call, so a wrong or
+// empty password genuinely can't restart the learning clock. Same
+// real endpoint as web (`POST /api/insights/learning-progress/reset`).
 //
 // Full parity audit against web's real AccountManagement.tsx,
 // 2026-12-16 (ninth page in the page-by-page series). One real gap:
@@ -43,10 +46,11 @@
 // separate endpoint, matching the web app's own AccountManagement.tsx.
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, useColorScheme, Alert } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, useColorScheme, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2 } from 'lucide-react-native';
+import { Plus, Trash2, RotateCcw } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
+import { verifyPassword } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
 import { Colors, Spacing, CardShadow } from '../constants/theme';
 import TwoFactorSection from './two-factor-section';
@@ -131,6 +135,13 @@ export default function AccountScreen() {
   const [clinicianMessages, setClinicianMessages] = useState<PatientClinicianMessage[]>([]);
   const [clinicianMessagesLoading, setClinicianMessagesLoading] = useState(true);
   const [learningProgress, setLearningProgress] = useState<LearningProgress | null>(null);
+  // "Reset Learning Progress" -- password-reverified destructive action,
+  // same shape as web's own showResetConfirm/resetPassword/resetError/
+  // resetSubmitting.
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
 
   const normalizeContacts = (raw?: EmergencyContact[] | EmergencyContact): EmergencyContact[] => {
     if (!raw) return [];
@@ -168,6 +179,37 @@ export default function AccountScreen() {
   useEffect(() => {
     load().finally(() => setIsLoading(false));
   }, [load]);
+
+  // Confirms the typed password against real Cognito (so this isn't
+  // just a UI checkbox), then calls the backend reset. Nothing here
+  // deletes any logged health data -- same as web, only the learning-
+  // progress clock moves. Left on screen and fails loudly (inline error
+  // inside the modal, not a toast) so a wrong password is obvious right
+  // where it was just typed.
+  const handleResetLearningProgress = async () => {
+    setResetError('');
+    if (!resetPassword) {
+      setResetError('Enter your password to confirm.');
+      return;
+    }
+    setResetSubmitting(true);
+    try {
+      const email = user?.email || '';
+      const ok = await verifyPassword(email, resetPassword);
+      if (!ok) {
+        setResetError('Incorrect password.');
+        return;
+      }
+      const res = await apiPost<Envelope<LearningProgress>>('/api/insights/learning-progress/reset', {});
+      setLearningProgress(res?.data ?? null);
+      setShowResetConfirm(false);
+      setResetPassword('');
+    } catch (e: any) {
+      setResetError(e?.message || 'Could not verify password. Please try again.');
+    } finally {
+      setResetSubmitting(false);
+    }
+  };
 
   const saveProfile = async () => {
     if (!user) return;
@@ -350,8 +392,7 @@ export default function AccountScreen() {
           </View>
 
           {/* Matilda's Learning Progress -- real 30-day-logging progress
-              bar. Reset-with-password-reverification intentionally not
-              ported this pass -- see header comment. */}
+              bar, plus the password-reverified Reset action (2026-12-16). */}
           {learningProgress && (
             <>
               <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Matilda's Learning Progress</Text>
@@ -372,9 +413,60 @@ export default function AccountScreen() {
                 <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>
                   {learningProgress.daysLogged} of {learningProgress.daysRequired} days
                 </Text>
+                <Pressable
+                  style={styles.resetLearningButton}
+                  onPress={() => { setShowResetConfirm(true); setResetError(''); setResetPassword(''); }}
+                >
+                  <RotateCcw size={13} color={colors.textSecondary} />
+                  <Text style={[styles.resetLearningButtonText, { color: colors.textSecondary }]}>Reset Learning Progress</Text>
+                </Pressable>
               </View>
             </>
           )}
+
+          <Modal visible={showResetConfirm} transparent animationType="fade" onRequestClose={() => setShowResetConfirm(false)}>
+            <View style={styles.resetModalOverlay}>
+              <View style={[styles.resetModalCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Reset Learning Progress?</Text>
+                <Text style={[styles.listItem, { color: colors.textSecondary, marginTop: 4 }]}>
+                  This restarts Matilda's 30-day learning clock from zero -- she'll stop giving proactive advice until she's
+                  learned your routine again. No logged health data is deleted. Enter your password to confirm.
+                </Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.background, borderColor: colors.backgroundSelected, color: colors.text, marginTop: Spacing.two }]}
+                  placeholder="Password"
+                  placeholderTextColor={colors.textSecondary}
+                  secureTextEntry
+                  value={resetPassword}
+                  onChangeText={setResetPassword}
+                  editable={!resetSubmitting}
+                  autoFocus
+                />
+                {!!resetError && <Text style={[styles.errorText, { marginTop: 6 }]}>{resetError}</Text>}
+                <View style={styles.resetModalRow}>
+                  <Pressable
+                    style={styles.resetModalCancel}
+                    onPress={() => setShowResetConfirm(false)}
+                    disabled={resetSubmitting}
+                  >
+                    <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.resetModalConfirm, !resetPassword && styles.disabledButton]}
+                    onPress={handleResetLearningProgress}
+                    disabled={resetSubmitting || !resetPassword}
+                  >
+                    {resetSubmitting ? <ActivityIndicator color="#f44336" /> : (
+                      <>
+                        <RotateCcw size={14} color="#f44336" />
+                        <Text style={styles.resetModalConfirmText}>Yes, Reset</Text>
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </Modal>
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Emergency Contacts</Text>
@@ -602,6 +694,16 @@ const styles = StyleSheet.create({
   progressTrack: { height: 10, borderRadius: 6, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 6 },
   progressLabel: { fontSize: 12, fontWeight: '600' },
+  resetLearningButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6, paddingVertical: 6 },
+  resetLearningButtonText: { fontSize: 12.5, fontWeight: '600' },
+  resetModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: Spacing.four },
+  resetModalCard: { ...CardShadow, borderRadius: 16, borderWidth: 1.5, padding: Spacing.four, gap: 2 },
+  resetModalRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', marginTop: Spacing.three },
+  resetModalCancel: { paddingHorizontal: Spacing.two, paddingVertical: 12 },
+  resetModalConfirm: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 10, paddingVertical: 12, backgroundColor: 'rgba(239, 90, 90, 0.12)', borderWidth: 1, borderColor: 'rgba(239, 90, 90, 0.4)' },
+  resetModalConfirmText: { color: '#f44336', fontSize: 14, fontWeight: '700' },
+  disabledButton: { opacity: 0.5 },
+  errorText: { color: '#f44336', fontSize: 12.5 },
   messageRow: { borderRadius: 8, borderLeftWidth: 3, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: 4 },
   messageMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   messageFrom: { fontSize: 11.5, fontWeight: '600' },

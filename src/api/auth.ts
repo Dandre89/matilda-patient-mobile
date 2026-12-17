@@ -240,6 +240,46 @@ export async function confirmPasswordReset(email: string, code: string, newPassw
   }
 }
 
+// Checks a password against real Cognito without storing anything or
+// changing the current session -- used by Account's "Reset Learning
+// Progress" (a destructive action that re-verifies the password first,
+// same as web's own AccountManagement.tsx#handleResetLearningProgress,
+// which calls this exact same InitiateAuth check via
+// utils/cognitoMfa.ts#verifyPassword). A correct password for an
+// MFA-enabled account comes back as a challenge rather than a token
+// pair -- the password itself still checked out, which is all this
+// confirms, so either shape counts as success. Deliberately does NOT
+// call storeTokens/resolveAuthResponse (the normal login() above) --
+// this must never touch or rotate the actual signed-in session.
+export async function verifyPassword(email: string, password: string): Promise<boolean> {
+  let response: Response;
+  let data: any;
+  try {
+    response = await fetch(COGNITO_IDP_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-amz-json-1.1',
+        'X-Amz-Target': 'AWSCognitoIdentityProviderService.InitiateAuth',
+      },
+      body: JSON.stringify({
+        AuthFlow: 'USER_PASSWORD_AUTH',
+        ClientId: COGNITO_CLIENT_ID,
+        AuthParameters: { USERNAME: email, PASSWORD: password },
+      }),
+    });
+    data = await response.json();
+  } catch (err: any) {
+    throw new Error(err?.message || 'Could not reach the sign-in service.');
+  }
+  if (!response.ok) {
+    if (data.__type === 'NotAuthorizedException' || String(data.message || '').includes('Incorrect username or password')) {
+      return false;
+    }
+    throw new Error(data.message || data.__type || 'Could not verify password.');
+  }
+  return Boolean(data.AuthenticationResult?.AccessToken || data.ChallengeName);
+}
+
 export async function logout(): Promise<void> {
   await Promise.all([
     SecureStore.deleteItemAsync(KEY_ACCESS_TOKEN),
