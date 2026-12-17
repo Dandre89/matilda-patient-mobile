@@ -304,6 +304,37 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // already-closed turn) is now ignored outright instead of being
   // treated as real.
   const turnActiveRef = useRef(false);
+  // 2026-12-17, real root cause found from live Metro logs (Darren: "it
+  // only hears me on the very first ask," confirmed happening with Keep
+  // Listening on): every SECOND+ turn's `error` event fired almost
+  // immediately with `{"error":"no-speech"}` -- the native speech
+  // recognizer has its OWN internal "nothing heard yet" timeout, well
+  // under our 5000ms INITIAL_WAIT_MS, and it fires independently of our
+  // own JS-side timer. The old code treated ANY `error` event as fatal
+  // and called stopVoiceChat() -- so a routine "hasn't started talking
+  // yet" blip from the native layer was ending the WHOLE session, before
+  // the person even had a real chance to speak. This is exactly the
+  // "no-speech is routine, not fatal" lesson web's own CLAUDE.md history
+  // already learned once (its own onerror handler does nothing extra for
+  // 'no-speech'/'aborted', letting its restart logic -- with its own
+  // circuit breaker -- take over).
+  //
+  // Fixed by restarting recognition QUIETLY (no chime, no transcript
+  // reset -- same logical turn, the native engine just needs a nudge)
+  // instead of ending the session, capped by noSpeechRestartCountRef so
+  // this can't loop forever if the mic genuinely never picks up anything
+  // (a real hardware/permission problem). pendingStartsRef is the piece
+  // that makes a quiet restart actually safe: every `.start()` call
+  // (fresh turn OR quiet restart) increments it, and the `end` handler
+  // only treats an `end` event as "the current attempt's real end" once
+  // it decrements back to 0 -- i.e. once it's the matching `end` for the
+  // MOST RECENT `.start()` call. Without this, the FAILED attempt's own
+  // trailing `end` event (confirmed in the logs: it always arrives right
+  // after `error`) would still land after we'd already restarted, and
+  // its empty transcript would incorrectly end the session anyway.
+  const pendingStartsRef = useRef(0);
+  const noSpeechRestartCountRef = useRef(0);
+  const MAX_NO_SPEECH_RESTARTS = 6; // same precedent as web's own MAX_CONSECUTIVE_VOICE_CHAT_RESTARTS
 
   const stopVoiceChat = useCallback(() => {
     // Only chime if a session was actually active -- stopVoiceChat() is
@@ -312,6 +343,13 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     const wasActive = activeRef.current;
     activeRef.current = false;
     turnActiveRef.current = false;
+    // Reset the accounting ledger here too, not just at the top of each
+    // fresh startListening() call -- if the session ends abruptly while
+    // a no-speech quiet restart was still in flight (pendingStartsRef > 0),
+    // leaving that count behind would corrupt the NEXT Voice Chat
+    // session's own end-event bookkeeping.
+    pendingStartsRef.current = 0;
+    noSpeechRestartCountRef.current = 0;
     transcriptRef.current = '';
     clearVoiceChatSilenceTimer();
     try {
@@ -350,6 +388,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     console.log('[VoiceChat] startListening() called');
     transcriptRef.current = '';
     hasHeardSpeechRef.current = false;
+    noSpeechRestartCountRef.current = 0;
     setPhase('listening');
     await forceSpeakerRoute();
     await playStartListeningChime();
@@ -363,6 +402,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
       return;
     }
     turnActiveRef.current = true;
+    pendingStartsRef.current += 1;
     console.log('[VoiceChat] calling ExpoSpeechRecognitionModule.start()');
     ExpoSpeechRecognitionModule.start({
       lang: 'en-US',
@@ -404,6 +444,10 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     if (text) {
       transcriptRef.current = text;
       hasHeardSpeechRef.current = true;
+      // Real speech landed -- the mic is clearly working, so any earlier
+      // no-speech hiccups this turn don't count against the circuit
+      // breaker anymore.
+      noSpeechRestartCountRef.current = 0;
     }
     armVoiceChatSilenceTimer();
   });
@@ -411,19 +455,60 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   useSpeechRecognitionEvent('error', (event) => {
     console.log('[VoiceChat] error event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'error=', JSON.stringify(event));
     if (!activeRef.current || !turnActiveRef.current) return;
+
+    // 2026-12-17 real fix -- see the comment on noSpeechRestartCountRef's
+    // declaration above for the full live-log-confirmed reasoning.
+    // "no-speech" is routine (the native recognizer's own internal
+    // timeout, independent of and much faster than our own silence
+    // timer) -- restart quietly instead of ending the whole session.
+    if (event.error === 'no-speech') {
+      noSpeechRestartCountRef.current += 1;
+      if (noSpeechRestartCountRef.current > MAX_NO_SPEECH_RESTARTS) {
+        console.log('[VoiceChat] too many consecutive no-speech restarts -- giving up for real');
+        turnActiveRef.current = false;
+        clearVoiceChatSilenceTimer();
+        stopVoiceChat();
+        return;
+      }
+      try {
+        pendingStartsRef.current += 1;
+        console.log('[VoiceChat] quiet restart after no-speech, attempt', noSpeechRestartCountRef.current);
+        ExpoSpeechRecognitionModule.start({
+          lang: 'en-US',
+          interimResults: true,
+          continuous: true,
+        });
+        armVoiceChatSilenceTimer();
+      } catch {
+        // Couldn't restart -- don't leave the session stuck claiming to
+        // listen while nothing is actually running.
+        turnActiveRef.current = false;
+        clearVoiceChatSilenceTimer();
+        stopVoiceChat();
+      }
+      return;
+    }
+
+    // Anything else (mic permission revoked mid-session, etc.) stops the
+    // loop for real, since it's not going to recover on its own.
     turnActiveRef.current = false;
     clearVoiceChatSilenceTimer();
-    // "no-speech"/"speech-timeout" are routine (nobody said anything
-    // before the OS's own timeout) -- end the session quietly rather
-    // than surfacing an error for normal silence. Anything else (mic
-    // permission revoked mid-session, etc.) stops the loop too, since
-    // it's not going to recover on its own.
     stopVoiceChat();
   });
 
   useSpeechRecognitionEvent('end', () => {
-    console.log('[VoiceChat] end event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'transcriptRef=', JSON.stringify(transcriptRef.current));
+    pendingStartsRef.current = Math.max(0, pendingStartsRef.current - 1);
+    console.log('[VoiceChat] end event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'pendingStarts=', pendingStartsRef.current, 'transcriptRef=', JSON.stringify(transcriptRef.current));
     if (!activeRef.current || !turnActiveRef.current) return;
+    if (pendingStartsRef.current > 0) {
+      // A newer .start() has already been issued since this one began
+      // (a no-speech quiet restart) -- this `end` belongs to that NOW-
+      // SUPERSEDED attempt, not the current one. Ignoring it is exactly
+      // what stops its empty transcript from prematurely ending a turn
+      // that's already moved on.
+      console.log('[VoiceChat] end event ignored -- superseded by a newer start()');
+      return;
+    }
     turnActiveRef.current = false;
     clearVoiceChatSilenceTimer();
     const transcript = transcriptRef.current.trim();
