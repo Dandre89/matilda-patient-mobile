@@ -2,6 +2,43 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Voice Chat fixes confirmed good; Sync Now/Forget Device uniformity + Matilda's gendered pronoun fixed (2026-12-17)
+
+Darren confirmed the no-speech and chime-timing rework is working well
+("that's good... helpful now that the chime is not happening until the
+microphone is on and Iris is 100% absolutely listening"), with Listen
+Once re-confirmed still working too. Still "a little slow" overall --
+added `Date.now()` timestamps to the key diagnostic log lines
+(startListening/`.start()`/`audiostart`/`end`) rather than guess at a
+fourth patch; the next real log capture will show whether remaining lag
+is genuine OS mic-engine startup time (not eliminable from JS) or the
+separate network/TTS round-trip for Iris's reply, which these logs
+don't cover at all.
+
+Two more small fixes from the same message:
+- **Sync Now / Forget Device styling** (screenshot provided): same
+  uniformity issue as the earlier Pair & Sync button fix, just missed
+  on the ALREADY-PAIRED view of the same "My Devices" card -- Sync Now
+  was a small left-aligned pill, Forget Device was bare unstyled text.
+  New `syncNowButton`/`forgetDeviceButton` styles match
+  `two-factor-section.tsx`'s `actionButton` exactly, same as before.
+- **"Matilda needs to be treated as an it, not a gender... or swap the
+  text to say Iris's learning progress... whichever one you think is
+  better."** Found, while deciding, that this was actually TWO issues
+  at once: mobile's Learning Progress body copy used "she"/"her" for
+  Matilda, but web's own equivalent copy (`amLearningCompleteDesc`/
+  `amLearningProgressDesc` in `translations.ts`) has never used a
+  pronoun for Matilda at all -- mobile's text had simply drifted from
+  web's at some point. Fixed by matching mobile's copy back to web's
+  exact wording (title unchanged, "Matilda's Learning Progress" is a
+  possessive of the product name, not a pronoun) -- this resolves the
+  gender complaint without inventing new copy that would then need its
+  own cross-platform consistency pass, and incidentally fixes a real,
+  separate text-drift bug in the same move.
+
+`npx tsc --noEmit` clean.
+
+
 ## Voice Chat deep pass: no-speech root-caused from real logs, chime timing tied to the actual mic-start event (2026-12-17)
 
 **No-speech error was ending every turn after the first -- confirmed and
