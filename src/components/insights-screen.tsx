@@ -33,12 +33,14 @@
 // cue for the detail modal, was missing.
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, Modal, ScrollView, useColorScheme } from 'react-native';
+import { View, StyleSheet, Pressable, FlatList, ActivityIndicator, Modal, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Apple, Footprints, Moon, Lightbulb, AlertCircle, AlertTriangle, CheckCircle, Info, X, ChevronRight } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing } from '../constants/theme';
+import { Spacing } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 
 type InsightCategory = 'diet' | 'activity' | 'sleep' | 'general';
 type InsightSeverity = 'alert' | 'warning' | 'success' | 'info';
@@ -157,8 +159,7 @@ function SeverityIcon({ severity, size, color }: { severity: InsightSeverity; si
 }
 
 export default function InsightsScreen({ navigation }: any) {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
 
   const [insights, setInsights] = useState<Insight[]>([]);
   const [activeTab, setActiveTab] = useState<InsightCategory | 'all'>('all');

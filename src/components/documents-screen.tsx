@@ -50,14 +50,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Pressable,
   ScrollView,
   TextInput,
   Modal,
   ActivityIndicator,
-  useColorScheme,
   KeyboardAvoidingView,
   Platform,
   Share,
@@ -70,7 +68,9 @@ import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { API_BASE_URL } from '../api/config';
 import { getAccessToken } from '../api/auth';
-import { Colors, Spacing, TealGlow } from '../constants/theme';
+import { Spacing, tealGlowFor } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 
 interface HealthRecord {
   id: number;
@@ -130,8 +130,7 @@ function buildMarkerSummary(healthcareData: Record<string, any>): string | undef
 }
 
 export default function DocumentsScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
 
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -329,7 +328,7 @@ export default function DocumentsScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
               {filtered.length} record{filtered.length === 1 ? '' : 's'}
             </Text>
-            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={openNew}>
+            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]} onPress={openNew}>
               <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
           </View>

@@ -92,14 +92,12 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Pressable,
   ScrollView,
   TextInput,
   Modal,
   ActivityIndicator,
-  useColorScheme,
   Platform,
   Keyboard,
   Animated,
@@ -109,7 +107,9 @@ import Svg, { Path, Circle, Text as SvgText } from 'react-native-svg';
 import { Plus, Trash2, X, Search, Star, ChevronLeft, ChevronRight, Pencil, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
+import { Spacing, CardShadow, tealGlowFor, type ThemePalette } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 import { FOOD_DATABASE, searchFoods, FoodItem as DbFoodItem } from '../data/foodDatabase';
 
 type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
@@ -183,8 +183,7 @@ function buildArc(start: number, end: number): string {
 }
 
 export default function FoodLogScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
 
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const today = formatDateStr(currentDate);
@@ -562,7 +561,7 @@ export default function FoodLogScreen() {
                     </Text>
                   </View>
                   <View style={styles.mealActions}>
-                    <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={() => openPicker(meal.id)}>
+                    <AnimatedPressable scaleTo={0.9} style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]} onPress={() => openPicker(meal.id)}>
                       <Plus size={20} color="#06161d" strokeWidth={2.5} />
                     </AnimatedPressable>
                     {isExpanded ? <ChevronUp size={18} color={colors.textSecondary} /> : <ChevronDown size={18} color={colors.textSecondary} />}
@@ -837,7 +836,7 @@ function MacroBar({
   color: string;
   value: number;
   target: number;
-  colors: typeof Colors.dark | typeof Colors.light;
+  colors: ThemePalette;
 }) {
   const pct = target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
   return (
@@ -855,7 +854,7 @@ function MacroBar({
   );
 }
 
-function LegendRow({ color, label, colors }: { color: string; label: string; colors: typeof Colors.dark | typeof Colors.light }) {
+function LegendRow({ color, label, colors }: { color: string; label: string; colors: ThemePalette }) {
   return (
     <View style={styles.legendRow}>
       <View style={[styles.legendDot, { backgroundColor: color }]} />

@@ -1,0 +1,101 @@
+// App-wide theme + text-size state -- full port of web's 6 named
+// palette system AND its text-size control (Settings -> Appearance /
+// Display Settings, same as web's own Settings page), per Darren's
+// explicit direction (2026-12-16): "full 6-palette port... that's
+// actually what web has." Replaces every real screen's own
+// `useColorScheme() + Colors[scheme]` pair -- web has no light theme
+// and no device-driven light/dark concept at all, so once a named
+// theme is picked here, it's picked regardless of the phone's own
+// system appearance setting, matching web's real behavior exactly.
+//
+// `fontScale` mirrors web's TEXT_ZOOM percentages exactly (small 90%,
+// medium 100%, large 115%) -- see `components/scaled-text.tsx` for how
+// it actually reaches every screen's text with no per-screen rewrite.
+// A textSize change forces a full remount of everything below this
+// provider (the `key` on the wrapping View) -- the only reliable way to
+// guarantee every already-mounted Text instance picks up a new scale,
+// an acceptable cost for a setting someone changes rarely.
+//
+// Both preferences persisted via SecureStore (same module already
+// linked for auth tokens and the Keep Listening preference) rather than
+// a new storage dependency.
+
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { View } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { DEFAULT_THEME_ID, THEMES, resolveThemePalette, tealGlowFor, type ThemePalette } from '../constants/theme';
+
+const THEME_ID_KEY = 'matilda_theme_id';
+const TEXT_SIZE_KEY = 'matilda_text_size';
+
+export type TextSize = 'small' | 'medium' | 'large';
+const TEXT_SCALE: Record<TextSize, number> = { small: 0.9, medium: 1, large: 1.15 };
+
+interface ThemeContextValue {
+  themeId: string;
+  setThemeId: (id: string) => void;
+  colors: ThemePalette;
+  tealGlow: object;
+  textSize: TextSize;
+  setTextSize: (size: TextSize) => void;
+  fontScale: number;
+}
+
+const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [themeId, setThemeIdState] = useState(DEFAULT_THEME_ID);
+  const [textSize, setTextSizeState] = useState<TextSize>('medium');
+
+  useEffect(() => {
+    SecureStore.getItemAsync(THEME_ID_KEY)
+      .then((stored) => {
+        if (stored && THEMES[stored]) setThemeIdState(stored);
+      })
+      .catch(() => {
+        // No saved preference yet, or storage unavailable -- the
+        // Ocean default stands, same as a fresh install.
+      });
+    SecureStore.getItemAsync(TEXT_SIZE_KEY)
+      .then((stored) => {
+        if (stored === 'small' || stored === 'medium' || stored === 'large') setTextSizeState(stored);
+      })
+      .catch(() => {
+        // No saved preference yet -- the medium default stands.
+      });
+  }, []);
+
+  const setThemeId = useCallback((id: string) => {
+    if (!THEMES[id]) return;
+    setThemeIdState(id);
+    SecureStore.setItemAsync(THEME_ID_KEY, id).catch(() => {
+      // Best-effort -- a failed save just means the choice won't
+      // survive this one app restart, not a reason to block the pick.
+    });
+  }, []);
+
+  const setTextSize = useCallback((size: TextSize) => {
+    setTextSizeState(size);
+    SecureStore.setItemAsync(TEXT_SIZE_KEY, size).catch(() => {
+      // Best-effort, same reasoning as setThemeId above.
+    });
+  }, []);
+
+  const colors = useMemo(() => resolveThemePalette(themeId), [themeId]);
+  const tealGlow = useMemo(() => tealGlowFor(colors.accent), [colors.accent]);
+  const fontScale = TEXT_SCALE[textSize];
+
+  return (
+    <ThemeContext.Provider value={{ themeId, setThemeId, colors, tealGlow, textSize, setTextSize, fontScale }}>
+      <View key={textSize} style={{ flex: 1 }}>
+        {children}
+      </View>
+    </ThemeContext.Provider>
+  );
+}
+
+export function useAppTheme(): ThemeContextValue {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) throw new Error('useAppTheme must be used within ThemeProvider');
+  return ctx;
+}

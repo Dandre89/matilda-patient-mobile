@@ -46,13 +46,15 @@
 // separate endpoint, matching the web app's own AccountManagement.tsx.
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, useColorScheme, Alert, Modal } from 'react-native';
+import { View, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, RotateCcw } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { verifyPassword } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Spacing, CardShadow, type ThemePalette } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 import TwoFactorSection from './two-factor-section';
 
 interface EmergencyContact {
@@ -119,8 +121,7 @@ const LINK_STATUS_COLOR: Record<ClinicianLink['status'], string> = {
 };
 
 export default function AccountScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   const { signOut } = useAuth();
 
   const [user, setUser] = useState<ActiveUser | null>(null);
@@ -663,7 +664,7 @@ export default function AccountScreen() {
   );
 }
 
-function InfoRow({ label, value, colors }: { label: string; value: string; colors: typeof Colors.dark | typeof Colors.light }) {
+function InfoRow({ label, value, colors }: { label: string; value: string; colors: ThemePalette }) {
   return (
     <View style={styles.infoRow}>
       <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>{label}</Text>

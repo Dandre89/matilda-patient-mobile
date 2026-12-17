@@ -33,14 +33,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Pressable,
   ScrollView,
   TextInput,
   Modal,
   ActivityIndicator,
-  useColorScheme,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -48,7 +46,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles, Pencil, ChevronLeft, ChevronRight, Clock, Flame, HeartPulse, Info } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
+import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 
 type ActivityCategory = 'walk' | 'workout' | 'recreation';
 type Intensity = 'Low' | 'Medium' | 'High';
@@ -134,8 +134,7 @@ function formatDateStr(d: Date): string {
 }
 
 export default function ActivityLogScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   // Date navigation, 2026-12-16 parity pass -- confirmed by reading web's
   // real ActivityLog.tsx that this whole screen (steps/heart-rate/
   // activity-log, even the Quick Logs presets which only show for
@@ -387,7 +386,7 @@ export default function ActivityLogScreen() {
                   onChangeText={setStepsInput}
                   onSubmitEditing={saveSteps}
                 />
-                <AnimatedPressable scaleTo={0.94} style={[styles.stepsSaveButton, TealGlow, { backgroundColor: colors.accent }]} onPress={saveSteps}>
+                <AnimatedPressable scaleTo={0.94} style={[styles.stepsSaveButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]} onPress={saveSteps}>
                   {stepsMode === 'add' ? <Plus size={16} color="#06161d" /> : <Pencil size={16} color="#06161d" />}
                   <Text style={styles.stepsSaveText}>{stepsMode === 'add' ? 'Add' : 'Save'}</Text>
                 </AnimatedPressable>
@@ -557,7 +556,7 @@ export default function ActivityLogScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>{isToday ? "Today's Activities" : 'Activities Logged'}</Text>
             <AnimatedPressable
               scaleTo={0.9}
-              style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]}
+              style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]}
               onPress={() => {
                 resetForm();
                 setFormOpen(true);

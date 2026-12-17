@@ -57,6 +57,103 @@ export const Colors = {
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
+// 2026-12-16 -- full port of web's 6 named theme palettes
+// (utils/theme.ts#THEMES), per Darren's explicit direction ("full
+// 6-palette port... that's actually what web has," over a simpler
+// System/Light/Dark reinterpretation). Web has NO light theme at all --
+// every one of these is a dark palette with a different primary/
+// secondary accent and background, picked explicitly in Settings, not
+// tied to the device's system light/dark setting. `id`/`primary`/
+// `secondary`/`background`/`text` are web's own literal hex values,
+// copied verbatim from its `THEMES` table.
+export interface NamedTheme {
+  id: string;
+  name: string;
+  primary: string;
+  secondary: string;
+  background: string;
+  text: string;
+}
+
+export const THEMES: Record<string, NamedTheme> = {
+  ocean: { id: 'ocean', name: 'Ocean', primary: '#00bcd4', secondary: '#0097a7', background: '#0d1b2a', text: '#ffffff' },
+  midnight: { id: 'midnight', name: 'Midnight', primary: '#6366f1', secondary: '#4f46e5', background: '#0f172a', text: '#f1f5f9' },
+  forest: { id: 'forest', name: 'Forest', primary: '#10b981', secondary: '#059669', background: '#0f2818', text: '#f0fdf4' },
+  sunset: { id: 'sunset', name: 'Sunset', primary: '#f97316', secondary: '#ea580c', background: '#1f1109', text: '#fef3c7' },
+  nord: { id: 'nord', name: 'Nord', primary: '#88c0d0', secondary: '#81a1c1', background: '#2e3440', text: '#eceff4' },
+  dracula: { id: 'dracula', name: 'Dracula', primary: '#bd93f9', secondary: '#ff79c6', background: '#282a36', text: '#f8f8f2' },
+};
+
+export const DEFAULT_THEME_ID = 'ocean';
+
+// web's index.css never varies --color-text-secondary or --color-border
+// per theme -- applyTheme() only ever touches 4 custom properties
+// (primary/secondary/background/text); text-secondary and card borders
+// stay fixed across every one of the 6 palettes there too. Mirrored
+// here: `textSecondary` is the one just-brightened global value (see
+// Colors.dark's own comment), the same for all 6 themes, exactly
+// matching web's real (if slightly surprising) behavior rather than
+// inventing a nicer per-theme-coordinated value web doesn't actually
+// have.
+const GLOBAL_TEXT_SECONDARY = Colors.dark.textSecondary;
+
+// Mixes `hex` toward white by `amount` (0-1) -- used only to derive
+// backgroundElement/backgroundSelected for the 5 NEW palettes below.
+// Ocean itself is NOT run through this -- it keeps today's exact,
+// already-approved hand-tuned hex values verbatim, so switching this
+// system on can never shift the one theme that's already been through
+// many rounds of live visual tuning this session.
+function lighten(hex: string, amount: number): string {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = (n >> 16) & 0xff;
+  const g = (n >> 8) & 0xff;
+  const b = n & 0xff;
+  const mix = (c: number) => Math.round(c + (255 - c) * amount);
+  return `#${[mix(r), mix(g), mix(b)].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+// `rgba(primary, 0.28)` -- Ocean's own current cardBorder
+// ('rgba(0, 188, 212, 0.28)') IS exactly this formula applied to its
+// own primary, confirmed by checking the literal bytes -- so this is a
+// real, not approximate, derivation for every theme including Ocean.
+function hexToRgba(hex: string, alpha: number): string {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = (n >> 16) & 0xff;
+  const g = (n >> 8) & 0xff;
+  const b = n & 0xff;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export interface ThemePalette {
+  text: string;
+  background: string;
+  backgroundElement: string;
+  backgroundSelected: string;
+  textSecondary: string;
+  accent: string;
+  accentDim: string;
+  cardBorder: string;
+}
+
+export function resolveThemePalette(themeId: string): ThemePalette {
+  const theme = THEMES[themeId] ?? THEMES[DEFAULT_THEME_ID];
+  if (theme.id === 'ocean') {
+    // Exact match, byte for byte, with today's already-approved look --
+    // see Colors.dark above.
+    return { ...Colors.dark };
+  }
+  return {
+    text: theme.text,
+    background: theme.background,
+    backgroundElement: lighten(theme.background, 0.06),
+    backgroundSelected: lighten(theme.background, 0.12),
+    textSecondary: GLOBAL_TEXT_SECONDARY,
+    accent: theme.primary,
+    accentDim: theme.secondary,
+    cardBorder: hexToRgba(theme.primary, 0.28),
+  };
+}
+
 export const Fonts = Platform.select({
   ios: {
     sans: 'system-ui',
@@ -155,3 +252,22 @@ export const TealGlow = Platform.select({
   android: { elevation: 6 },
   default: {},
 }) as object;
+
+// Theme-aware version of the glow above, 2026-12-16 -- the hardcoded
+// '#00bcd4' above is Ocean's own accent specifically, so once a
+// non-Ocean palette is selected, a glowing control (the drawer's
+// hamburger button, the featured Ask Iris button) should glow in THAT
+// theme's own accent, not stay teal regardless. Pass the active
+// `colors.accent` in; falls back to the same Ocean hex if omitted.
+export function tealGlowFor(color: string = '#00bcd4'): object {
+  return Platform.select({
+    ios: {
+      shadowColor: color,
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.45,
+      shadowRadius: 10,
+    },
+    android: { elevation: 6 },
+    default: {},
+  }) as object;
+}

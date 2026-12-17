@@ -41,7 +41,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View,
-  Text,
   TextInput,
   Pressable,
   StyleSheet,
@@ -49,12 +48,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Animated,
-  useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Send, ArrowRight, Phone, PhoneOff, X } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
-import { Colors, Spacing } from '../constants/theme';
+import { Spacing, type ThemePalette } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 import { useVoiceChat } from '../hooks/useVoiceChat';
 import AnimatedPressable from './animated-pressable';
 
@@ -147,7 +147,7 @@ function TypingDot({ delay, color }: { delay: number; color: string }) {
   return <Animated.View style={[styles.typingDot, { backgroundColor: color, transform: [{ translateY }], opacity }]} />;
 }
 
-function TypingBubble({ colors, compact }: { colors: typeof Colors.dark | typeof Colors.light; compact?: boolean }) {
+function TypingBubble({ colors, compact }: { colors: ThemePalette; compact?: boolean }) {
   return (
     <View style={styles.bubbleRow}>
       <View
@@ -252,8 +252,7 @@ interface CoachChatPanelProps {
 }
 
 export default function CoachChatPanel({ navigation, compact = false, onClose }: CoachChatPanelProps) {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);

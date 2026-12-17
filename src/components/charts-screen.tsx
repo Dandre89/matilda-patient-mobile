@@ -50,19 +50,19 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Pressable,
   ScrollView,
   TextInput,
   ActivityIndicator,
-  useColorScheme,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Droplet, Activity, Heart, Moon, Scale, Wind, Brain, ChevronRight } from 'lucide-react-native';
 import Svg, { Rect, Line as SvgLine, Text as SvgText } from 'react-native-svg';
 import { apiGet, apiPost } from '../api/client';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Spacing, CardShadow, type ThemePalette } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 import TrendLineChart from './trend-line-chart';
 
 interface GlucoseReading { value: number; date: string; time: string; type?: 'fasting' | 'postMeal' }
@@ -116,8 +116,7 @@ function todayDateString(): string {
 }
 
 export default function ChartsScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   const navigation = useNavigation<any>();
 
   const [days, setDays] = useState<7 | 30 | 90>(7);
@@ -617,7 +616,7 @@ export default function ChartsScreen() {
   );
 }
 
-function SaveButton({ colors, saving, disabled, onPress }: { colors: typeof Colors.dark | typeof Colors.light; saving: boolean; disabled: boolean; onPress: () => void }) {
+function SaveButton({ colors, saving, disabled, onPress }: { colors: ThemePalette; saving: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <Pressable style={[styles.saveChip, { backgroundColor: colors.accent }, disabled && styles.saveChipDisabled]} onPress={onPress} disabled={disabled || saving}>
       {saving ? <ActivityIndicator size="small" color="#06161d" /> : <Text style={styles.saveChipText}>Save</Text>}
@@ -636,7 +635,7 @@ function MetricBlock({
   quickLog,
   headline,
 }: {
-  colors: typeof Colors.dark | typeof Colors.light;
+  colors: ThemePalette;
   icon: React.ReactNode;
   title: string;
   color: string;
@@ -682,7 +681,7 @@ function GlucoseBarChart({
   colors,
 }: {
   data: { label: string; fasting: number; postMeal: number }[];
-  colors: typeof Colors.dark | typeof Colors.light;
+  colors: ThemePalette;
 }) {
   if (data.length === 0) return null;
   const width = 320;

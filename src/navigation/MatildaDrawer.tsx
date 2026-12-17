@@ -12,9 +12,9 @@
 // built.
 
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, useColorScheme, ScrollView, Image, Animated, Platform } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, Image, Animated, Platform } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NavigationContainer, DefaultTheme, DarkTheme, createNavigationContainerRef, DrawerActions, useNavigation } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme, createNavigationContainerRef, DrawerActions, useNavigation } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import {
   LayoutDashboard,
@@ -49,7 +49,9 @@ import DocumentsScreen from '../components/documents-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
-import { Colors, Spacing, CardShadowStrong, TealGlow } from '../constants/theme';
+import { Spacing, CardShadowStrong, tealGlowFor } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from '../components/scaled-text';
 
 const Drawer = createDrawerNavigator();
 
@@ -85,8 +87,7 @@ interface InsightsUnread { success: boolean; data: number }
 // one, since this is a persistent brand-colored control, not a card.
 function HeaderMenuButton() {
   const navigation = useNavigation();
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   return (
     <AnimatedPressable
       onPress={() => navigation.dispatch(DrawerActions.toggleDrawer())}
@@ -94,7 +95,7 @@ function HeaderMenuButton() {
       hitSlop={6}
       style={[
         styles.headerMenuButton,
-        TealGlow,
+        tealGlowFor(colors.accent),
         // Darren, live: "the bottom portion of the drawer menu icon is
         // resting right up against the bottom of the header... seems to
         // touch things when scrolling." Two real causes, both fixed
@@ -133,8 +134,7 @@ function HeaderMenuButton() {
 }
 
 function CustomDrawerContent({ navigation, state }: any) {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   const { signOut } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const activeRouteName = state.routeNames[state.index];
@@ -212,14 +212,12 @@ function CustomDrawerContent({ navigation, state }: any) {
 // Navigation's default blue -- it has no idea about this app's brand
 // otherwise, which is what showed up as a plain blue header.
 function useMatildaNavTheme() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
-  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const { colors } = useAppTheme();
   return {
-    ...base,
-    dark: scheme === 'dark',
+    ...DarkTheme,
+    dark: true,
     colors: {
-      ...base.colors,
+      ...DarkTheme.colors,
       primary: colors.accent,
       background: colors.background,
       card: colors.background,
@@ -239,8 +237,7 @@ const navigationRef = createNavigationContainerRef<any>();
 
 export default function MatildaDrawer() {
   const navTheme = useMatildaNavTheme();
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   // 2026-12-16, Darren's live follow-up (after the earlier marginTop/
   // marginBottom nudge on HeaderMenuButton itself): still too close to

@@ -19,17 +19,18 @@
 // rather than guessing.
 
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, useColorScheme } from 'react-native';
+import { View, StyleSheet, Pressable, TextInput, ActivityIndicator } from 'react-native';
 import { ShieldCheck, ShieldOff } from 'lucide-react-native';
 import { associateSoftwareToken, verifySoftwareToken, setTotpMfaPreference, buildOtpAuthUri } from '../api/cognitoMfa';
 import { getAccessToken } from '../api/auth';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Spacing, CardShadow } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 import QrCodeView from './qr-code';
 import { useAuth } from '../context/AuthContext';
 
 export default function TwoFactorSection() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   const { claims } = useAuth();
 
   const [enabled, setEnabled] = useState(false);

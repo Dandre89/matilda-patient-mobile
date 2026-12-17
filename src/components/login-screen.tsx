@@ -26,7 +26,6 @@
 import React, { useState } from 'react';
 import {
   View,
-  Text,
   TextInput,
   Pressable,
   StyleSheet,
@@ -35,17 +34,17 @@ import {
   ScrollView,
   Image,
   Platform,
-  useColorScheme,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { requestPasswordResetCode, confirmPasswordReset } from '../api/auth';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Spacing, CardShadow } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 
 type ResetStep = null | 'request' | 'confirm';
 
 export default function LoginScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   const { signIn, confirmMfa } = useAuth();
 
   const [email, setEmail] = useState('');

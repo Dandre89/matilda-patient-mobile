@@ -42,14 +42,12 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Pressable,
   ScrollView,
   TextInput,
   Modal,
   ActivityIndicator,
-  useColorScheme,
   KeyboardAvoidingView,
   Platform,
   Share,
@@ -58,7 +56,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Moon, Download, Pencil } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
+import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 
 type Quality = 'Excellent' | 'Good' | 'Fair' | 'Poor';
 interface SleepLog {
@@ -100,8 +100,7 @@ function formatMinutes(total: number): string {
 }
 
 export default function SleepScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
 
   const [logs, setLogs] = useState<SleepLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -281,7 +280,7 @@ export default function SleepScreen() {
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Nightly Logs</Text>
             <AnimatedPressable
               scaleTo={0.9}
-              style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]}
+              style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]}
               onPress={() => openForm()}
             >
               <Plus size={20} color="#06161d" strokeWidth={2.5} />

@@ -13,17 +13,16 @@
 // + clinician-sharing toggle are now both under one real "Ask Iris"
 // heading, General now holds only language.
 //
-// Deliberately still not ported, each for its own real reason, not
+// Theme (Appearance) + Text size (Display Settings) built 2026-12-16,
+// closing the two gaps flagged below for over a day -- Darren confirmed
+// the full 6-palette port (not a simplified System/Light/Dark
+// reinterpretation). See ThemeContext.tsx for the full architecture
+// (every screen's useColorScheme()+Colors[scheme] replaced with
+// useAppTheme(); every screen's `Text` import swapped for
+// components/scaled-text.tsx's scaled drop-in replacement).
+//
+// Deliberately still not ported, for its own real reason, not
 // overlooked:
-// - Theme (Appearance) -- web's "theme" is 6 full named dark color
-//   palettes, not a light/dark toggle. A real port means either
-//   threading a ThemeContext through every screen (cross-cutting, needs
-//   its own pass) or a smaller System/Light/Dark reinterpretation --
-//   Darren should pick the scope, not have one assumed. See CLAUDE.md.
-// - Text size (Display Settings) -- web scales via a CSS custom
-//   property with no React Native equivalent; needs a fontScale
-//   multiplier threaded through every screen's styles, same
-//   cross-cutting shape as the theme question above.
 // - Voice Chat silence-length slider -- has nothing to attach to yet.
 //   useVoiceChat.ts runs in continuous:false mode (the OS's own natural
 //   end-of-speech detection, no exposed tunable duration); making this
@@ -48,10 +47,12 @@
 // translated -- a genuinely useful partial step, not a cosmetic one.
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Switch, ActivityIndicator, useColorScheme } from 'react-native';
+import { View, StyleSheet, Pressable, ScrollView, Switch, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiGet, apiPost } from '../api/client';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Spacing, CardShadow, THEMES, type ThemePalette } from '../constants/theme';
+import { useAppTheme, type TextSize } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 
 interface Settings {
   notifyCareTeam: boolean;
@@ -78,7 +79,7 @@ function Row({
   description: string;
   value: boolean;
   onChange: (next: boolean) => void;
-  colors: typeof Colors.dark | typeof Colors.light;
+  colors: ThemePalette;
 }) {
   return (
     <View style={[styles.row, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
@@ -92,8 +93,7 @@ function Row({
 }
 
 export default function SettingsScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors, themeId, setThemeId, textSize, setTextSize } = useAppTheme();
 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -124,7 +124,59 @@ export default function SettingsScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Notifications</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Appearance</Text>
+          <Text style={[styles.rowDescription, { color: colors.textSecondary, marginBottom: Spacing.two }]}>
+            Choose a color theme
+          </Text>
+          <View style={styles.themeGrid}>
+            {Object.values(THEMES).map((theme) => {
+              const active = themeId === theme.id;
+              return (
+                <Pressable
+                  key={theme.id}
+                  onPress={() => setThemeId(theme.id)}
+                  style={[
+                    styles.themeCard,
+                    { backgroundColor: colors.backgroundElement, borderColor: active ? theme.primary : colors.cardBorder, borderWidth: active ? 2 : 1.5 },
+                  ]}
+                >
+                  <View style={[styles.themePreview, { backgroundColor: theme.background, borderColor: theme.primary }]}>
+                    <View style={[styles.themeAccentDot, { backgroundColor: theme.primary }]} />
+                  </View>
+                  <Text style={[styles.themeName, { color: colors.text, fontWeight: active ? '700' : '500' }]}>{theme.name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Display Settings</Text>
+          <View style={[styles.textSizeRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+            <View style={styles.rowText}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>Text Size</Text>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>Choose how large text appears throughout the app</Text>
+            </View>
+            <View style={styles.textSizeGroup}>
+              {(['small', 'medium', 'large'] as TextSize[]).map((size) => {
+                const active = textSize === size;
+                return (
+                  <Pressable
+                    key={size}
+                    onPress={() => setTextSize(size)}
+                    style={[
+                      styles.textSizeButton,
+                      { backgroundColor: active ? colors.accent : 'transparent', borderColor: active ? colors.accent : colors.backgroundSelected },
+                    ]}
+                  >
+                    <Text style={[styles.textSizeButtonText, { color: active ? '#071019' : colors.text }]}>
+                      {size === 'small' ? 'Small' : size === 'medium' ? 'Medium' : 'Large'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Notifications</Text>
           <Row
             label="Care Team Messages"
             description="Emails when your clinician sends a message"
@@ -218,6 +270,15 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
   sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
+  themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  themeCard: { width: 96, borderRadius: 12, padding: Spacing.two, alignItems: 'center', gap: 6 },
+  themePreview: { width: 64, height: 40, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  themeAccentDot: { width: 16, height: 16, borderRadius: 8 },
+  themeName: { fontSize: 12 },
+  textSizeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
+  textSizeGroup: { flexDirection: 'row', gap: 6 },
+  textSizeButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1.5 },
+  textSizeButtonText: { fontSize: 12.5, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
   rowText: { flex: 1 },
   rowLabel: { fontSize: 14.5, fontWeight: '600' },

@@ -24,12 +24,14 @@
 // visual bar at all. Added.
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, useColorScheme } from 'react-native';
+import { View, StyleSheet, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Check, ChevronLeft, ChevronRight, UtensilsCrossed } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow } from '../constants/theme';
+import { Spacing, CardShadow } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 
 interface CatalogItem { key: string; label: string }
 interface ProgressRow { item_key: string; item_type: 'checklist' | 'subgoal'; completed: boolean }
@@ -72,8 +74,7 @@ function dateLabel(d: Date): { top: string; num: string } {
 }
 
 export default function DailyProgressScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
 
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [completedMap, setCompletedMap] = useState<Record<string, boolean>>({});

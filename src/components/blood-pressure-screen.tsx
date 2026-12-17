@@ -42,14 +42,12 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Pressable,
   ScrollView,
   TextInput,
   Modal,
   ActivityIndicator,
-  useColorScheme,
   KeyboardAvoidingView,
   Platform,
   Share,
@@ -59,7 +57,9 @@ import Svg, { Polyline, Circle, Line as SvgLine } from 'react-native-svg';
 import { Plus, Trash2, X, HeartPulse, Download, Pencil } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
-import { Colors, Spacing, CardShadow, TealGlow } from '../constants/theme';
+import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { Text } from './scaled-text';
 
 const SYSTOLIC_COLOR = '#e91e63';
 const DIASTOLIC_COLOR = '#00bcd4';
@@ -152,8 +152,7 @@ function TrendChart({
 }
 
 export default function BloodPressureScreen() {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
 
   const [readings, setReadings] = useState<BpReading[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -332,7 +331,7 @@ export default function BloodPressureScreen() {
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>History</Text>
-            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, TealGlow, { backgroundColor: colors.accent }]} onPress={() => openForm()}>
+            <AnimatedPressable scaleTo={0.9} style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]} onPress={() => openForm()}>
               <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
           </View>

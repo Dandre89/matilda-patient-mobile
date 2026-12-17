@@ -38,8 +38,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, StyleSheet, Dimensions } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/theme';
-import { useColorScheme } from 'react-native';
+import { useAppTheme } from '../context/ThemeContext';
+
 
 const FAB_SIZE = 58;
 const MARGIN = 20;
@@ -53,8 +53,7 @@ interface Props {
 
 export default function AskIrisFab({ visible, onPress }: Props) {
   const insets = useSafeAreaInsets();
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
 
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
   const defaultX = screenWidth - FAB_SIZE - MARGIN;

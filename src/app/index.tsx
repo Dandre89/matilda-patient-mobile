@@ -50,7 +50,6 @@ import React, { useState, useCallback, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
-  Text,
   StyleSheet,
   ActivityIndicator,
   Pressable,
@@ -60,7 +59,6 @@ import {
   Image,
   Linking,
   Platform,
-  useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AnimatedPressable from '../components/animated-pressable';
@@ -82,7 +80,9 @@ import {
 } from 'lucide-react-native';
 import { apiGet, apiPost } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
-import { Colors, Spacing, MaxContentWidth, CardShadow } from '@/constants/theme';
+import { Spacing, MaxContentWidth, CardShadow, type ThemePalette } from '@/constants/theme';
+import { useAppTheme } from '@/context/ThemeContext';
+import { Text } from '@/components/scaled-text';
 
 interface ActiveUser {
   firstName?: string;
@@ -214,7 +214,7 @@ function MetricCard({
   progressPct: number | null;
   progressLabels?: [string, string, string]; // [min, mid-label, max]
   status?: { icon: React.ReactNode; text: string; tone: 'good' | 'progress' | 'muted' };
-  colors: typeof Colors.dark | typeof Colors.light;
+  colors: ThemePalette;
 }) {
   const toneColors = METRIC_COLORS[tone];
   const statusColor = status?.tone === 'good' ? '#4caf50' : status?.tone === 'progress' ? toneColors.icon : colors.textSecondary;
@@ -268,7 +268,7 @@ function QuickLogCard({
 }: {
   icon: React.ReactNode;
   label: string;
-  colors: typeof Colors.dark | typeof Colors.light;
+  colors: ThemePalette;
   children: React.ReactNode;
 }) {
   return (
@@ -290,7 +290,7 @@ function ActionButton({
 }: {
   icon: React.ReactNode;
   label: string;
-  colors: typeof Colors.dark | typeof Colors.light;
+  colors: ThemePalette;
   onPress: () => void;
 }) {
   return (
@@ -308,8 +308,7 @@ function ActionButton({
 }
 
 export default function DashboardScreen({ navigation }: any) {
-  const scheme = useColorScheme() ?? 'dark';
-  const colors = Colors[scheme];
+  const { colors } = useAppTheme();
   const { signOut } = useAuth();
 
   const [user, setUser] = useState<ActiveUser | null>(null);
@@ -757,7 +756,7 @@ function QuickSaveButton({
   disabled,
   onPress,
 }: {
-  colors: typeof Colors.dark | typeof Colors.light;
+  colors: ThemePalette;
   saving: boolean;
   disabled: boolean;
   onPress: () => void;
