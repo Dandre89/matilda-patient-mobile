@@ -189,15 +189,47 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     }
     setScanning(true);
     const seen = new Map<string, FoundDevice>();
-    manager.startDeviceScan(null, { allowDuplicates: false }, (error, device) => {
+    // 2026-12-17 fix (Darren: "the majority of devices coming back as
+    // unknown device... sometimes the phrase flips over to their
+    // names"). Real cause: a BLE device's advertising packet and its
+    // name-carrying scan-response packet often arrive as two SEPARATE
+    // radio packets. With `allowDuplicates: false` (the original
+    // setting), the OS only ever calls this callback ONCE per device for
+    // the whole scan -- if that one call happened to land on the
+    // nameless advertising packet (a real race, which is exactly why it
+    // "sometimes" flipped to the real name and sometimes didn't), there
+    // was never a second callback to pick up the name once the scan
+    // response actually arrived. `allowDuplicates: true` lets every
+    // subsequent packet re-fire this callback, so a device's entry keeps
+    // getting a chance to pick up its real name even if the very first
+    // sighting came back empty.
+    let pendingCommit: ReturnType<typeof setTimeout> | null = null;
+    const scheduleCommit = () => {
+      // Throttled, not applied on every single packet -- allowDuplicates
+      // can fire several times a second per nearby device, and committing
+      // a fresh sorted array to React state on every one of those would
+      // be wasted re-renders for no visible benefit.
+      if (pendingCommit) return;
+      pendingCommit = setTimeout(() => {
+        pendingCommit = null;
+        setFoundDevices(Array.from(seen.values()).sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999)));
+      }, 400);
+    };
+    manager.startDeviceScan(null, { allowDuplicates: true }, (error, device) => {
       if (error) {
         setSyncError(error.message || 'Scan failed.');
         stopScan();
         return;
       }
       if (!device) return;
-      seen.set(device.id, { id: device.id, name: device.name || device.localName || 'Unknown device', rssi: device.rssi });
-      setFoundDevices(Array.from(seen.values()).sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999)));
+      const realName = device.name || device.localName || null;
+      const existing = seen.get(device.id);
+      // Never let a later nameless packet downgrade a name we already
+      // captured -- once we have a real name for this device, keep it,
+      // only refreshing the signal strength on subsequent sightings.
+      const resolvedName = realName || existing?.name || 'Unknown device';
+      seen.set(device.id, { id: device.id, name: resolvedName, rssi: device.rssi });
+      scheduleCommit();
     });
     scanTimeoutRef.current = setTimeout(stopScan, SCAN_TIMEOUT_MS);
   }, [manager, stopScan]);
