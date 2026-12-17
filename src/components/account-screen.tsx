@@ -49,7 +49,7 @@
 // emergencyContacts rides along in the same payload rather than a
 // separate endpoint, matching the web app's own AccountManagement.tsx.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, RotateCcw, Bluetooth, ChevronDown, ChevronUp } from 'lucide-react-native';
@@ -155,6 +155,7 @@ export default function AccountScreen() {
   const watchSync = useWatchSync();
   const [showDevicePicker, setShowDevicePicker] = useState(false);
   const [showSyncLog, setShowSyncLog] = useState(false);
+  const devicePickerScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   const normalizeContacts = (raw?: EmergencyContact[] | EmergencyContact): EmergencyContact[] => {
     if (!raw) return [];
@@ -228,6 +229,21 @@ export default function AccountScreen() {
     setShowDevicePicker(true);
     watchSync.startScan();
   };
+
+  useEffect(() => {
+    if (!showDevicePicker) return;
+    // iOS only shows its scroll indicator while actively scrolling by
+    // default -- flashScrollIndicators() is the same imperative nudge
+    // most native apps use to cue "there's more below" the moment a list
+    // first appears, rather than waiting for the person to discover it
+    // by scrolling. The short delay gives the ScrollView time to actually
+    // lay out first; calling this before it has real content/height is
+    // a silent no-op. Re-fires as more devices turn up mid-scan
+    // (watchSync.foundDevices.length in the deps) so the cue reappears
+    // once there's actually more to scroll to, not just on first open.
+    const timer = setTimeout(() => devicePickerScrollRef.current?.flashScrollIndicators(), 300);
+    return () => clearTimeout(timer);
+  }, [showDevicePicker, watchSync.foundDevices.length]);
 
   const handlePickDevice = (deviceId: string) => {
     watchSync.stopScan();
@@ -801,7 +817,12 @@ export default function AccountScreen() {
                     <Text style={[styles.listItem, { color: colors.textSecondary }]}>Scanning...</Text>
                   </View>
                 )}
-                <ScrollView style={{ marginTop: Spacing.two, maxHeight: 280 }}>
+                <ScrollView
+                  ref={devicePickerScrollRef}
+                  style={{ marginTop: Spacing.two, maxHeight: 280 }}
+                  indicatorStyle="white"
+                  persistentScrollbar
+                >
                   {watchSync.foundDevices.length === 0 && !watchSync.scanning && (
                     <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No devices found yet.</Text>
                   )}
