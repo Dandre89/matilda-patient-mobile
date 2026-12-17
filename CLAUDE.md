@@ -2,6 +2,82 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Voice Chat: manual dictation mode + real Settings-configurable silence-length (2026-12-16)
+
+Closes the last two Ask Iris gaps flagged in the parity backlog: web's
+separate "tap mic, speak, fill the text box, decide yourself when to
+send" mode (distinct from full Voice Chat), and Voice Chat's own
+Settings-page pause-length slider, which previously had nothing to
+attach to on mobile (`useVoiceChat.ts` ran `continuous:false`, the
+OS's own natural end-of-speech detection, with no exposed tunable
+duration at all).
+
+**Voice Chat's silence timer is now real.** Switched
+`useVoiceChat.ts` from `continuous:false` to `continuous:true` + a
+hand-rolled silence timer, armed on turn start and re-armed on every
+`result` event, reading a real `voiceChatSilenceMsRef` (1000-3000ms)
+that the hook fetches from the SAME real backend field
+(`voiceChatSilenceMs` via `/api/settings`) web's own Settings slider
+already writes -- this hook only reads it, Settings screen owns the
+actual save, so the two naturally stay in sync without any new wiring
+between them.
+
+Worth being explicit about the real risk here, not glossing over it:
+switching `continuous` mode reintroduces the EXACT category of problem
+(`continuous:false` was deliberately chosen to sidestep in the first
+place, per this file's own earlier comment) that caused web's own
+multi-session restart-storm history. Confirmed before making this
+change that mobile's simpler state machine is safe from that
+specific bug class by construction: mobile's `'end'` handler has
+always called `stopVoiceChat()` outright on an empty transcript
+(never silently restarted the turn the way web's early, buggy version
+once did) -- so there's no restart-on-silence path here for a short
+timer to spin into a loop, and a single uniform timer value (no
+separate "longer initial wait" split, which web's own history needed)
+is safe. The chime/speaker-routing fixes from earlier today
+(`startListening`'s own forceSpeakerRoute+chime-then-start ordering,
+`stopVoiceChat`'s closing chime) are both completely untouched by this
+change -- the timer only decides WHEN `.stop()` gets called, never how
+listening starts or how a session ends.
+
+**Manual dictation mode, built from scratch** in `coach-chat-panel.tsx`
+directly (not inside `useVoiceChat.ts` -- that hook's state machine is
+specifically the auto-send conversational loop, a different shape from
+"just fill the box and let the person decide"). A new mic button sits
+between the text input and Send, matching web's layout. Tap to start:
+requests mic permission, starts `continuous:true` recognition, shows
+the live transcript in the input box (preserving whatever was already
+typed underneath it), and auto-stops after the same fixed 5-second
+silence web's own `MANUAL_MIC_SILENCE_MS` uses (never
+Settings-configurable on web either -- only Voice Chat's own pause
+length is). Tap again, or let it time out, to stop -- unlike Voice
+Chat, nothing auto-sends; the person reviews/edits the dictated text
+and taps Send themselves, same as web.
+
+Both modes call the same global `ExpoSpeechRecognitionModule`, so
+they're mutually exclusive by construction: each side's event handlers
+gate on their own "am I the one who started this" ref (`activeRef` in
+useVoiceChat, `dictatingRef` here), same discipline web's single
+shared `recognitionRef` always needed, and the mic button is disabled
+whenever Voice Chat is active (and the text input already disables
+itself during Voice Chat, now also during dictation).
+
+**Settings screen** gained a "Voice Chat Pause Length" stepper
+(-/+ 500ms buttons, 1.0s-3.0s, reusing the real `voiceChatSilenceMs`
+field already returned by `/api/settings`) -- built as a stepper
+rather than a drag slider since no slider dependency is installed;
+real range and precision either way.
+
+`npx tsc --noEmit` clean. Not yet live-confirmed by Darren -- this is
+the one change this session that's genuinely risky to verify without a
+physical device (a continuous-mode silence timer behaving correctly
+depends on real mic/OS timing, not something a typecheck can confirm).
+Worth him specifically testing: a full Voice Chat conversation at the
+default pause length, changing the pause length in Settings and
+confirming Voice Chat actually waits that long before replying, and a
+full manual-dictation round (tap mic, speak, watch the box fill in,
+tap Send).
+
 ## Theme system (full 6-palette port) + app-wide text-size scaling -- the two biggest remaining non-native-module gaps, closed (2026-12-16)
 
 Darren confirmed the full 6-palette port (not a simplified System/
