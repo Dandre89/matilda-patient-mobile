@@ -2,6 +2,77 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Second live-testing round: a real Voice Chat turn-guard bug, Bluetooth list stability, watch confirmation, and Iris's missing name (2026-12-17)
+
+Darren's second pass testing both features from the same session.
+
+**Voice Chat, real bug found by re-reading the whole loop**: "even though
+keep on is selected, it backed out, and when I went back in, I spoke my
+first name into it, and then it backed out again." All three native
+speech-recognition events (`result`/`error`/`end` in `useVoiceChat.ts`)
+only ever gated on `activeRef.current` -- true for the WHOLE session,
+never checked whether a given event actually belonged to the CURRENT
+turn. A trailing/delayed native event left over from a turn the JS side
+had already finished handling (`continuous: true` + a fast
+Keep-Listening restart is exactly the kind of timing this can happen
+under) could still land in the `end` handler's empty-transcript branch
+and end the ENTIRE session, even though a brand new turn had already
+legitimately started -- same category of bug web's own CLAUDE.md history
+needed a restart-counter for, just surfacing differently here, in a
+state machine built from scratch rather than ported. **Fixed with a
+per-turn liveness flag, `turnActiveRef`**: true only from the moment
+`.start()` is actually called for a turn until that SAME turn's own
+`end`/`error` has been processed once; any event arriving outside that
+window is now ignored outright instead of being treated as real. Also
+added a guard in `startListening` itself so a hang-up tap landing while
+the go-ahead chime is still playing can no longer silently re-open the
+mic right after.
+
+**Bluetooth, three more real reports from the same session:**
+- "The items are changing maybe twice per second... I'm just seeing a
+  lot of movement." Real cause: the found-device list was re-sorting by
+  RSSI on every throttled (400ms) commit -- but RSSI jitters by several
+  dBm even for a perfectly stationary device, so this was visibly
+  reordering rows live, under the user's thumb, while he was trying to
+  read them. **Fixed by dropping the sort entirely** -- a `Map`'s
+  iteration order is insertion order, and re-`.set()`ing an existing key
+  does NOT move it, so the list is naturally stable (first-seen order)
+  with zero extra bookkeeping once the sort is gone. Visual stability
+  matters more here than "the strongest one happens to be first."
+- "I don't know why the R50 Pro watch is not showing up in the list
+  anymore. For all I know, it is, and it's one of the unknown devices."
+  The bounded GAP-name-read fallback (3 candidates, added earlier this
+  session) now ALSO discovers services during that same brief connection
+  and checks for the Moyoung service UUID -- a certain, unambiguous
+  answer ("Smartwatch (your watch)") whenever it succeeds, not a guess
+  from signal strength, and it works even for a watch with no readable
+  GAP name at all. Raised the resolution cap 3 -> 5 since this check is
+  more valuable per attempt than a plain name read.
+- "The cancel button at the bottom of Bluetooth needs to be a little bit
+  more pronounced. It's not completely obvious." The shared
+  `resetModalCancel` style (plain text, no border/fill) reads fine in the
+  Reset Learning Progress modal next to a bold red confirm button, but
+  here it's the ONLY control at the bottom of the screen -- needed to
+  actually look like a button on its own. New `devicePickerCancel`/
+  `devicePickerCancelText` styles give it a real bordered shape.
+
+**Separate, backend fix (healthcare-ai-main, not this repo)**: Darren
+also asked Iris to call him by his first name and got "you haven't
+mentioned your name" -- confirmed as a real gap (nothing in the whole
+coach pipeline ever told Iris the patient's own name, on web OR
+mobile), fixed in `chatbot/controller.js` by threading the already-
+fetched `firstName` (same DB row used for generation-tone's DOB) into
+the system prompt. Full writeup in that repo's own CLAUDE.md.
+
+`npx tsc --noEmit` clean on every mobile change. **Not yet re-confirmed
+live** -- worth Darren specifically re-testing: a multi-turn Voice Chat
+conversation with Keep Listening on actually continuing turn after turn
+instead of closing after one exchange, the device-picker list holding
+still instead of visibly shuffling, the real watch showing up labeled
+once the resolver finds it, the Cancel button reading as an actual
+button, and asking Iris to use his first name.
+
+
 ## BACKLOG (2026-12-17, held with the push-token deploy): clinician console not showing Darren's latest insight
 
 Darren, mid-session, as a side note while testing Bluetooth/Voice Chat on
