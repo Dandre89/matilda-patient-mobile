@@ -6,11 +6,26 @@
 // Deliberately a simpler state machine than the web version's, which
 // evolved over many iterations to work around browser-specific quirks
 // (short built-in silence timeouts, restart storms, stale closures --
-// see CoachChatPanel.tsx's own extensive history). expo-speech-
-// recognition's `continuous: false` mode uses the OS's own natural
-// end-of-speech detection per turn, which sidesteps most of that
-// category of problem outright rather than needing a hand-rolled
-// silence timer and circuit breaker to be ported too.
+// see CoachChatPanel.tsx's own extensive history).
+//
+// 2026-12-16: switched from `continuous: false` (the OS's own natural
+// end-of-speech detection per turn) to `continuous: true` + a real,
+// Settings-configurable silence timer (voiceChatSilenceMsRef, 1000-
+// 3000ms, same real `/api/settings` field -- `voiceChatSilenceMs` --
+// web's own Settings slider already writes, just read here instead of
+// written), closing the "Voice Chat's silence-length setting has no
+// mobile equivalent" gap. This DOES reintroduce the category of
+// problem `continuous: false` was originally chosen to sidestep --
+// but mobile's 'end' handler was always built to call stopVoiceChat()
+// outright on an empty transcript (never to silently restart the turn
+// the way web's own early, buggy version once did -- see web's own
+// CLAUDE.md "repeating-every-2-2.5s loop" history) -- so there is no
+// restart-on-silence path here for a short timer to accidentally spin
+// into a loop. One uniform timer value, armed on start and re-armed on
+// every `result` event, is safe by construction for this simpler state
+// machine; a separate "longer initial wait vs. shorter ongoing pause"
+// split (which web's own history needed) isn't needed here for that
+// same reason.
 //
 // Two real bugs fixed 2026-12-15, Darren's live report ("still too
 // quiet... going through the earpiece instead of speakerphone" + "a
@@ -46,6 +61,7 @@ import {
 import { createAudioPlayer, setAudioModeAsync, setIsAudioActiveAsync, AudioPlayer } from 'expo-audio';
 import * as SecureStore from 'expo-secure-store';
 import { fetchSpeechAudioUri } from '../api/speech';
+import { apiGet } from '../api/client';
 import { playStartListeningChime, playStopListeningChime, playVoiceChatEndedChime } from '../utils/chime';
 
 // Persisted across screens/app restarts via the same SecureStore module
@@ -176,6 +192,52 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     keepListeningRef.current = keepListening;
   }, [keepListening]);
 
+  // Real, Settings-configurable silence length (1000-3000ms, the same
+  // `voiceChatSilenceMs` field web's own Settings slider already writes
+  // to `/api/settings` -- this hook only ever reads it, Settings screen
+  // owns the actual save). Re-read once per app session (on mount) --
+  // good enough for a preference someone changes rarely in Settings,
+  // not something that needs to react live mid-conversation.
+  const voiceChatSilenceMsRef = useRef(2000);
+  useEffect(() => {
+    apiGet<{ voiceChatSilenceMs?: number }>('/api/settings')
+      .then((res) => {
+        const raw = (res as any)?.voiceChatSilenceMs;
+        if (typeof raw === 'number' && raw >= 1000 && raw <= 3000) {
+          voiceChatSilenceMsRef.current = raw;
+        }
+      })
+      .catch(() => {
+        // Best-effort -- the 2000ms default stands if this fails.
+      });
+  }, []);
+
+  const voiceChatSilenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearVoiceChatSilenceTimer = useCallback(() => {
+    if (voiceChatSilenceTimerRef.current) {
+      clearTimeout(voiceChatSilenceTimerRef.current);
+      voiceChatSilenceTimerRef.current = null;
+    }
+  }, []);
+  // Armed on every turn start and re-armed on every `result` event (any
+  // new speech means the person is still talking) -- `continuous: true`
+  // never auto-ends a turn on its own, so this timer is now the only
+  // thing deciding when a pause has genuinely gone on long enough to
+  // mean "done talking." Calling `.stop()` (not `.abort()`) when it
+  // fires preserves whatever transcript has accumulated so far and
+  // triggers the real `end` event, same as a natural
+  // `continuous: false` boundary would have.
+  const armVoiceChatSilenceTimer = useCallback(() => {
+    clearVoiceChatSilenceTimer();
+    voiceChatSilenceTimerRef.current = setTimeout(() => {
+      try {
+        ExpoSpeechRecognitionModule.stop();
+      } catch {
+        // Not currently running -- fine.
+      }
+    }, voiceChatSilenceMsRef.current);
+  }, [clearVoiceChatSilenceTimer]);
+
   const stopPlayback = useCallback(() => {
     if (playerRef.current) {
       try {
@@ -195,6 +257,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     const wasActive = activeRef.current;
     activeRef.current = false;
     transcriptRef.current = '';
+    clearVoiceChatSilenceTimer();
     try {
       ExpoSpeechRecognitionModule.stop();
     } catch {
@@ -203,7 +266,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     stopPlayback();
     setPhase('idle');
     if (wasActive) playVoiceChatEndedChime();
-  }, [stopPlayback]);
+  }, [stopPlayback, clearVoiceChatSilenceTimer]);
 
   // 2026-12-16, Darren's live follow-up: the "go ahead" chime was
   // routing through the quiet earpiece instead of the speaker, even
@@ -229,9 +292,10 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     ExpoSpeechRecognitionModule.start({
       lang: 'en-US',
       interimResults: true,
-      continuous: false,
+      continuous: true,
     });
-  }, []);
+    armVoiceChatSilenceTimer();
+  }, [armVoiceChatSilenceTimer]);
 
   const toggleVoiceChat = useCallback(async () => {
     if (activeRef.current) {
@@ -262,10 +326,12 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     if (!activeRef.current) return;
     const text = event.results[0]?.transcript ?? '';
     if (text) transcriptRef.current = text;
+    armVoiceChatSilenceTimer();
   });
 
   useSpeechRecognitionEvent('error', (event) => {
     if (!activeRef.current) return;
+    clearVoiceChatSilenceTimer();
     // "no-speech"/"speech-timeout" are routine (nobody said anything
     // before the OS's own timeout) -- end the session quietly rather
     // than surfacing an error for normal silence. Anything else (mic
@@ -276,6 +342,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
 
   useSpeechRecognitionEvent('end', () => {
     if (!activeRef.current) return;
+    clearVoiceChatSilenceTimer();
     const transcript = transcriptRef.current.trim();
     transcriptRef.current = '';
 

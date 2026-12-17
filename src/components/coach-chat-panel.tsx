@@ -50,12 +50,13 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Send, ArrowRight, Phone, PhoneOff, X } from 'lucide-react-native';
+import { Send, ArrowRight, Phone, PhoneOff, X, Mic, MicOff } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { Spacing, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { Text } from './scaled-text';
 import { useVoiceChat } from '../hooks/useVoiceChat';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import AnimatedPressable from './animated-pressable';
 
 interface ChatMessage {
@@ -387,6 +388,88 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
     },
   });
 
+  // Manual dictation -- parity with web's separate "tap mic, speak,
+  // fill the text box, decide yourself when to send" mode, distinct
+  // from the full Voice Chat conversation above (useVoiceChat). Built
+  // directly here rather than inside useVoiceChat.ts -- that hook's
+  // state machine is specifically the auto-send conversational loop,
+  // a different shape from "just fill the box." Both modes call the
+  // same global `ExpoSpeechRecognitionModule`, so they're mutually
+  // exclusive by construction (the mic button below is disabled
+  // whenever Voice Chat is active, and vice versa via the existing
+  // input-disabled-during-Voice-Chat behavior) -- each side's handlers
+  // also gate on their own "am I the one who started this" ref, same
+  // discipline web's single shared `recognitionRef` always needed.
+  const [isDictating, setIsDictating] = useState(false);
+  const dictatingRef = useRef(false);
+  const dictationBaseRef = useRef(''); // whatever was already typed, preserved underneath the live dictated text
+  const dictationSilenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Same fixed 5-second cap as web's own MANUAL_MIC_SILENCE_MS -- never
+  // a Settings-configurable value on web either, only Voice Chat's own
+  // pause length is.
+  const MANUAL_MIC_SILENCE_MS = 5000;
+
+  const clearDictationSilenceTimer = useCallback(() => {
+    if (dictationSilenceTimerRef.current) {
+      clearTimeout(dictationSilenceTimerRef.current);
+      dictationSilenceTimerRef.current = null;
+    }
+  }, []);
+
+  const stopDictation = useCallback(() => {
+    dictatingRef.current = false;
+    setIsDictating(false);
+    clearDictationSilenceTimer();
+    try {
+      ExpoSpeechRecognitionModule.stop();
+    } catch {
+      // Not currently running -- fine.
+    }
+  }, [clearDictationSilenceTimer]);
+
+  const armDictationSilenceTimer = useCallback(() => {
+    clearDictationSilenceTimer();
+    dictationSilenceTimerRef.current = setTimeout(stopDictation, MANUAL_MIC_SILENCE_MS);
+  }, [clearDictationSilenceTimer, stopDictation]);
+
+  const toggleDictation = useCallback(async () => {
+    if (dictatingRef.current) {
+      stopDictation();
+      return;
+    }
+    if (voiceChat.voiceChatActive) return;
+    const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    if (!permission.granted) return;
+    dictationBaseRef.current = inputValue.trim() ? inputValue.trim() + ' ' : '';
+    dictatingRef.current = true;
+    setIsDictating(true);
+    ExpoSpeechRecognitionModule.start({ lang: 'en-US', interimResults: true, continuous: true });
+    armDictationSilenceTimer();
+  }, [inputValue, armDictationSilenceTimer, stopDictation, voiceChat.voiceChatActive]);
+
+  useSpeechRecognitionEvent('result', (event) => {
+    if (!dictatingRef.current) return;
+    const text = event.results[0]?.transcript ?? '';
+    setInputValue((dictationBaseRef.current + text).trim());
+    armDictationSilenceTimer();
+  });
+
+  useSpeechRecognitionEvent('end', () => {
+    if (!dictatingRef.current) return;
+    dictatingRef.current = false;
+    setIsDictating(false);
+    clearDictationSilenceTimer();
+  });
+
+  useSpeechRecognitionEvent('error', () => {
+    if (!dictatingRef.current) return;
+    dictatingRef.current = false;
+    setIsDictating(false);
+    clearDictationSilenceTimer();
+  });
+
+  useEffect(() => stopDictation, [stopDictation]);
+
   // Instant teardown when this panel goes away (popup closed, or
   // navigating away from the full screen) is already handled inside
   // useVoiceChat.ts itself -- it has its own unmount-only
@@ -543,14 +626,36 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
       <View style={[styles.inputRow, { borderTopColor: colors.backgroundSelected, backgroundColor: colors.background }]}>
         <TextInput
           style={[styles.input, compact && styles.inputCompact, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-          placeholder={voiceChat.voiceChatActive ? 'Voice Chat is listening -- just talk' : 'Ask Iris anything...'}
+          placeholder={
+            voiceChat.voiceChatActive
+              ? 'Voice Chat is listening -- just talk'
+              : isDictating
+              ? 'Listening -- speak now...'
+              : 'Ask Iris anything...'
+          }
           placeholderTextColor={colors.textSecondary}
           value={inputValue}
           onChangeText={setInputValue}
           multiline
-          editable={!isSending && !voiceChat.voiceChatActive}
+          editable={!isSending && !voiceChat.voiceChatActive && !isDictating}
           onSubmitEditing={handleSend}
         />
+        {/* Manual dictation mic -- separate from the Voice Chat phone
+            toggle below the header; parity with web's own plain
+            "fill the text box, don't auto-send" mic button. */}
+        <Pressable
+          style={[
+            styles.dictationButton,
+            compact && styles.dictationButtonCompact,
+            isDictating
+              ? { backgroundColor: 'rgba(255, 107, 107, 0.22)', borderColor: 'rgba(255, 107, 107, 0.85)', borderWidth: 2 }
+              : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
+          ]}
+          onPress={toggleDictation}
+          disabled={isSending || voiceChat.voiceChatActive}
+        >
+          {isDictating ? <MicOff size={compact ? 15 : 18} color="#ff6b6b" /> : <Mic size={compact ? 15 : 18} color={colors.accent} />}
+        </Pressable>
         <Pressable
           style={[styles.sendButton, compact && styles.sendButtonCompact, { backgroundColor: colors.accent }, (isSending || !inputValue.trim() || voiceChat.voiceChatActive) && styles.sendButtonDisabled]}
           onPress={handleSend}
@@ -697,6 +802,8 @@ const styles = StyleSheet.create({
   },
   sendButtonCompact: { width: 34, height: 34, borderRadius: 17 },
   sendButtonDisabled: { opacity: 0.5 },
+  dictationButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  dictationButtonCompact: { width: 34, height: 34, borderRadius: 17, marginRight: 6 },
   disclaimer: {
     fontSize: 10.5,
     textAlign: 'center',

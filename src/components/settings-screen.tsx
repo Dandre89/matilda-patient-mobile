@@ -60,7 +60,15 @@ interface Settings {
   notifyDigestsReminders: boolean;
   shareCoachSummaryWithClinician: boolean;
   language: 'en' | 'es';
+  voiceChatSilenceMs?: number;
 }
+
+// Same real range as web's own Settings slider (Settings.tsx's
+// VOICE_CHAT_SILENCE_MIN_MS/MAX_MS/STEP_MS), enforced again by the
+// shared backend (settings.validator.js: Joi.number().min(1000).max(3000)).
+const VOICE_CHAT_SILENCE_MIN_MS = 1000;
+const VOICE_CHAT_SILENCE_MAX_MS = 3000;
+const VOICE_CHAT_SILENCE_STEP_MS = 500;
 interface UsageResponse { used: number; cap: number }
 // /api/settings is one of the few endpoints on this backend that does
 // NOT use the {success, data} envelope -- GET and POST both return the
@@ -227,6 +235,40 @@ export default function SettingsScreen() {
             colors={colors}
           />
 
+          {/* Voice Chat silence-length -- real, backend-persisted
+              `voiceChatSilenceMs` (same field web's own Settings slider
+              writes), built here as a stepper rather than a drag
+              slider -- no slider dependency installed, and +/- buttons
+              in the same 500ms steps web's own slider uses give the
+              same real range and precision. */}
+          <View style={[styles.silenceRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+            <View style={styles.rowText}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>Voice Chat Pause Length</Text>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
+                How long Iris waits after you stop talking before she replies
+              </Text>
+            </View>
+            <View style={styles.silenceStepper}>
+              <Pressable
+                onPress={() => update({ voiceChatSilenceMs: Math.max(VOICE_CHAT_SILENCE_MIN_MS, (settings.voiceChatSilenceMs ?? 2000) - VOICE_CHAT_SILENCE_STEP_MS) })}
+                disabled={(settings.voiceChatSilenceMs ?? 2000) <= VOICE_CHAT_SILENCE_MIN_MS}
+                style={[styles.silenceStepButton, { borderColor: colors.backgroundSelected }, (settings.voiceChatSilenceMs ?? 2000) <= VOICE_CHAT_SILENCE_MIN_MS && styles.silenceStepButtonDisabled]}
+              >
+                <Text style={[styles.silenceStepButtonText, { color: colors.text }]}>-</Text>
+              </Pressable>
+              <Text style={[styles.silenceValue, { color: colors.accent }]}>
+                {((settings.voiceChatSilenceMs ?? 2000) / 1000).toFixed(1)}s
+              </Text>
+              <Pressable
+                onPress={() => update({ voiceChatSilenceMs: Math.min(VOICE_CHAT_SILENCE_MAX_MS, (settings.voiceChatSilenceMs ?? 2000) + VOICE_CHAT_SILENCE_STEP_MS) })}
+                disabled={(settings.voiceChatSilenceMs ?? 2000) >= VOICE_CHAT_SILENCE_MAX_MS}
+                style={[styles.silenceStepButton, { borderColor: colors.backgroundSelected }, (settings.voiceChatSilenceMs ?? 2000) >= VOICE_CHAT_SILENCE_MAX_MS && styles.silenceStepButtonDisabled]}
+              >
+                <Text style={[styles.silenceStepButtonText, { color: colors.text }]}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>General</Text>
           <View style={[styles.languageRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.rowText}>
@@ -279,6 +321,12 @@ const styles = StyleSheet.create({
   textSizeGroup: { flexDirection: 'row', gap: 6 },
   textSizeButton: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1.5 },
   textSizeButtonText: { fontSize: 12.5, fontWeight: '700' },
+  silenceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
+  silenceStepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  silenceStepButton: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  silenceStepButtonDisabled: { opacity: 0.4 },
+  silenceStepButtonText: { fontSize: 17, fontWeight: '700' },
+  silenceValue: { fontSize: 14, fontWeight: '700', minWidth: 34, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 10, borderWidth: 1.5, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
   rowText: { flex: 1 },
   rowLabel: { fontSize: 14.5, fontWeight: '600' },
