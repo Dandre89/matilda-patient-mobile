@@ -766,13 +766,11 @@ export default function AccountScreen() {
                   it syncs automatically while MATILDA is open -- no need to come back and tap anything.
                 </Text>
                 <Pressable
-                  style={[styles.linkButton, { backgroundColor: colors.accent, alignSelf: 'flex-start', marginTop: 6 }]}
+                  style={[styles.pairSyncButton, { backgroundColor: colors.accent }]}
                   onPress={handleOpenDevicePicker}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Bluetooth size={14} color="#06161d" />
-                    <Text style={styles.linkButtonText}>Pair &amp; Sync</Text>
-                  </View>
+                  <Bluetooth size={18} color="#06161d" />
+                  <Text style={styles.pairSyncButtonText}>Pair &amp; Sync</Text>
                 </Pressable>
               </>
             )}
@@ -932,4 +930,12 @@ const styles = StyleSheet.create({
   syncLogBox: { marginTop: 6, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.25)', padding: Spacing.two, gap: 2 },
   syncLogLine: { fontSize: 10.5, color: '#9fb6c7', fontFamily: 'Courier' },
   devicePickerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
+  // Matches two-factor-section.tsx's actionButton/actionButtonText
+  // exactly (2026-12-17, Darren: "too much border radius and is not as
+  // bright as the setup two-factor authentication button... I want to
+  // make sure we have uniformity here") -- same radius, same full-width
+  // stretch, same padding/icon/text sizing, rather than the small pill-
+  // shaped linkButton style used for the Clinician Access row actions.
+  pairSyncButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 10, paddingVertical: 13, marginTop: 6 },
+  pairSyncButtonText: { color: '#06161d', fontSize: 14, fontWeight: '700' },
 });
