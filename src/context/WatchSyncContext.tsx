@@ -35,7 +35,7 @@ import { BleManager, Device, State as BleState } from 'react-native-ble-plx';
 import * as SecureStore from 'expo-secure-store';
 import { apiGet, apiPost } from '../api/client';
 import { useAuth } from './AuthContext';
-import { syncWatch, type WatchSyncResult } from '../utils/watchBluetooth';
+import { syncWatch, UUID_SERVICE_MOYOUNG, type WatchSyncResult } from '../utils/watchBluetooth';
 import { base64ToBytes, bytesToUtf8 } from '../utils/bleBase64';
 
 // Standard Bluetooth SIG Generic Access service / Device Name
@@ -219,12 +219,22 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     const scheduleCommit = () => {
       // Throttled, not applied on every single packet -- allowDuplicates
       // can fire several times a second per nearby device, and committing
-      // a fresh sorted array to React state on every one of those would
-      // be wasted re-renders for no visible benefit.
+      // a fresh array to React state on every one of those would be
+      // wasted re-renders for no visible benefit.
+      //
+      // 2026-12-17 fix (Darren: "the items are changing maybe twice per
+      // second... I'm just seeing a lot of movement"): this USED to
+      // re-sort by RSSI on every commit -- but RSSI jitters by several
+      // dBm from one reading to the next even for a perfectly stationary
+      // device, so re-sorting on every tick was visibly shuffling rows
+      // out from under the user's thumb. `seen` is a Map, and re-set()ing
+      // an EXISTING key does not change its position in iteration order
+      // -- so just dropping the sort gives a naturally stable,
+      // first-seen-order list for free, no extra bookkeeping needed.
       if (pendingCommit) return;
       pendingCommit = setTimeout(() => {
         pendingCommit = null;
-        setFoundDevices(Array.from(seen.values()).sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999)));
+        setFoundDevices(Array.from(seen.values()));
       }, 400);
     };
     // 2026-12-17, second real gap found after the allowDuplicates fix
@@ -241,7 +251,7 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     // few connectable, still-nameless candidates actually encountered
     // (not re-sorted by signal strength first, to keep this simple), one
     // at a time so it never competes with the active scan for the radio.
-    const MAX_NAME_RESOLUTIONS = 3;
+    const MAX_NAME_RESOLUTIONS = 5;
     const attemptedResolution = new Set<string>();
     let resolutionsStarted = 0;
     let nameResolveChain: Promise<void> = Promise.resolve();
@@ -254,18 +264,43 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
         let connected: Device | null = null;
         try {
           connected = await manager.connectToDevice(deviceId, { timeout: 4000 });
-          const char = await connected.readCharacteristicForService(GENERIC_ACCESS_SERVICE, DEVICE_NAME_CHARACTERISTIC);
-          if (char.value) {
-            const resolvedName = bytesToUtf8(base64ToBytes(char.value));
-            if (resolvedName) {
-              const existing = seen.get(deviceId);
-              seen.set(deviceId, { id: deviceId, name: resolvedName, rssi: existing?.rssi ?? null });
-              scheduleCommit();
+          // 2026-12-17 (Darren: "I don't know why the R50 Pro watch is
+          // not showing up in the list anymore. For all I know, it is,
+          // and it's one of the unknown devices"): a plain GAP name read
+          // alone still leaves every candidate looking the same if none
+          // of them happen to expose a name. Also check whether THIS
+          // candidate is actually the Moyoung watch, by discovering its
+          // services and looking for the Moyoung service UUID -- this
+          // is a certain, unambiguous answer (not a guess from signal
+          // strength) whenever it succeeds, regardless of whether a
+          // readable GAP name is also available.
+          let isMoyoung = false;
+          try {
+            await connected.discoverAllServicesAndCharacteristics();
+            const services = await connected.services();
+            isMoyoung = services.some((s) => s.uuid.toLowerCase() === UUID_SERVICE_MOYOUNG.toLowerCase());
+          } catch {
+            // Discovery failed/timed out -- fine, fall through to the
+            // plain GAP name read below.
+          }
+          if (isMoyoung) {
+            const existing = seen.get(deviceId);
+            seen.set(deviceId, { id: deviceId, name: 'Smartwatch (your watch)', rssi: existing?.rssi ?? null });
+            scheduleCommit();
+          } else {
+            const char = await connected.readCharacteristicForService(GENERIC_ACCESS_SERVICE, DEVICE_NAME_CHARACTERISTIC);
+            if (char.value) {
+              const resolvedName = bytesToUtf8(base64ToBytes(char.value));
+              if (resolvedName) {
+                const existing = seen.get(deviceId);
+                seen.set(deviceId, { id: deviceId, name: resolvedName, rssi: existing?.rssi ?? null });
+                scheduleCommit();
+              }
             }
           }
         } catch {
-          // Not connectable, name characteristic not exposed/readable, or
-          // it timed out -- fine, this one just stays "Unknown device."
+          // Not connectable, nothing readable, or it timed out -- fine,
+          // this one just stays "Unknown device."
         } finally {
           if (connected) {
             try {

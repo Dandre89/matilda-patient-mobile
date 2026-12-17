@@ -281,12 +281,37 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     }
   }, []);
 
+  // 2026-12-17, Darren's live report ("even though keep on is selected,
+  // it backed out... I spoke my first name into it, and then it backed
+  // out again"): real suspected cause, found by re-reading the whole
+  // conversation loop end to end. Every one of the three native speech-
+  // recognition events (`result`/`error`/`end`) only ever gated on
+  // `activeRef.current` -- true for the ENTIRE Voice Chat session, not
+  // just the current turn. If the native module ever fires a trailing/
+  // delayed event from a turn that our own JS side has already finished
+  // handling (e.g. a late `end` arriving just as the NEXT turn's
+  // `.start()` is already spinning back up, continuous:true + a fast
+  // restart loop being exactly the kind of timing this can happen
+  // under), that stale event's "transcript is empty" branch would call
+  // stopVoiceChat() and end the WHOLE session -- even though a brand
+  // new turn had just legitimately begun. This is the same class of bug
+  // web's own CLAUDE.md history documents needing a restart-counter/
+  // circuit-breaker for, just surfacing differently here. Fixed with a
+  // simple per-turn liveness flag (turnActiveRef): true only from the
+  // moment `.start()` is ACTUALLY called for a turn until that same
+  // turn's own `end`/`error` has been processed once -- any event
+  // arriving outside that window (a duplicate, or one left over from an
+  // already-closed turn) is now ignored outright instead of being
+  // treated as real.
+  const turnActiveRef = useRef(false);
+
   const stopVoiceChat = useCallback(() => {
     // Only chime if a session was actually active -- stopVoiceChat() is
     // also called defensively (e.g. the unmount effect below) when
     // nothing was running, and that's not a real "closing" moment.
     const wasActive = activeRef.current;
     activeRef.current = false;
+    turnActiveRef.current = false;
     transcriptRef.current = '';
     clearVoiceChatSilenceTimer();
     try {
@@ -327,6 +352,13 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     setPhase('listening');
     await forceSpeakerRoute();
     await playStartListeningChime();
+    // Bail here, BEFORE actually engaging the mic, if Voice Chat was
+    // stopped (or already moved on to yet another turn) while we were
+    // awaiting the route/chime above -- without this, a tap on the
+    // hang-up button mid-chime would still silently re-open the mic
+    // right after.
+    if (!activeRef.current) return;
+    turnActiveRef.current = true;
     ExpoSpeechRecognitionModule.start({
       lang: 'en-US',
       interimResults: true,
@@ -361,7 +393,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // Accumulate the latest transcript as results come in (interim + final
   // both land here -- we only act on it once 'end' fires).
   useSpeechRecognitionEvent('result', (event) => {
-    if (!activeRef.current) return;
+    if (!activeRef.current || !turnActiveRef.current) return;
     const text = event.results[0]?.transcript ?? '';
     if (text) {
       transcriptRef.current = text;
@@ -371,7 +403,8 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   });
 
   useSpeechRecognitionEvent('error', (event) => {
-    if (!activeRef.current) return;
+    if (!activeRef.current || !turnActiveRef.current) return;
+    turnActiveRef.current = false;
     clearVoiceChatSilenceTimer();
     // "no-speech"/"speech-timeout" are routine (nobody said anything
     // before the OS's own timeout) -- end the session quietly rather
@@ -382,7 +415,8 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   });
 
   useSpeechRecognitionEvent('end', () => {
-    if (!activeRef.current) return;
+    if (!activeRef.current || !turnActiveRef.current) return;
+    turnActiveRef.current = false;
     clearVoiceChatSilenceTimer();
     const transcript = transcriptRef.current.trim();
     transcriptRef.current = '';

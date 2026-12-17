@@ -837,10 +837,10 @@ export default function AccountScreen() {
                   ))}
                 </ScrollView>
                 <Pressable
-                  style={styles.resetModalCancel}
+                  style={[styles.devicePickerCancel, { borderColor: colors.cardBorder }]}
                   onPress={() => { watchSync.stopScan(); setShowDevicePicker(false); }}
                 >
-                  <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+                  <Text style={[styles.devicePickerCancelText, { color: colors.text }]}>Cancel</Text>
                 </Pressable>
               </View>
             </View>
@@ -930,6 +930,15 @@ const styles = StyleSheet.create({
   syncLogBox: { marginTop: 6, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.25)', padding: Spacing.two, gap: 2 },
   syncLogLine: { fontSize: 10.5, color: '#9fb6c7', fontFamily: 'Courier' },
   devicePickerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
+  // 2026-12-17, Darren: "the cancel button at the bottom of Bluetooth
+  // needs to be a little bit more pronounced. It's not completely
+  // obvious." The shared resetModalCancel style (plain text, no border/
+  // fill) works fine in the Reset Learning Progress modal where it sits
+  // right next to a bold red confirm button, but here it's the ONLY
+  // control at the bottom -- needs to actually look like a button on
+  // its own.
+  devicePickerCancel: { marginTop: Spacing.two, borderRadius: 10, borderWidth: 1.5, paddingVertical: 12, alignItems: 'center' },
+  devicePickerCancelText: { fontSize: 14, fontWeight: '700' },
   // Matches two-factor-section.tsx's actionButton/actionButtonText
   // exactly (2026-12-17, Darren: "too much border radius and is not as
   // bright as the setup two-factor authentication button... I want to
