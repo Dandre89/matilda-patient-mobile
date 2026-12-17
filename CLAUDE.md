@@ -2,6 +2,59 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Third live-testing round: scrollbar flicker, unknown-device grouping; flagged a real OS-level Bluetooth pairing conflict, not yet acted on (2026-12-17)
+
+Two more shipped fixes, same session:
+- **Scroll indicator flashing ~twice a second.** `flashScrollIndicators()`
+  was re-firing on every change to `foundDevices.length`, which during an
+  active scan changes several times a second -- iOS has no "stay
+  visible, never fade" native scroll-indicator mode, so repeatedly
+  flashing it was the only way the earlier approach could even
+  approximate "stay visible," which is exactly what read as flicker.
+  Replaced with a plain hand-drawn track + thumb (measured via
+  `onLayout`/`onContentSizeChange`/`onScroll`, no native indicator
+  involved at all) -- always rendered once content overflows, thumb
+  shrinks as more devices are found, no flash/fade logic anywhere.
+- **"Plenty of unknown devices all over the place in a huge Bluetooth
+  list."** Named/confirmed devices now sort ahead of every unresolved
+  "Unknown device" -- safe because a device only ever moves groups ONCE
+  (when its name actually resolves), unlike the earlier RSSI sort,
+  which reshuffled continuously.
+
+**Flagged, NOT acted on in code -- needs Darren to try something on his
+end first.** Two things he reported in the same message both point at
+the same real possibility: "I did not forget device on my iPhone. I
+still have the R50 watch paired there, but ever since I went to forget
+device in Matilda, it has yet to pop up in the Bluetooth menu again,"
+and separately, Voice Chat capturing literally zero transcript when he
+spoke his name into it ("it's like it didn't hear anything I said").
+"Forget Device" in MATILDA only ever clears our own SecureStore-stored
+id/token -- it was never going to touch the iPhone's own OS-level
+Bluetooth pairing (Settings app), which Darren confirmed is STILL
+active. A peripheral already bonded/connected to iOS at the system
+level commonly reduces or stops its advertising (no need to advertise
+once already connected to the OS), which would explain our app's scan
+no longer finding it -- and if iOS still considers the watch a valid
+connected Bluetooth accessory at the system level, that could also be
+fighting with this session's own audio-routing fix (removing
+'allowBluetooth' specifically to keep I/O off any Bluetooth accessory),
+possibly explaining the silent mic. Both are plausible given real iOS
+Bluetooth behavior, not confirmed -- **next step is for Darren to
+forget/unpair the R50 Pro in the iPhone's own Settings > Bluetooth too,
+then retest both the device scan and Voice Chat**, before guessing at
+more audio-session changes blind.
+
+**Iris still not using the first name** after the `controller.js` fix
+from earlier this same session -- Darren re-tested and got the same "I
+don't know your name" response. Given this is the same live deployed
+AWS environment already flagged twice today for the exact same failure
+mode (push-token 404, the clinician-console insight gap), this is very
+likely a THIRD instance of the same deploy-staleness pattern (code
+correct and pushed to git, dev-api container not yet rebuilt to
+include it) rather than a new bug in the fix itself -- held with the
+other two for the same AWS redeploy pass, not re-patched blind here.
+
+
 ## Second live-testing round: a real Voice Chat turn-guard bug, Bluetooth list stability, watch confirmation, and Iris's missing name (2026-12-17)
 
 Darren's second pass testing both features from the same session.
