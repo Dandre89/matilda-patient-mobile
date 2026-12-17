@@ -2,6 +2,34 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Account: Reset Learning Progress, closing the one gap left from the 2026-12-15 Learning Progress port (2026-12-16)
+
+Darren asked for a wider pass today ("let's tackle all of these" across
+the native-module/architecture/smaller backlog) -- this is the first
+item picked up. Web's AccountManagement.tsx has a "Reset Learning
+Progress" action (password-reverified, restarts Matilda's 30-day
+learning clock) that the 2026-12-15 Learning Progress port deliberately
+scoped out as its own follow-up. Built now.
+
+**New `verifyPassword(email, password)` in `src/api/auth.ts`** -- a
+real Cognito `InitiateAuth` (`USER_PASSWORD_AUTH`) check, same approach
+web's own `utils/cognitoMfa.ts#verifyPassword` uses, deliberately
+NOT going through `login()`/`storeTokens()` -- this must never touch or
+rotate the actual signed-in session, it only confirms the password
+checks out (a token pair OR any further challenge both count as
+"correct," matching web's own reasoning for MFA-enabled accounts).
+
+**`account-screen.tsx`**: a "Reset Learning Progress" button under the
+existing progress card opens a real confirmation `Modal` (password
+field, inline error, Cancel/"Yes, Reset") -- `handleResetLearningProgress`
+verifies the typed password against the real Cognito check above, and
+only then calls the same real endpoint web uses
+(`POST /api/insights/learning-progress/reset`), refreshing the
+progress bar from the response. No logged health data is touched by
+this action, same as web -- only the learning-progress clock moves.
+
+`npx tsc --noEmit` clean. Not yet live-confirmed by Darren.
+
 ## Follow-up to the Voice Chat chimes: "go ahead" was routing through the earpiece, not the speaker (2026-12-16, same thread)
 
 Darren, live, right after the chimes above shipped: "while Iris is
