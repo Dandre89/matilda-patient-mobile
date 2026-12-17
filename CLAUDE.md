@@ -2,6 +2,51 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## OS-level Bluetooth pairing WAS the cause of the missing watch -- confirmed; Iris's name fix refined; Voice Chat's "only hears the first ask" needs real diagnostic data (2026-12-17)
+
+**Confirmed fixed**: the hypothesis two entries below (iPhone's own
+Settings > Bluetooth pairing never getting cleared by MATILDA's own
+"Forget Device") was right -- Darren forgot/unpaired the R50 Pro there
+too, and it immediately reappeared in MATILDA's scan and paired
+successfully. No code change was the fix here, just the right
+diagnosis -- worth remembering for any future "device won't show up
+again after Forget Device" report.
+
+**Iris's name, real follow-up (healthcare-ai-main, not this repo)**:
+Darren re-tested after the earlier `controller.js` fix and got a
+specific, telling answer -- "it can only see my health data, not my
+profile info" -- not the old generic "I don't know your name." That
+specificity is real signal: it means Iris WAS seeing the name
+instruction, but over-applied `coach-context.service.js`'s own "only
+state what is listed here, never invent a number" restriction to it
+too, even though that restriction lives in a separate part of the
+prompt and is written about health metrics specifically. Both sides of
+the ambiguity were reworded explicitly rather than left for the model
+to infer -- full writeup in that repo's own CLAUDE.md. **This changes
+the working theory from "probably just deploy lag" (what the earlier
+entry assumed) to "a real prompt-wording bug, now fixed"** -- worth
+keeping in mind that deploy-staleness isn't automatically the right
+explanation just because other real issues that day happened to be
+exactly that.
+
+**Voice Chat, NOT yet fixed -- needs real data, not another guess**:
+"when I go to reply to it, I hear the chime, but it's like it's not
+hearing me. It only hears me on the very first ask." This is a
+DIFFERENT, deeper symptom than the stale-event bug `turnActiveRef`
+(two entries below) was built for -- that fix is still believed correct
+on its own terms, but clearly isn't the whole story, since every turn
+after the first is still failing to capture anything. Rather than ship
+a third blind patch to this same loop, added `console.log('[VoiceChat]
+...')` lines at every key point (startListening called, recognition
+.start() actually invoked, and every result/error/end event with its
+real content) -- these show up in the Metro terminal (the window
+running `npx expo start --tunnel`). **Next step: have Darren trigger a
+second Voice Chat turn, then read back what the terminal actually
+shows** -- specifically whether `recognition.start()` is even reached a
+second time, and whether any `result`/`error` event fires at all before
+`end`. Remove this logging once the real cause is found.
+
+
 ## Third live-testing round: scrollbar flicker, unknown-device grouping; flagged a real OS-level Bluetooth pairing conflict, not yet acted on (2026-12-17)
 
 Two more shipped fixes, same session:
