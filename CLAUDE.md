@@ -2,6 +2,89 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## New EAS build cycle: real troubleshooting history for next time (2026-12-17)
+
+First new build since the original 2026-12-15 one, needed to actually
+exercise last night's 4 new native modules. Real, non-obvious issues
+hit along the way, worth keeping so a future session doesn't
+re-diagnose the same things from scratch:
+
+1. **`npm install` has to actually run before anything else.** Darren
+   hit `PluginError: Failed to resolve plugin for module
+   "expo-document-picker"` first thing this morning -- simply because
+   `npm install` was never run after last night's `package.json`
+   change. Fixed by running it.
+2. **A JS-only fix (npm install) can't paper over a missing native
+   module.** Even after `npm install`, the app crashed instantly on
+   launch with `Cannot find native module 'ExpoPushTokenManager'` --
+   `settings-screen.tsx` imports `push-notifications.ts` at module
+   scope, which imports `expo-notifications`, which needs REAL
+   compiled native code the OLD dev-client binary (from the 2026-12-15
+   build) never had. No amount of `npm install`/Metro restart fixes
+   this -- a new EAS build is the only path once a new native module is
+   actually wired into a screen that's on the app's critical load path
+   (here, Settings is loaded by the main drawer/navigation shell on
+   every launch, not just when visiting that screen).
+3. **The EAS login session doesn't survive a container/session
+   reset.** Had to redo the `eas login --device --non-interactive`
+   device-code flow this morning (a fresh `https://expo.dev/oauth/
+   device?user_code=...` link) -- yesterday's approval didn't persist.
+4. **The FIRST `eas-cli build ... --non-interactive` call silently
+   never submitted anything.** It got cut off mid-run when a message
+   arrived and the call got moved to a background task -- `eas-cli
+   build:list` afterward still showed only the 2026-12-15 build, no
+   new one, confirming nothing had actually reached EAS's queue.
+   Lesson: after kicking off a build, verify with `eas-cli build:list
+   --json` that a NEW build id actually exists before assuming it's
+   running -- don't trust a command that got interrupted mid-flight.
+5. **The real resubmitted build (`b722f4ab-...`) failed on a genuinely
+   new, fixable issue**: `XCODE_BUILD_ERROR` -- "Provisioning profile
+   ... doesn't include the Push Notifications capability" /
+   "doesn't include the aps-environment entitlement." Adding
+   `expo-notifications` requires the Apple Developer App ID to have
+   the Push Notifications capability enabled AND a regenerated
+   provisioning profile with the `aps-environment` entitlement --
+   neither existed yet since the original profile predates this
+   package. `eas build --non-interactive` can't fix this on its own
+   (no interactive prompt to confirm an Apple-account-level
+   capability change) -- a plain `npx eas-cli build --profile
+   development --platform ios` (interactive) run, with Darren
+   answering the prompts himself (logging into his real Apple
+   Developer account so EAS could sync the capability + regenerate
+   the profile + generate a new APNs key), is what actually fixed it.
+   **Deliberately did NOT pipe `yes` into the interactive prompts to
+   force this through non-interactively** -- these specific prompts
+   modify Darren's real Apple Developer account (enabling a
+   capability, generating a push key), which is exactly the kind of
+   account-level change that should go through him directly with his
+   own yes/no, not get auto-confirmed by a script.
+6. **Installing the new build over the old one silently did nothing
+   the first two tries** (tapped the expo.dev install link/QR,
+   "Install" button on the page visibly did nothing). Real, known iOS
+   OTA-install quirk: reinstalling over an app whose provisioning
+   profile just gained a new capability can silently fail without any
+   error shown. Fixed by deleting the existing MATILDA app from the
+   phone first, then reinstalling fresh from the same link -- worked
+   immediately.
+7. **Fresh install, familiar last step**: new build's dev client still
+   needed the same "Enter URL manually" workaround as every session
+   before it (`npx expo start --tunnel`'s printed `exp://...` URL,
+   pasted in rather than relying on network auto-discovery) -- not a
+   new issue, just the same standing network quirk recurring on a
+   fresh binary.
+
+**Confirmed working live on the new build**: My Documents file upload
+(`expo-document-picker`) -- a real file picked, uploaded, and showing
+in the list. **Confirmed real, flagged gap, not a new bug**: toggling
+"Push Notifications (This Device)" in Settings gets a 404 on
+`POST /api/user/push-token` -- that route only exists in the
+`healthcare-ai-main` GitHub repo so far (see this repo's own
+2026-12-16 entry), the actual live `patient-dev.matildawellness.com`
+backend hasn't been redeployed with it yet. Darren's explicit call:
+leave this as a known gap, handle the real dev-api redeploy (rebuild +
+ECR push + Fargate task update) as its own separate pass, not today's
+mobile work. Bluetooth pairing is next.
+
 ## Native-module batch, part 1: file upload + push-notification plumbing; two scope corrections; Bluetooth pairing still pending (2026-12-16)
 
 Darren confirmed native-module batch next (Bluetooth pairing, file
