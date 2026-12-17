@@ -2,6 +2,78 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Device-picker polish pass: scroll cue, button uniformity, device naming (2026-12-17, same live-testing session)
+
+Three small follow-ups from the same first live test, each confirmed
+with Darren directly:
+
+1. **Scroll indicator not visible until scrolling.** "You do not see the
+   vertical scroll bar on the right side until you start scrolling...
+   needs to be there as soon as the screen pops up." iOS only shows a
+   ScrollView's indicator while actively scrolling by default. Added a
+   ref on the device-picker's ScrollView + `flashScrollIndicators()`,
+   fired once when the picker opens and again each time the found-device
+   list grows mid-scan -- the standard native-app nudge for "there's more
+   below" instead of waiting for the person to discover it. Also set
+   `indicatorStyle="white"` + `persistentScrollbar` -- the default dark
+   indicator thumb would be close to invisible against this card's dark
+   background.
+2. **"Pair & Sync" button inconsistent with the rest of the app.** "Too
+   much border radius and is not as bright... as the setup two-factor
+   authentication button in the security card underneath it." Same
+   accent color either way -- the real difference was shape/scale: a
+   small pill (`borderRadius: 999`, `paddingVertical: 6`, left-aligned)
+   vs. `two-factor-section.tsx`'s full-width `borderRadius: 10`,
+   `paddingVertical: 13` `actionButton`. New `pairSyncButton`/
+   `pairSyncButtonText` styles mirror that button's values exactly.
+3. **Most scanned devices showing "Unknown device."** Two separate real
+   causes, fixed in two passes:
+   - A device's advertising packet and its name-carrying scan-response
+     packet often arrive as two separate radio packets. With
+     `allowDuplicates: false` (the original setting), the OS only ever
+     called the scan callback ONCE per device for the whole scan -- if
+     that one call happened to land on the nameless packet (a real race,
+     exactly why it "sometimes" flipped to the real name and sometimes
+     didn't), there was never a second callback to pick up the name once
+     the scan response actually arrived. Switched to
+     `allowDuplicates: true` so later packets keep re-firing the
+     callback, with a 400ms-throttled commit to React state (this can
+     fire several times a second per nearby device) and a rule that a
+     real name, once captured, can never be downgraded back to "Unknown
+     device" by a later nameless sighting.
+   - Still "a lot of unknown devices" after that -- a DIFFERENT, deeper
+     gap: many BLE peripherals simply never include a local name in
+     their advertisement at all (it's an optional field), so no amount
+     of re-listening to advertisement packets helps for those. Added a
+     bounded, serial fallback: for the first few still-connectable,
+     still-nameless devices actually encountered (capped at 3, one at a
+     time so it never competes with the live scan for the radio), briefly
+     connect, read the standard Generic Access "Device Name"
+     characteristic (`00002a00`, under service `00001800` -- a well-known
+     GATT characteristic any peripheral can expose, nothing
+     Moyoung-specific), then disconnect again so the device stays
+     available to actually pick afterward. Deliberately capped, not
+     applied to every nameless device seen -- connecting to a stranger's
+     device even briefly isn't free, especially in a crowded area.
+
+**Flagged to Darren, not something code can fix**: after "Forget Device"
+and reopening the picker, he didn't see the watch's name show up again
+at all. This could still be the same "never advertises a name"
+situation above (in which case it should now at least appear as
+"Unknown device" and be resolvable via the new GAP-read fallback, or
+show its real name if the watch happens to expose GAP), but it could
+also be a watch-side advertising-sleep behavior -- many BLE wearables
+throttle how often they advertise once idle, and may need a wake (tap
+the screen/a button) before they show up in a fresh scan again. Worth
+specifically trying: wake the watch right before opening the picker,
+and see whether it appears at all (named or not) this time.
+
+`npx tsc --noEmit` clean on every change. **Not yet re-confirmed live**
+-- same standing caveat as the rest of this Bluetooth work; worth Darren
+re-testing a fresh scan (watch awake) and seeing whether its real name
+now shows up, or at minimum whether fewer entries read "Unknown device."
+
+
 ## First live test of Bluetooth sync: real UX gaps fixed, plus two unrelated Ask Iris bugs caught in the same report (2026-12-17)
 
 Darren paired the real R50 Pro successfully on the very first try (no
