@@ -2,6 +2,87 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Voice Chat deep pass: no-speech root-caused from real logs, chime timing tied to the actual mic-start event (2026-12-17)
+
+**No-speech error was ending every turn after the first -- confirmed and
+fixed from real Metro logs**, not a guess. Darren captured the actual
+event sequence: turn 1 worked fine (real transcript, clean `end`), then
+turn 2's very first event was `error: {"error":"no-speech"}` -- the
+native recognizer's own internal "nothing heard yet" timeout, firing
+independently of and much faster than our own 5000ms wait. The old
+`error` handler treated ANY error as fatal and called `stopVoiceChat()`,
+so this routine native-side blip was silently ending the whole session
+on every turn after the first, every time (confirmed with Keep
+Listening on).
+
+**Fixed**: `no-speech` now triggers a quiet restart (no chime, no
+transcript reset) instead of ending the session, capped at 6 consecutive
+restarts (`noSpeechRestartCountRef`) so a real hardware/permission
+problem still can't loop forever. New `pendingStartsRef` is what makes a
+quiet restart actually safe -- every `.start()` call (fresh turn OR
+quiet restart) increments it, and the `end` handler only treats an `end`
+as the CURRENT attempt's real end once it decrements back to 0. Without
+this, the FAILED attempt's own trailing `end` event (confirmed in the
+logs: it always arrives right after `error`) would still land after a
+restart had already begun, and its empty transcript would incorrectly
+end the session anyway. **Re-tested live, confirmed working**: a second
+log capture showed a no-speech error, a quiet restart, the stale `end`
+correctly ignored ("superseded by a newer start()"), and the restarted
+attempt successfully capturing "My name is Darren."
+
+**Chime-timing lag, found in that SAME second test**: Darren intentionally
+waited a couple extra seconds before his first reply (worked fine), then
+started talking within half a second of the chime ending on his second
+reply (missed entirely) -- "there's a lag between when it's actually
+listening again and when the chime is going off... as soon as that
+chime ends, it needs to be listening again." Root cause: the chime was
+played and fully awaited BEFORE calling `.start()`, so recognition's own
+real native startup latency (spinning up the audio engine -- not
+instant) landed entirely AFTER the chime, as dead air the person had no
+way to know they needed to wait through.
+
+**Fixed by checking what web already does for this exact problem**
+(per Darren's standing direction: anything fixed on mobile needs
+considering for desktop too) -- web's `CoachChatPanel.tsx` already plays
+its own go-ahead chime from `recognition.onstart`, not right after
+calling `.start()`, specifically so "the audible cue and the real start
+of capture are the same moment." `expo-speech-recognition` exposes the
+exact native equivalent: a real `'audiostart'` event ("audio capturing
+had started"). Ported the same pattern -- `.start()` is now called with
+NO chime/timer logic directly attached to it; a new `'audiostart'`
+handler plays the chime and arms the silence timer, so both now fire at
+the actual moment capture begins on whatever device this is running on,
+instead of a fixed guessed delay that could be too short (what Darren
+hit) or wastefully too long.
+
+Also folded in while reworking this: `skipFullReactivation` lets a
+Keep-Listening restart use a cheap speaker-category reassertion instead
+of the full, costly session deactivate/reactivate dance a genuinely
+fresh Voice Chat session still needs (the previous turn's own TTS
+playback already configured the session correctly moments earlier) --
+this closes the OTHER half of Darren's report, the lag between Iris
+finishing and the chime being able to play at all. `suppressNextStartChimeRef`
+(same name/purpose as web's own) stops a no-speech quiet restart from
+re-announcing "go ahead" a second time for what's silently still the
+same waiting-for-the-first-word window.
+
+**Desktop/web parity check, per Darren's explicit standing instruction**:
+confirmed web already treats `'no-speech'`/`'aborted'` as non-fatal (its
+`onerror` does nothing extra, letting `onend`'s own circuit-breaker-
+guarded restart logic handle it) -- mobile's bug was mobile catching up
+to a pattern web already had right from its own past debugging, not a
+shared bug needing a second fix on web too. The chime-timing fix is the
+same story -- web already ties its chime to `recognition.onstart`; mobile
+just didn't, until now.
+
+`npx tsc --noEmit` clean on every change. Diagnostic `console.log` lines
+are still in `useVoiceChat.ts` for now (useful given how much real,
+non-obvious signal they've already produced this session) -- worth
+removing once a few more live rounds confirm this is fully settled.
+**Not yet re-confirmed live** for the chime-timing fix specifically
+(the no-speech fix IS confirmed, from the second log capture above).
+
+
 ## OS-level Bluetooth pairing WAS the cause of the missing watch -- confirmed; Iris's name fix refined; Voice Chat's "only hears the first ask" needs real diagnostic data (2026-12-17)
 
 **Confirmed fixed**: the hypothesis two entries below (iPhone's own
