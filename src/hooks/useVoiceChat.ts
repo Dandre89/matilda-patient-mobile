@@ -347,6 +347,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // already finished sounding, in the speaker route, before anything
   // gets a chance to reset it out from under it.
   const startListening = useCallback(async () => {
+    console.log('[VoiceChat] startListening() called');
     transcriptRef.current = '';
     hasHeardSpeechRef.current = false;
     setPhase('listening');
@@ -357,8 +358,12 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     // awaiting the route/chime above -- without this, a tap on the
     // hang-up button mid-chime would still silently re-open the mic
     // right after.
-    if (!activeRef.current) return;
+    if (!activeRef.current) {
+      console.log('[VoiceChat] startListening() bailed: activeRef is false after chime');
+      return;
+    }
     turnActiveRef.current = true;
+    console.log('[VoiceChat] calling ExpoSpeechRecognitionModule.start()');
     ExpoSpeechRecognitionModule.start({
       lang: 'en-US',
       interimResults: true,
@@ -393,8 +398,9 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // Accumulate the latest transcript as results come in (interim + final
   // both land here -- we only act on it once 'end' fires).
   useSpeechRecognitionEvent('result', (event) => {
-    if (!activeRef.current || !turnActiveRef.current) return;
     const text = event.results[0]?.transcript ?? '';
+    console.log('[VoiceChat] result event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'text=', JSON.stringify(text));
+    if (!activeRef.current || !turnActiveRef.current) return;
     if (text) {
       transcriptRef.current = text;
       hasHeardSpeechRef.current = true;
@@ -403,6 +409,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   });
 
   useSpeechRecognitionEvent('error', (event) => {
+    console.log('[VoiceChat] error event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'error=', JSON.stringify(event));
     if (!activeRef.current || !turnActiveRef.current) return;
     turnActiveRef.current = false;
     clearVoiceChatSilenceTimer();
@@ -415,6 +422,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   });
 
   useSpeechRecognitionEvent('end', () => {
+    console.log('[VoiceChat] end event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'transcriptRef=', JSON.stringify(transcriptRef.current));
     if (!activeRef.current || !turnActiveRef.current) return;
     turnActiveRef.current = false;
     clearVoiceChatSilenceTimer();
