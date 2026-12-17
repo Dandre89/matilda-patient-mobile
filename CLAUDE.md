@@ -2,6 +2,125 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## First live test of Bluetooth sync: real UX gaps fixed, plus two unrelated Ask Iris bugs caught in the same report (2026-12-17)
+
+Darren paired the real R50 Pro successfully on the very first try (no
+protocol-level bug hit, unlike the honest "treat this as a first draft"
+caveat on the entry directly below -- the byte-level port held up). Four
+real things came back from that one test, three fixed this pass:
+
+**1. No feedback during the first pair-and-sync round trip -- fixed.**
+"When I clicked pair, essentially nothing happened for like 5 or 10
+seconds until it paired... put some type of spinner in there." Real gap:
+`syncWatch()`'s log was only ever handed back as one complete array at
+the very end, and the account-screen card only showed a connecting/
+syncing UI inside the "already paired" branch -- `pairedDeviceId` doesn't
+get set until a sync actually succeeds, so the WHOLE first connect-
+>discover-services->several-protocol-round-trips window had nothing on
+screen. Fixed two ways: `syncWatch()` now takes an `onProgress` callback
+and streams every log line out live (not just at completion), and the
+account-screen card checks `watchSync.syncing` FIRST, ahead of the
+paired/unpaired branches, showing a spinner + the live log's own latest
+line regardless of whether pairing has ever succeeded yet.
+
+**2. No automatic background syncing -- real gap, not just a feel-good
+ask.** "I need to know there is still automatic syncing taking place...
+the user does not need to tap sync now... sync now is really just a
+manual override." Confirmed: the original hook (`useWatchSync.ts`) had
+no auto-resync logic at all -- it only ever synced on an explicit Pair &
+Sync or Sync Now tap, the opposite of web's own `BluetoothSyncContext.tsx`
+(mounted once at the app root, auto-resyncs every 5 minutes, syncs
+immediately on mount). **Fixed by moving this out of a per-screen hook
+into an app-root Context** (`src/context/WatchSyncContext.tsx`, replacing
+`src/hooks/useWatchSync.ts` outright) -- same reasoning web's own fix
+needed: a hook only runs its logic while its one screen happens to be
+mounted. Mounted in `src/app/_layout.tsx` inside `AuthProvider` (so it
+can gate every auto-sync attempt on `isAuthenticated`, never trying before
+anyone's signed in) but outside `MatildaThemeProvider` (a text-size
+change's full remount must never tear down the BLE manager/timers
+mid-sync). Three real triggers, matching web's own 5-minute cadence plus
+one mobile-specific addition:
+- An immediate sync once a paired device is known and the user is
+  authenticated (mirrors web's "silently reacquire + sync on mount").
+- A plain 5-minute `setInterval` while the app is open (same
+  `AUTO_RESYNC_INTERVAL_MS` as web).
+- An `AppState` `'active'` listener -- added specifically because,
+  unlike a desktop browser tab, React Native's own JS timers get
+  throttled/suspended while the app is backgrounded, so the 5-minute
+  interval alone can't be trusted to have kept firing across a real gap
+  (phone locked, app switched away). This is the actual mechanism that
+  makes "comes back synced without me tapping anything" true after a
+  real gap, not just during one long continuously-open session.
+Account-screen copy updated to state this plainly ("Syncs automatically
+while MATILDA is open -- Sync Now just does it right now instead of
+waiting"), and the Sync Now button no longer disables/spinners itself
+(the new top-level syncing banner covers that now, for both a manual tap
+and a background auto-sync tick).
+
+**Real, honest limitation this still can't get around, same as web's own
+version**: this only runs while the app is open in the foreground. There
+is no way to keep a BLE GATT connection alive from a backgrounded RN app
+without a much bigger (and battery-costly) background-mode setup, which
+hasn't been asked for.
+
+**3 & 4. Two Ask Iris / Voice Chat bugs, caught mid-session while working
+on the above, same live phone:**
+- **"Iris is closing early, after maybe 1 second of pressing the
+  button."** Root cause, confirmed by re-reading `useVoiceChat.ts`
+  (2026-12-16's own continuous-mode rewrite): the single shared silence
+  timer used `voiceChatSilenceMsRef` (the real, Settings-configurable
+  1000-3000ms value) for BOTH the wait for the person to start talking
+  in the first place AND an ongoing mid-sentence pause once they
+  already have -- and there simply wasn't enough real time between
+  pressing the button and the mic genuinely engaging (permission check,
+  two audio-session negotiations, the full go-ahead chime playing out)
+  for a real word to land before even the upper end of that range
+  elapsed, let alone the low end. This is the exact same "waiting for
+  the first word vs. an ongoing pause" conflation web's own CLAUDE.md
+  history already documents hitting and fixing once (the
+  "repeating-every-2-2.5s loop" entry) -- same fix ported here: a
+  separate, longer `INITIAL_WAIT_MS` (5000ms, matches web's own
+  `VOICE_CHAT_INITIAL_WAIT_MS` exactly) used until real speech has
+  actually been heard this turn (new `hasHeardSpeechRef`, reset false
+  at the top of every `startListening` call, flipped true the moment a
+  `result` event carries real text), falling back to the short
+  Settings-configurable value only once speech has genuinely started.
+  Also dropped a real, redundant `forceSpeakerRoute()` call sitting in
+  `toggleVoiceChat` -- `startListening()` (called right after,
+  unconditionally) already does the exact same thing as its own first
+  action, so the one in `toggleVoiceChat` was pure extra native
+  round-trip latency on the press-to-listening path, not a second real
+  effect -- removing it means less dead air before the mic genuinely
+  engages, on top of the timer fix itself.
+- **"The chime in, chime out is coming through the watch, as weird as
+  that is."** Confirmed real, not imagined: the forced-speaker-route
+  `categoryOptions` included `'allowBluetooth'` -- the exact
+  `AVAudioSessionCategoryOptions` flag that permits the session to route
+  audio to a connected Bluetooth accessory instead of the speaker. Now
+  that the R50 Pro is BLE-paired (same underlying system Bluetooth
+  connection as any classic audio profile it might expose), iOS had a
+  real eligible Bluetooth route to send audio to, and did. Removed
+  `'allowBluetooth'` entirely -- Darren's stated goal has always been
+  speakerphone, not routing to any connected Bluetooth accessory
+  (headset or otherwise). Fixed the other half too, found while reading
+  the same code: the stop-listening and ended chimes never had the
+  route re-forced before playing at all (only the go-ahead chime and
+  the TTS reply path did) -- by the time either of those fired,
+  recognition's own internal session setup (which can reset the route,
+  per this file's own long-standing header comment) had already run.
+  Both now force the route immediately before playing, same discipline
+  as every other audio moment in this file.
+
+`npx tsc --noEmit` clean on every change. **Not yet re-confirmed live**
+-- worth Darren specifically re-testing all four: a fresh pair-and-sync
+shows a spinner + live progress text from the first second, leaving the
+app and coming back later shows a sync having happened on its own
+(check "Show sync details" / the Last Synced line), Voice Chat no longer
+closes almost immediately after pressing the button, and all three
+Voice Chat chimes (go-ahead, stop-listening, ended) come through the
+phone's own speaker now, not the watch.
+
+
 ## Bluetooth watch pairing + sync built -- the last native-module-batch item, untested against real hardware (2026-12-17)
 
 Darren, after confirming "move on to Bluetooth now, deploy backend later"
