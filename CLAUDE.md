@@ -2,6 +2,126 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Bluetooth watch pairing + sync built -- the last native-module-batch item, untested against real hardware (2026-12-17)
+
+Darren, after confirming "move on to Bluetooth now, deploy backend later"
+for the push-token 404: this was explicitly flagged as "a very heavy
+lift" when he first raised it, and it's the one item in the whole
+backlog that genuinely can't be verified without a real BLE radio + a
+real watch in the room -- unlike every other item this cycle (2FA, Reset
+Learning Progress, theme, text-size, Voice Chat dictation, file upload,
+push plumbing), which typechecked clean and are reasonably confident
+first passes, this one is a first draft in the most literal sense.
+
+**What it is**: a direct, byte-for-byte port of web's own
+`front-end/src/utils/watchBluetooth.ts` (the Moyoung smartwatch BLE
+protocol, itself reverse-engineered from Gadgetbridge's driver and
+live-debugged against Darren's real R50 Pro across several 2026-10/2026-11
+sessions -- wrong heart-rate command, wrong step byte offset, a watch
+that doesn't advertise its service UUID in the plain advertisement, all
+documented in that file's own comments and in healthcare-ai-main's
+CLAUDE.md). Nothing about the wire protocol changes here -- same
+constants, same packet framing, same per-feature decode math for steps/
+heart-rate/sleep-stage/stress -- only the BLE I/O layer changes, since
+mobile has no Web Bluetooth API and uses `react-native-ble-plx` instead.
+
+**New files**:
+- `src/utils/bleBase64.ts` -- pure-JS base64<->bytes + UTF-8 decode. No
+  dependency on a global `Buffer`/`atob`, since Hermes doesn't
+  guarantee either is present; this keeps the protocol code portable
+  and testable (`npx tsc --noEmit`) without a real device.
+- `src/utils/watchBluetooth.ts` -- the actual protocol port.
+  `WatchBleSync` (packet reassembly + command/response round-trips) is
+  rewritten against `react-native-ble-plx`'s `Device` methods
+  (`writeCharacteristicWithoutResponseForService`/
+  `monitorCharacteristicForService`, operating directly on
+  serviceUUID+characteristicUUID strings rather than first fetching
+  Characteristic objects) instead of the Web Bluetooth API's GATT
+  characteristic objects. Every decode function (`fetchV2WorkoutHeartRate`,
+  `fetchPastHeartRateHistory`, `fetchSleepStageHistory`,
+  `fetchStressHistory`, `syncWatch`) is otherwise an unchanged copy of
+  web's own logic.
+- `src/hooks/useWatchSync.ts` -- owns the `BleManager` lifecycle (one
+  module-scope instance, per the library's own guidance), Android
+  runtime-permission requesting (`BLUETOOTH_SCAN`/`BLUETOOTH_CONNECT`
+  on API 31+, `ACCESS_FINE_LOCATION` below that -- genuinely untested,
+  Darren's phone is an iPhone), a scan-and-pick-by-name fallback (same
+  real quirk web's own file documents: most watches don't put their
+  full service list in the plain advertisement, so filtering by UUID
+  finds nothing -- the UI shows every nearby device sorted by signal
+  strength and lets the person pick), paired-device persistence via
+  `expo-secure-store` (NOT a backend pairing token -- this mirrors
+  web's own in-browser "Pair & Sync (Chrome Bluetooth)" flow, which
+  reuses the same Cognito session already authenticating every other
+  screen, not the separate Python/Task-Scheduler auto-sync path that
+  needs its own device token), and the actual `POST
+  /api/devices/dafit-import` call.
+- `src/components/account-screen.tsx` -- new "My Devices" card
+  (replacing this file's own long-standing "out of scope" note at the
+  top): paired-device display with Sync Now + Forget Device, or a Pair
+  & Sync button + device-picker Modal when nothing's paired yet; a
+  last-synced line distinguishing this app's own syncs from a desktop-
+  browser sync or the unattended script; an expandable raw sync-log
+  viewer (mirrors web's own "Show sync details" -- this protocol is
+  finicky enough that seeing the actual per-command log matters more
+  here than almost anywhere else in the app).
+- `src/api/client.ts` -- `apiPost` now takes an optional third
+  `extraHeaders` param (needed for `X-Sync-Trigger`).
+
+**Backend (healthcare-ai-main) change, tiny and additive**: 
+`devices.controller.js`'s `importDaFitExport` now also recognizes
+`X-Sync-Trigger: mobile-bluetooth` as its own distinct `device_sync_log`
+source (alongside the existing `browser-bluetooth`/`auto`/`manual`), so
+"last synced" can tell a mobile-app sync apart from a desktop-browser
+one. No schema change -- `device_sync_log.source` is a plain TEXT
+column. Committed/pushed to `origin/main`
+(`3b34e9b`); propagated to `peterorigin` as its own branch,
+`mobile-bluetooth-sync-trigger` (a direct push to `my-new-branch` was
+blocked by this session's own safety classifier as looking like an
+overwrite of someone else's branch -- same shape as the push-token
+PR-branch workaround from the entry above -- the actual PR itself still
+needs opening:
+`https://github.com/myoolala/matilda/pull/new/mobile-bluetooth-sync-trigger`).
+
+**Real limitation carried over from web's own version, on purpose, not
+a shortcut**: this only runs while the app is open and in the
+foreground. There is no way to keep a BLE GATT connection alive from a
+backgrounded React Native app without a much bigger (and battery-
+costly) background-mode setup, which hasn't been asked for -- same
+honest tradeoff web's own CLAUDE.md documents for its Chrome-Bluetooth
+sync.
+
+**NOT YET TESTED AGAINST REAL HARDWARE -- this is the single biggest
+caveat of this whole session.** `npx tsc --noEmit` is clean, and the
+protocol logic is a careful line-for-line port of code that's already
+proven correct on web, but:
+- `react-native-ble-plx`'s exact behavior for scanning without a
+  service-UUID filter, connecting, and sustained
+  write/notify round-trips against this specific watch has never been
+  exercised once.
+- The scan-and-pick-by-name fallback UI has never been seen with a
+  real nearby device list.
+- Android permission requesting is unverified end to end (Darren's
+  phone is an iPhone, so iOS is the only platform that will actually
+  get tested).
+- The existing EAS dev-client build (the one from earlier today) should
+  already have the `react-native-ble-plx` native module compiled in,
+  since it was part of the same `expo install` batch as
+  `expo-notifications`/`expo-document-picker`/`expo-image-picker`
+  that triggered today's required rebuild -- so this should NOT need
+  yet another EAS build to test, just opening the app and trying it.
+  Worth confirming this assumption first thing, before assuming
+  anything else is broken if "My Devices" doesn't show up at all.
+
+**Next session's real next step**: a live debugging pass with Darren's
+actual phone and watch in front of him, the same way web's own version
+needed several rounds (wrong command ID, wrong byte offset, the
+service-UUID-advertisement quirk) before it worked. Treat the first
+attempt as diagnostic, not as a verification that this "should just
+work" -- read back whatever the sync-log viewer shows on a failed/
+partial attempt before guessing at a fix.
+
+
 ## New EAS build cycle: real troubleshooting history for next time (2026-12-17)
 
 First new build since the original 2026-12-15 one, needed to actually
