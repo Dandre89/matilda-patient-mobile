@@ -36,6 +36,18 @@ import * as SecureStore from 'expo-secure-store';
 import { apiGet, apiPost } from '../api/client';
 import { useAuth } from './AuthContext';
 import { syncWatch, type WatchSyncResult } from '../utils/watchBluetooth';
+import { base64ToBytes, bytesToUtf8 } from '../utils/bleBase64';
+
+// Standard Bluetooth SIG Generic Access service / Device Name
+// characteristic -- NOT Moyoung-specific, this is the same well-known
+// GATT service every BLE peripheral is supposed to expose if it has a
+// readable name at all. Advertising packets often don't carry a local
+// name at all (it's genuinely optional, not every manufacturer includes
+// it), but a connected GATT read of this characteristic is the more
+// reliable source most BLE utility apps fall back to for exactly this
+// reason.
+const GENERIC_ACCESS_SERVICE = '00001800-0000-1000-8000-00805f9b34fb';
+const DEVICE_NAME_CHARACTERISTIC = '00002a00-0000-1000-8000-00805f9b34fb';
 
 const PAIRED_DEVICE_ID_KEY = 'matilda_ble_device_id';
 const PAIRED_DEVICE_NAME_KEY = 'matilda_ble_device_name';
@@ -215,6 +227,57 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
         setFoundDevices(Array.from(seen.values()).sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999)));
       }, 400);
     };
+    // 2026-12-17, second real gap found after the allowDuplicates fix
+    // above still left Darren seeing "a lot of unknown devices": many
+    // BLE peripherals simply never put their name in the advertisement
+    // at all (it's an optional field) -- allowDuplicates only helps for
+    // devices that DO eventually advertise it in a later packet. A
+    // connected GATT read of the standard Generic Access "Device Name"
+    // characteristic is the more reliable fallback. Deliberately bounded
+    // and serial, NOT attempted for every nameless device seen: this
+    // briefly connects to each candidate, which is mildly intrusive for
+    // whatever that device is and could, in a crowded area, mean
+    // connecting to several strangers' devices -- capped at the first
+    // few connectable, still-nameless candidates actually encountered
+    // (not re-sorted by signal strength first, to keep this simple), one
+    // at a time so it never competes with the active scan for the radio.
+    const MAX_NAME_RESOLUTIONS = 3;
+    const attemptedResolution = new Set<string>();
+    let resolutionsStarted = 0;
+    let nameResolveChain: Promise<void> = Promise.resolve();
+
+    const tryResolveName = (deviceId: string) => {
+      if (resolutionsStarted >= MAX_NAME_RESOLUTIONS || attemptedResolution.has(deviceId)) return;
+      attemptedResolution.add(deviceId);
+      resolutionsStarted++;
+      nameResolveChain = nameResolveChain.then(async () => {
+        let connected: Device | null = null;
+        try {
+          connected = await manager.connectToDevice(deviceId, { timeout: 4000 });
+          const char = await connected.readCharacteristicForService(GENERIC_ACCESS_SERVICE, DEVICE_NAME_CHARACTERISTIC);
+          if (char.value) {
+            const resolvedName = bytesToUtf8(base64ToBytes(char.value));
+            if (resolvedName) {
+              const existing = seen.get(deviceId);
+              seen.set(deviceId, { id: deviceId, name: resolvedName, rssi: existing?.rssi ?? null });
+              scheduleCommit();
+            }
+          }
+        } catch {
+          // Not connectable, name characteristic not exposed/readable, or
+          // it timed out -- fine, this one just stays "Unknown device."
+        } finally {
+          if (connected) {
+            try {
+              await connected.cancelConnection();
+            } catch {
+              // Already disconnected -- fine.
+            }
+          }
+        }
+      });
+    };
+
     manager.startDeviceScan(null, { allowDuplicates: true }, (error, device) => {
       if (error) {
         setSyncError(error.message || 'Scan failed.');
@@ -230,6 +293,10 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
       const resolvedName = realName || existing?.name || 'Unknown device';
       seen.set(device.id, { id: device.id, name: resolvedName, rssi: device.rssi });
       scheduleCommit();
+
+      if (!realName && !existing?.name && device.isConnectable !== false) {
+        tryResolveName(device.id);
+      }
     });
     scanTimeoutRef.current = setTimeout(stopScan, SCAN_TIMEOUT_MS);
   }, [manager, stopScan]);
