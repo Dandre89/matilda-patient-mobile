@@ -436,9 +436,18 @@ export default function AccountScreen() {
               <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Matilda's Learning Progress</Text>
               <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                 <Text style={[styles.listItem, { color: colors.textSecondary }]}>
+                  {/* 2026-12-17, Darren: "Matilda needs to be treated as an
+                      it, not a gender." Real, separate bug found while
+                      fixing this -- this copy had drifted from web's own
+                      AccountManagement.tsx (amLearningCompleteDesc/
+                      amLearningProgressDesc), which has never used a
+                      pronoun for Matilda at all. Matched back to web's
+                      exact wording rather than inventing new copy, so
+                      this fixes the gender issue AND a real cross-platform
+                      text inconsistency in one pass. */}
                   {learningProgress.complete
-                    ? "Matilda has learned your routine and lifestyle -- she's now giving you proactive advocacy and insights."
-                    : `Matilda needs ${learningProgress.daysRequired} days of real logged data to learn your routine before she starts giving proactive advice.`}
+                    ? 'Matilda has enough of your real logged history now -- daily AI insights about your routines (activity, sleep, food patterns) are fully active.'
+                    : `Matilda learns your routine from what you log -- any real entry counts (activity, sleep, food, glucose, steps). Once ${learningProgress.daysRequired} real days of history build up, daily AI pattern insights about your routine turn on. Everything else in the app already works normally in the meantime.`}
                 </Text>
                 <View style={[styles.progressTrack, { backgroundColor: 'rgba(0, 188, 212, 0.12)' }]}>
                   <View
@@ -736,13 +745,16 @@ export default function AccountScreen() {
                 </Text>
                 <View style={styles.deviceActions}>
                   <Pressable
-                    style={[styles.linkButton, { backgroundColor: colors.accent }]}
+                    style={[styles.syncNowButton, { backgroundColor: colors.accent }]}
                     onPress={watchSync.syncPairedDevice}
                   >
-                    <Text style={styles.linkButtonText}>Sync Now</Text>
+                    <Text style={styles.syncNowButtonText}>Sync Now</Text>
                   </Pressable>
-                  <Pressable style={styles.linkButtonGhost} onPress={handleForgetDevice}>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>Forget Device</Text>
+                  <Pressable
+                    style={[styles.forgetDeviceButton, { borderColor: colors.cardBorder }]}
+                    onPress={handleForgetDevice}
+                  >
+                    <Text style={[styles.forgetDeviceButtonText, { color: colors.textSecondary }]}>Forget Device</Text>
                   </Pressable>
                 </View>
               </>
@@ -957,6 +969,17 @@ const styles = StyleSheet.create({
   // "My Devices" -- Bluetooth watch pairing + sync (2026-12-17).
   deviceRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   deviceActions: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two },
+  // 2026-12-17, Darren: "the Sync Now button and Forget Device next to
+  // it do not look graphically good... the same issue of uniformity to
+  // the other buttons" (screenshot: Sync Now was a small left-aligned
+  // pill, Forget Device was bare unstyled text next to it). Matches
+  // two-factor-section.tsx's actionButton radius/padding/weight exactly,
+  // same fix as the earlier Pair & Sync button -- just missed this,
+  // already-paired view of the same card the first time.
+  syncNowButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 10, paddingVertical: 13 },
+  syncNowButtonText: { color: '#06161d', fontSize: 14, fontWeight: '700' },
+  forgetDeviceButton: { flex: 1, borderRadius: 10, borderWidth: 1.5, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
+  forgetDeviceButtonText: { fontSize: 14, fontWeight: '700' },
   syncLogToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: Spacing.two },
   syncLogBox: { marginTop: 6, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.25)', padding: Spacing.two, gap: 2 },
   syncLogLine: { fontSize: 10.5, color: '#9fb6c7', fontFamily: 'Courier' },

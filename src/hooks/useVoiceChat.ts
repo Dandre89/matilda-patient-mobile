@@ -427,7 +427,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // the chime plays at the ACTUAL moment the mic is ready, on both
   // platforms' own best signal for that.
   const startListening = useCallback(async (opts: { skipFullReactivation?: boolean } = {}) => {
-    console.log('[VoiceChat] startListening() called, skipFullReactivation=', !!opts.skipFullReactivation);
+    console.log('[VoiceChat] startListening() called, skipFullReactivation=', !!opts.skipFullReactivation, 'ts=', Date.now());
     transcriptRef.current = '';
     hasHeardSpeechRef.current = false;
     noSpeechRestartCountRef.current = 0;
@@ -456,7 +456,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     }
     turnActiveRef.current = true;
     pendingStartsRef.current += 1;
-    console.log('[VoiceChat] calling ExpoSpeechRecognitionModule.start()');
+    console.log('[VoiceChat] calling ExpoSpeechRecognitionModule.start()', 'ts=', Date.now());
     ExpoSpeechRecognitionModule.start({
       lang: 'en-US',
       interimResults: true,
@@ -503,7 +503,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // happens to take on a given device/attempt.
   useSpeechRecognitionEvent('audiostart', () => {
     if (!activeRef.current || !turnActiveRef.current) return;
-    console.log('[VoiceChat] audiostart event -- mic genuinely capturing now');
+    console.log('[VoiceChat] audiostart event -- mic genuinely capturing now', 'ts=', Date.now());
     if (suppressNextStartChimeRef.current) {
       // A no-speech quiet restart -- silently still within the same
       // "waiting for the first word" window from the person's own
@@ -582,7 +582,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
 
   useSpeechRecognitionEvent('end', () => {
     pendingStartsRef.current = Math.max(0, pendingStartsRef.current - 1);
-    console.log('[VoiceChat] end event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'pendingStarts=', pendingStartsRef.current, 'transcriptRef=', JSON.stringify(transcriptRef.current));
+    console.log('[VoiceChat] end event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'pendingStarts=', pendingStartsRef.current, 'transcriptRef=', JSON.stringify(transcriptRef.current), 'ts=', Date.now());
     if (!activeRef.current || !turnActiveRef.current) return;
     if (pendingStartsRef.current > 0) {
       // A newer .start() has already been issued since this one began
