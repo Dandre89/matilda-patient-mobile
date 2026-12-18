@@ -100,6 +100,30 @@ export function uint24(b: Uint8Array, offset: number): number {
   return b[offset] | (b[offset + 1] << 8) | (b[offset + 2] << 16);
 }
 
+/**
+ * Local-calendar-day string ("YYYY-MM-DD"), reading the Date's own local
+ * year/month/day fields -- NOT `.toISOString().slice(0, 10)` or
+ * `.split('T')[0]`, which convert to UTC first and silently roll over to
+ * the next (or previous) calendar day for anyone west of UTC once local
+ * time crosses midnight UTC (e.g. 7pm Eastern onward). Same bug class
+ * web's own app fixed everywhere else back on 2026-10-21 ("evening
+ * entries land on the wrong day") -- confirmed live 2026-12-17 (Darren,
+ * testing at 9:56pm Eastern): the live "today" step count got
+ * mislabeled onto a date that doesn't exist locally yet, while the real
+ * local day's true count (requested from the watch as "yesterday") got
+ * mislabeled onto today's real date by coincidence of the arithmetic --
+ * exactly backwards, and exactly what the dashboard showed (58 steps
+ * for "today" vs. the watch's own screen reading 0). Ported faithfully
+ * from web's watchBluetooth.ts, bug included -- fixed there in the same
+ * pass as this file.
+ */
+function localDateString(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function concatBytes(chunks: Uint8Array[]): Uint8Array {
   const total = chunks.reduce((n, c) => n + c.length, 0);
   const out = new Uint8Array(total);
@@ -384,7 +408,7 @@ async function fetchSleepStageHistory(
   const nightDateOf = (ms: number) => {
     const d = new Date(ms);
     if (d.getHours() < 12) d.setDate(d.getDate() - 1);
-    return d.toISOString().split('T')[0];
+    return localDateString(d);
   };
 
   const byNight = new Map<string, RawSegment[]>();
@@ -525,8 +549,8 @@ export async function syncWatch(
       if (resp.payload.length >= 10) {
         const steps = uint24(resp.payload, 1);
         const d = new Date(today);
-        d.setUTCDate(d.getUTCDate() - daysAgo);
-        const dateStr = d.toISOString().slice(0, 10);
+        d.setDate(d.getDate() - daysAgo);
+        const dateStr = localDateString(d);
         stepsByDay[dateStr] = steps;
         push(`  ${dateStr}: ${steps} steps`);
       } else {
@@ -541,7 +565,7 @@ export async function syncWatch(
         push(`  live steps characteristic raw: ${Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('')}`);
         if (bytes.length >= 6) {
           const stepsToday = uint24(bytes, 3);
-          const todayStr = today.toISOString().slice(0, 10);
+          const todayStr = localDateString(today);
           stepsByDay[todayStr] = stepsToday;
           push(`  ${todayStr} (today, live): ${stepsToday} steps`);
         }
