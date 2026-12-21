@@ -104,6 +104,93 @@ function Row({
   );
 }
 
+// Granular per-category notification preferences (2026-12-21, Darren's
+// explicit direction, mirrors the exact same build on web's Settings.tsx
+// -- see that file's own comment for the full rationale/category
+// registry source of truth, notification-preferences.service.js). Unlike
+// web, mobile DOES have a real push channel, so this list shows both
+// Push and Email switches per category where the category supports
+// both -- the one place mobile's notification settings are genuinely
+// richer than web's, not just a port.
+interface NotifPrefEntry { mandatory?: boolean; push?: boolean; email?: boolean }
+type NotifPrefs = Record<string, NotifPrefEntry>;
+
+const NOTIFICATION_CATEGORIES: {
+  id: string;
+  label: string;
+  description: string;
+  showPush: boolean;
+  showEmail: boolean;
+}[] = [
+  { id: 'criticalHealthAlerts', label: 'Critical Health Alerts', description: 'Dangerously low/high glucose readings, sustained trends. Push is always on; email is optional.', showPush: false, showEmail: true },
+  { id: 'accountSecurity', label: 'Account Security', description: 'Password changes, 2FA enabled/disabled, new device sign-in', showPush: false, showEmail: false },
+  { id: 'accountActivity', label: 'Account Activity', description: 'Device paired, emergency contact updated', showPush: false, showEmail: true },
+  { id: 'careTeamConnections', label: 'Care Team', description: 'Clinician invites, connections, and access changes', showPush: false, showEmail: true },
+  { id: 'careTeamMessages', label: 'Care Team Messages', description: 'A message from your clinician', showPush: true, showEmail: true },
+  { id: 'syncReminders', label: 'Watch Sync Reminders', description: "Nudges to open the app before unsynced watch data is lost", showPush: true, showEmail: true },
+  { id: 'missedLogging', label: 'Missed Logging Reminders', description: "Haven't logged glucose, food, or hit your step goal today", showPush: true, showEmail: true },
+  { id: 'weeklyDigest', label: 'Weekly Health Digest', description: 'Your trailing 7-day glucose/steps/meals/sleep summary', showPush: true, showEmail: true },
+  { id: 'a1cReminder', label: 'A1C Reminder', description: "It's been 90+ days since your last logged A1C", showPush: true, showEmail: true },
+  { id: 'dailyInsights', label: 'Daily Insights', description: "Iris's daily pattern commentary on your logged activity/sleep/food", showPush: true, showEmail: true },
+  { id: 'activityMilestones', label: 'Step & Activity Milestones', description: 'Hitting a step goal, a streak badge', showPush: true, showEmail: true },
+];
+
+function CategoryRow({
+  id,
+  label,
+  description,
+  showPush,
+  showEmail,
+  pref,
+  onToggle,
+  colors,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  showPush: boolean;
+  showEmail: boolean;
+  pref: NotifPrefEntry | undefined;
+  onToggle: (category: string, channel: 'push' | 'email', value: boolean) => void;
+  colors: ThemePalette;
+}) {
+  const isMandatory = pref?.mandatory;
+  return (
+    <View style={[styles.row, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, { color: colors.text }]}>{label}</Text>
+        <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>{description}</Text>
+      </View>
+      {isMandatory ? (
+        <Text style={[styles.rowDescription, { color: colors.textSecondary, fontStyle: 'italic' }]}>Always on</Text>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: Spacing.three, alignItems: 'center' }}>
+          {showPush && (
+            <View style={{ alignItems: 'center' }}>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary, fontSize: 10.5, marginBottom: 2 }]}>Push</Text>
+              <Switch
+                value={!!pref?.push}
+                onValueChange={(v) => onToggle(id, 'push', v)}
+                trackColor={{ true: colors.accent }}
+              />
+            </View>
+          )}
+          {showEmail && (
+            <View style={{ alignItems: 'center' }}>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary, fontSize: 10.5, marginBottom: 2 }]}>Email</Text>
+              <Switch
+                value={!!pref?.email}
+                onValueChange={(v) => onToggle(id, 'email', v)}
+                trackColor={{ true: colors.accent }}
+              />
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function SettingsScreen() {
   const { colors, themeId, setThemeId, textSize, setTextSize } = useAppTheme();
 
@@ -119,6 +206,7 @@ export default function SettingsScreen() {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
+  const [notifPrefs, setNotifPrefs] = useState<NotifPrefs | null>(null);
 
   useEffect(() => {
     apiGet<Settings>('/api/settings')
@@ -129,6 +217,18 @@ export default function SettingsScreen() {
     SecureStore.getItemAsync(PUSH_ENABLED_KEY)
       .then((stored) => setPushEnabled(stored === 'true'))
       .catch(() => {});
+    apiGet<{ success: boolean; data: NotifPrefs }>('/api/notification-preferences')
+      .then((res) => setNotifPrefs((res as any)?.data ?? null))
+      .catch(() => {});
+  }, []);
+
+  const handleNotifToggle = useCallback((category: string, channel: 'push' | 'email', value: boolean) => {
+    setNotifPrefs((prev) => (prev ? { ...prev, [category]: { ...prev[category], [channel]: value } } : prev));
+    apiPost('/api/notification-preferences', { category, channel, enabled: value }).catch(() => {
+      // Best-effort, same fail-soft pattern as the `update` helper below --
+      // a failed save here just means this one toggle didn't stick; it'll
+      // show its real state again next time this screen loads.
+    });
   }, []);
 
   const togglePush = useCallback(async (next: boolean) => {
@@ -235,27 +335,19 @@ export default function SettingsScreen() {
               <Switch value={pushEnabled} onValueChange={togglePush} trackColor={{ true: colors.accent }} />
             )}
           </View>
-          <Row
-            label="Care Team Messages"
-            description="Emails when your clinician sends a message"
-            value={settings.notifyCareTeam}
-            onChange={(v) => update({ notifyCareTeam: v })}
-            colors={colors}
-          />
-          <Row
-            label="Account Activity"
-            description="Security and account-related emails"
-            value={settings.notifyAccountActivity}
-            onChange={(v) => update({ notifyAccountActivity: v })}
-            colors={colors}
-          />
-          <Row
-            label="Health Reminders & Digests"
-            description="Weekly health summary and reminders"
-            value={settings.notifyDigestsReminders}
-            onChange={(v) => update({ notifyDigestsReminders: v })}
-            colors={colors}
-          />
+          {notifPrefs && NOTIFICATION_CATEGORIES.map((cat) => (
+            <CategoryRow
+              key={cat.id}
+              id={cat.id}
+              label={cat.label}
+              description={cat.description}
+              showPush={cat.showPush}
+              showEmail={cat.showEmail}
+              pref={notifPrefs[cat.id]}
+              onToggle={handleNotifToggle}
+              colors={colors}
+            />
+          ))}
 
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Ask Iris</Text>
           {usage ? (

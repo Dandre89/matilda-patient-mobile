@@ -155,6 +155,21 @@ export default function AccountScreen() {
   const watchSync = useWatchSync();
   const [showDevicePicker, setShowDevicePicker] = useState(false);
   const [showSyncLog, setShowSyncLog] = useState(false);
+  // Soft "sync going stale" nudge (2026-12-21, Darren: worried about real
+  // watch-data loss if MATILDA isn't opened for a few days -- see
+  // WatchSyncContext.tsx's own comment for why there's no true background
+  // sync on iOS, so this is the only lever that actually exists). 48
+  // hours is the real, documented ceiling worth warning before, not an
+  // arbitrary number: our own sync code only ever requests up to ~2-3
+  // days of steps/sleep history, and the watch's passive heart-rate
+  // command has a hard firmware cap of exactly 48 hours of history --
+  // past that point data genuinely starts becoming unrecoverable, not
+  // just "a bit stale."
+  const STALE_SYNC_WARNING_MS = 48 * 60 * 60 * 1000;
+  const msSinceLastSync = watchSync.status?.lastImportedAt
+    ? Date.now() - new Date(watchSync.status.lastImportedAt).getTime()
+    : null;
+  const syncIsStale = msSinceLastSync !== null && msSinceLastSync > STALE_SYNC_WARNING_MS;
   const [pickerViewHeight, setPickerViewHeight] = useState(0);
   const [pickerContentHeight, setPickerContentHeight] = useState(0);
   const [pickerScrollY, setPickerScrollY] = useState(0);
@@ -735,6 +750,11 @@ export default function AccountScreen() {
                     )}
                   </View>
                 </View>
+                {syncIsStale && (
+                  <Text style={[styles.listItem, { color: '#ffb74d', fontSize: 12.5, marginTop: 4, fontWeight: '600' }]}>
+                    It's been a couple days since your last sync -- open MATILDA with your watch nearby soon to avoid losing data it's only holding onto temporarily.
+                  </Text>
+                )}
                 {/* 2026-12-17: clarifies the real behavior -- syncing is
                     automatic (every 5 minutes while the app is open, plus
                     on reopening/foregrounding the app -- see

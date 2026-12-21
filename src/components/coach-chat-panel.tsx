@@ -704,8 +704,20 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
   );
 
   if (compact) {
-    // No SafeAreaView/KeyboardAvoidingView -- the popup is a fixed-height
-    // floating card, not a full screen, so it doesn't need either.
+    // No SafeAreaView here -- still correct, the popup card isn't a full
+    // screen and doesn't touch any safe-area edge itself.
+    //
+    // CORRECTED 2026-12-21 (Darren: tapping into the compact popup's text
+    // box to edit a dictated message had the keyboard "completely
+    // blocking the text input screen", not a problem on the full Ask Iris
+    // screen): the earlier claim here that this card didn't need
+    // KeyboardAvoidingView either was wrong in practice -- nothing moved
+    // the fixed-position card out of the keyboard's way. Fixed one level
+    // up, in MatildaDrawer.tsx, where this card's actual position/size is
+    // owned (wrapping its `position: absolute` wrapper in a
+    // KeyboardAvoidingView there, rather than here, is what lets the
+    // whole card slide up intact instead of squeezing its own internal
+    // layout against its `overflow: hidden` fixed height).
     return content;
   }
 

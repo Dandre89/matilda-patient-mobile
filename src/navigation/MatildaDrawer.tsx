@@ -12,7 +12,7 @@
 // built.
 
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Pressable, StyleSheet, ScrollView, Image, Animated, Platform } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, Image, Animated, Platform, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, DarkTheme, createNavigationContainerRef, DrawerActions, useNavigation } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
@@ -314,7 +314,25 @@ export default function MatildaDrawer() {
         // for little benefit; a fixed bottom sheet is also a more
         // familiar mobile pattern than a small bubble anchored to a
         // button that might be anywhere on screen.
-        <View style={[styles.popupWrap, { bottom: 24 }]} pointerEvents="box-none">
+        // Wrapped in KeyboardAvoidingView, not just a plain View (2026-12-21,
+        // Darren: tapping into the compact popup's text box to edit a
+        // dictated message was "completely blocking the text input screen"
+        // -- the keyboard covered the input with nothing pushing the card
+        // up, unlike the full Ask Iris screen, which gets this for free
+        // from coach-chat-panel.tsx's own KeyboardAvoidingView). Fixed
+        // here, not inside coach-chat-panel.tsx's compact branch: this
+        // card is `position: absolute` with a fixed 440px height and no
+        // `top`, anchored purely by `bottom: 24` -- `behavior="padding"`
+        // on a box shaped like that grows it upward from the bottom
+        // anchor, which slides the whole card (unchanged internal layout)
+        // above the keyboard rather than squeezing its contents the way
+        // padding would if applied inside the fixed-height, overflow:
+        // hidden card itself.
+        <KeyboardAvoidingView
+          style={[styles.popupWrap, { bottom: 24 }]}
+          pointerEvents="box-none"
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <Animated.View
             style={[
               styles.popupCard,
@@ -327,7 +345,7 @@ export default function MatildaDrawer() {
           >
             <CoachChatPanel compact navigation={navigationRef} onClose={() => setPopupOpen(false)} />
           </Animated.View>
-        </View>
+        </KeyboardAvoidingView>
       )}
 
       <AskIrisFab
