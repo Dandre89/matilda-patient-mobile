@@ -230,6 +230,16 @@ export default function DocumentsScreen() {
         provider: null,
         summary: null,
         fileData: base64,
+        // FIXED 2026-12-21 (Darren, live-tested after the clinician-side
+        // download fix: real downloads worked but every file came back
+        // named "document"/"document-5" instead of its real name) --
+        // this call never sent `fileName` at all, only `title` (web's
+        // own MyDocuments.tsx upload always sends both). The backend
+        // stores file_name separately from title specifically for the
+        // Content-Disposition header on download, so without this the
+        // column was always NULL for a mobile upload regardless of what
+        // the title showed in the list.
+        fileName: asset.name || undefined,
         fileMimeType: asset.mimeType || 'application/octet-stream',
       };
       await apiPost('/api/health-records', body);
