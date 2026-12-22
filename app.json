@@ -8,7 +8,7 @@
     "scheme": "matildapatientmobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/ios-icon.png",
       "bundleIdentifier": "com.activatedmobilesolutions.matilda",
       "infoPlist": {
         "NSSpeechRecognitionUsageDescription": "MATILDA uses speech recognition to turn what you say to Iris into text.",
@@ -70,7 +70,8 @@
       [
         "expo-notifications",
         {
-          "color": "#00bcd4"
+          "color": "#00bcd4",
+          "icon": "./assets/images/notification-icon.png"
         }
       ],
       [
