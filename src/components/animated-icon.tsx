@@ -113,7 +113,7 @@ export function AnimatedSplashOverlay() {
   const content = (
     <View style={styles.splashLogoWrap}>
       <Animated.View entering={glowPulseKeyframe.duration(PULSE_DURATION)} style={styles.splashGlow}>
-        <Image style={styles.splashGlowImage} source={require('../assets/images/logo-glow.png')} />
+        <Image style={styles.splashGlowImage} source={require('@/assets/images/logo-glow.png')} />
       </Animated.View>
       <Animated.View entering={logoPopKeyframe.duration(PULSE_DURATION)}>
         <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
