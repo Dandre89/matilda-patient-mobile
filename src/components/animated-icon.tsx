@@ -416,7 +416,6 @@ function SplashSequence({
   headingRef.current = headingIntoApp;
   const introDoneRef = useRef(false);
 
-  const logoScale = useSharedValue(0.72);
   const logoOpacity = useSharedValue(0);
   const glowPulse = useSharedValue(0);
   const ringOpacity = useSharedValue(0);
@@ -440,24 +439,17 @@ function SplashSequence({
       }
     };
 
-    // Real curve ported from the website's own `matilda-core-awaken`
-    // keyframe: a fast rise past 100% opacity/scale (an overshoot to
-    // 1.08), then a short settle back down to 1.0 -- not a plain linear
-    // or elastic pop. This is now the ONLY thing the intro phase waits
-    // on -- the glow no longer runs here at all (see the ring-phase
-    // effect below), so "intro" is just the logo appearing at its own
-    // normal size, nothing more.
-    const awakenRiseDuration = LOGO_AWAKEN_DURATION * 0.62;
-    const awakenSettleDuration = LOGO_AWAKEN_DURATION * 0.38;
-    const awakenEasing = Easing.bezier(0.2, 0.8, 0.2, 1);
-    logoOpacity.value = withTiming(1, { duration: awakenRiseDuration, easing: awakenEasing });
-    logoScale.value = withTiming(1.08, { duration: awakenRiseDuration, easing: awakenEasing }, (finished) => {
+    // Tenth pass, same day, live feedback: "the very first part...
+    // seems to be kind of a jump in, like the logo is bouncing before
+    // it starts to glow... I don't want to use that. I would rather
+    // the logo fade in from the background canvas, then continue
+    // forward with the glow animation / progress bar." Dropped the
+    // ported `matilda-core-awaken` bounce/overshoot (scale 0.72->1.08
+    // ->1.0) entirely -- the logo no longer animates its scale at all,
+    // just a plain opacity fade-in from fully transparent to visible.
+    logoOpacity.value = withTiming(1, { duration: LOGO_AWAKEN_DURATION, easing: Easing.out(Easing.quad) }, (finished) => {
       if (finished) {
-        logoScale.value = withTiming(1, { duration: awakenSettleDuration, easing: awakenEasing }, (settled) => {
-          if (settled) {
-            scheduleOnRN(advancePastIntro);
-          }
-        });
+        scheduleOnRN(advancePastIntro);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -529,10 +521,7 @@ function SplashSequence({
     opacity: groupOpacity.value,
     transform: [{ scale: zoomScale.value }],
   }));
-  const logoStyle = useAnimatedStyle(() => ({
-    opacity: logoOpacity.value,
-    transform: [{ scale: logoScale.value }],
-  }));
+  const logoStyle = useAnimatedStyle(() => ({ opacity: logoOpacity.value }));
   // Drives the glow Image's opacity/scale from the single pulse value --
   // a plain opacity+transform animated style, the one kind of style this
   // RN build is proven to composite correctly with a transparent
