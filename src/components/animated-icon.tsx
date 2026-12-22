@@ -218,22 +218,83 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 //   verified the earlier centering correction survived the upscale
 //   (it did, to within 0.2% at the new resolution -- same precision as
 //   before, just scaled up).
+//
+// Seventh pass, same day, live feedback: "there isn't really much of an
+// animation for the glow itself... it's like 2 frames... There's
+// supposed to be a growing, radiant glow that happens over maybe a
+// couple of seconds. So it has to start at the logo, and then the glow
+// has to work its way out from the center... This is how it was done on
+// the website." Went back to the live site specifically to check for a
+// ONE-TIME entrance/reveal animation, distinct from the infinite
+// breathing loop already ported in the fourth pass -- and found one,
+// read directly from the page (not guessed): `.matilda-signal-core`
+// itself has a real one-shot `matilda-core-awaken` keyframe (0% opacity
+// 0/scale 0.72 -> 62% opacity 1/scale 1.08 (overshoot) -> 100% scale
+// 1.0), and a SEPARATE pseudo-element (`.matilda-signal-core::before`)
+// runs `matildaRingPulse` continuously -- a plain ring that scales
+// 0.85->1.35 while fading 0.9->0 opacity, repeating every 4s. That
+// second one is the literal "glow working its way out from the center"
+// motion Darren described; the fourth pass's filter-based breathing
+// glow (now itself reverted to a static texture after the fifth pass's
+// white-box bug) was never going to read as "growing outward" on its
+// own, since it only ever changed brightness/blur in place, never
+// radius.
+//
+// Ported both, scaled from the site's real ~1.05s timings up to the
+// explicit "couple of seconds" ask:
+// - Logo entrance (`logoScale`/`logoOpacity`) now follows the real
+//   awaken curve instead of a generic elastic pop -- rises past 100% to
+//   a 1.08 overshoot by 62% of LOGO_AWAKEN_DURATION, then settles to
+//   1.0, using `Easing.bezier(0.2, 0.8, 0.2, 1)` (the exact curve the
+//   site itself uses, not an approximation).
+// - New `rippleProgress` drives a genuinely separate element -- a plain
+//   solid-stroke circle (not the static halo texture, not the progress
+//   ring used in the 'ring' phase) that scales 0.55->1.6 while fading
+//   0.85->0, playing once over `RIPPLE_DURATION` (~2s, matching the
+//   ambient halo's own total rise+settle so everything finishes
+//   together). This is what actually delivers "grows outward from the
+//   center" -- a real radius change over real time, not a brightness
+//   fade on a fixed-size image.
+// - The ambient halo itself (the fourth/fifth-pass static radial PNG)
+//   keeps its job as the steady backdrop glow; its own rise+settle
+//   duration was stretched from 900ms to 2000ms (GLOW_RISE_DURATION +
+//   GLOW_SETTLE_DURATION) to match, rather than finishing early and
+//   leaving the ripple to run on alone for another second.
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600; // only the dead-code AnimatedIcon below still uses this
 const LOGO_SIZE = 180;
 const GLOW_SIZE = 206;
+const RIPPLE_SIZE = GLOW_SIZE; // the ripple's own 1.0-scale size, before its animated scale is applied
+const RIPPLE_STROKE = 3;
 const RING_SIZE = 216;
 const RING_STROKE = 5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-const INTRO_DURATION = 900;
+// Logo entrance duration -- ported from the website's own real one-time
+// reveal keyframe, `matilda-core-awaken` (read live, not guessed): 0% ->
+// 62% -> 100%, scale 0.72 -> 1.08 (overshoot) -> 1.0, opacity 0 -> 1 by
+// 62% and held. Scaled up slightly from the site's real 1.05s so the
+// logo settles a touch before the much longer glow/ripple below finish.
+const LOGO_AWAKEN_DURATION = 1150;
+// Ambient halo rise-then-settle, now stretched to Darren's explicit
+// "couple of seconds" ask (2026-12-22) rather than the original 900ms.
+const GLOW_RISE_DURATION = 1300;
+const GLOW_SETTLE_DURATION = 700;
+// The expanding ripple ring (see `rippleStyle` below) -- ported from
+// the website's OWN separate one-time/looping ripple,
+// `matildaRingPulse` (its `.matilda-signal-core::before`, read live):
+// scale 0.85 -> 1.35, opacity 0.9 -> 0, repeating every 4s there. Ours
+// plays once per splash (matching the original "a single glow pulse"
+// ask), stretched to match the halo's own ~2s rise+settle so both
+// finish together.
+const RIPPLE_DURATION = GLOW_RISE_DURATION + GLOW_SETTLE_DURATION;
 const RING_DURATION = 2600; // 2026-12-22, Darren: "too fast... build a sense of anticipation" -- more than doubled
 const RING_HOLD_DURATION = 350; // a deliberate beat once the ring completes, before the zoom starts
 const ZOOM_DURATION = 1100; // doubled -- was a near-instant blink before
 const SIMPLE_FADE_DURATION = 600;
-// A single 0..1 "pulse" value drives the glow Image's opacity/scale
-// (see `logoGlowStyle` below) via interpolation against these two
+// A single 0..1 "pulse" value drives the ambient halo Image's opacity/
+// scale (see `logoGlowStyle` below) via interpolation against these two
 // stops, mirroring the website's own 0%/50% keyframe shape: 0 = no
 // glow at all, GLOW_REST = the resting/"breathing idle" look,
 // GLOW_PEAK = the top of the one-shot pulse.
@@ -260,9 +321,10 @@ function SplashSequence({
   headingRef.current = headingIntoApp;
   const introDoneRef = useRef(false);
 
-  const logoScale = useSharedValue(0.8);
+  const logoScale = useSharedValue(0.72);
   const logoOpacity = useSharedValue(0);
   const glowPulse = useSharedValue(0);
+  const rippleProgress = useSharedValue(0);
   const ringOpacity = useSharedValue(0);
   const ringProgress = useSharedValue(0);
   const zoomScale = useSharedValue(1);
@@ -284,14 +346,32 @@ function SplashSequence({
       }
     };
 
-    logoOpacity.value = withTiming(1, { duration: INTRO_DURATION, easing: Easing.out(Easing.quad) });
-    logoScale.value = withTiming(1, { duration: INTRO_DURATION, easing: Easing.elastic(0.7) });
-    // Rise to the peak of the pulse, then settle back to a resting glow
-    // (not zero) -- matches the website's own keyframe shape of a
-    // breathing animation, just played once instead of looping.
-    glowPulse.value = withTiming(GLOW_PEAK, { duration: INTRO_DURATION * 0.55, easing: Easing.out(Easing.quad) }, (finished) => {
+    // Real curve ported from the website's own `matilda-core-awaken`
+    // keyframe: a fast rise past 100% opacity/scale (an overshoot to
+    // 1.08), then a short settle back down to 1.0 -- not a plain linear
+    // or elastic pop.
+    const awakenRiseDuration = LOGO_AWAKEN_DURATION * 0.62;
+    const awakenSettleDuration = LOGO_AWAKEN_DURATION * 0.38;
+    const awakenEasing = Easing.bezier(0.2, 0.8, 0.2, 1);
+    logoOpacity.value = withTiming(1, { duration: awakenRiseDuration, easing: awakenEasing });
+    logoScale.value = withTiming(1.08, { duration: awakenRiseDuration, easing: awakenEasing }, (finished) => {
       if (finished) {
-        glowPulse.value = withTiming(GLOW_REST, { duration: INTRO_DURATION * 0.45, easing: Easing.out(Easing.quad) }, (settled) => {
+        logoScale.value = withTiming(1, { duration: awakenSettleDuration, easing: awakenEasing });
+      }
+    });
+
+    // The expanding ripple -- a single pass, fire-and-forget (its
+    // duration is set to finish at the same moment as the halo's own
+    // settle below, so nothing extra needs gating on it).
+    rippleProgress.value = withTiming(1, { duration: RIPPLE_DURATION, easing: Easing.out(Easing.cubic) });
+
+    // Ambient halo: rise to the peak of the pulse, then settle back to
+    // a resting glow (not zero) -- matches the website's own keyframe
+    // shape of a breathing animation, just played once instead of
+    // looping. This chain is what actually gates advancing past intro.
+    glowPulse.value = withTiming(GLOW_PEAK, { duration: GLOW_RISE_DURATION, easing: Easing.out(Easing.quad) }, (finished) => {
+      if (finished) {
+        glowPulse.value = withTiming(GLOW_REST, { duration: GLOW_SETTLE_DURATION, easing: Easing.out(Easing.quad) }, (settled) => {
           if (settled) {
             scheduleOnRN(advancePastIntro);
           }
@@ -372,6 +452,16 @@ function SplashSequence({
       transform: [{ scale: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0.6, 1, 1.1]) }],
     };
   });
+  // The one-shot expanding ripple -- a plain solid-stroke circle that
+  // scales up while fading out, the literal "glow growing outward from
+  // the center" motion ported from the website's `matildaRingPulse`.
+  const rippleStyle = useAnimatedStyle(() => {
+    const t = rippleProgress.value;
+    return {
+      opacity: interpolate(t, [0, 1], [0.85, 0]),
+      transform: [{ scale: interpolate(t, [0, 1], [0.55, 1.6]) }],
+    };
+  });
   const ringContainerStyle = useAnimatedStyle(() => ({ opacity: ringOpacity.value }));
   const ringAnimatedProps = useAnimatedProps(() => ({
     strokeDashoffset: RING_CIRCUMFERENCE * (1 - ringProgress.value),
@@ -382,6 +472,18 @@ function SplashSequence({
       <Animated.View style={[styles.splashLogoWrap, groupStyle]}>
         <Animated.View style={[styles.splashGlow, logoGlowStyle]}>
           <Image style={styles.splashGlowImage} source={require('@/assets/images/logo-glow-radial.png')} />
+        </Animated.View>
+        <Animated.View style={[styles.splashRipple, rippleStyle]}>
+          <Svg width={RIPPLE_SIZE} height={RIPPLE_SIZE}>
+            <Circle
+              cx={RIPPLE_SIZE / 2}
+              cy={RIPPLE_SIZE / 2}
+              r={(RIPPLE_SIZE - RIPPLE_STROKE) / 2}
+              stroke="#8ef0fa"
+              strokeWidth={RIPPLE_STROKE}
+              fill="none"
+            />
+          </Svg>
         </Animated.View>
         {/* rotation={-90} moves the stroke's start point from SVG's
             default 3 o'clock to 12 o'clock; strokeDashoffset counting
@@ -532,6 +634,13 @@ const styles = StyleSheet.create({
   splashGlowImage: {
     width: GLOW_SIZE,
     height: GLOW_SIZE,
+  },
+  splashRipple: {
+    position: 'absolute',
+    top: (RING_SIZE - RIPPLE_SIZE) / 2,
+    left: (RING_SIZE - RIPPLE_SIZE) / 2,
+    width: RIPPLE_SIZE,
+    height: RIPPLE_SIZE,
   },
   splashImage: {
     width: LOGO_SIZE,
