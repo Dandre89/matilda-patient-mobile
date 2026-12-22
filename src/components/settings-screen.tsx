@@ -327,7 +327,20 @@ export default function SettingsScreen() {
             <View style={styles.rowText}>
               <Text style={[styles.rowLabel, { color: colors.text }]}>Push Notifications (This Device)</Text>
               <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
-                Lets this phone receive push alerts from Matilda, in addition to email
+                {/* Softened 2026-12-22 (pre-alpha account-workflow audit,
+                    task #5): registering this device is real and does
+                    nothing deceptive on its own, but no notification on
+                    this backend actually sends a push through it yet
+                    (confirmed by reading push-notifications.ts's own
+                    header comment + grepping for any real send call --
+                    there isn't one). The old copy ("Lets this phone
+                    receive push alerts") read as if turning this on
+                    would start push alerts arriving, which isn't true
+                    yet -- this wording makes clear it's preparing the
+                    device for when that's built, not promising it now. */}
+                Registers this phone to receive push alerts once Matilda starts sending them -- turning this on
+                doesn't change what you get today, it just gets this device ready ahead of time. Email notifications
+                below are the real, working channel right now.
               </Text>
               {!!pushError && <Text style={[styles.rowDescription, { color: '#f44336', marginTop: 4 }]}>{pushError}</Text>}
             </View>

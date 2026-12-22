@@ -34,9 +34,11 @@ import {
   ScrollView,
   Image,
   Platform,
+  Modal,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { requestPasswordResetCode, confirmPasswordReset } from '../api/auth';
+import { apiPost } from '../api/client';
 import { Spacing, CardShadow } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { Text } from './scaled-text';
@@ -64,6 +66,64 @@ export default function LoginScreen() {
   const [resetError, setResetError] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
   const [resetSuccessMessage, setResetSuccessMessage] = useState('');
+
+  // Backup-code recovery (2026-12-22, pre-alpha audit fix -- the single
+  // biggest finding: 2FA had no recovery path at all. See
+  // backend/src/server/patient-mfa-recovery/ in healthcare-ai-main).
+  // Reachable only from the MFA-challenge step, since that's the one
+  // place someone is genuinely stuck with no working second factor.
+  // Deliberately public/unauthenticated call (apiPost works fine with
+  // no cached token present) -- the whole point is the caller isn't
+  // signed in yet. On success, MFA is now off server-side; per the
+  // task's own explicit instruction, this does NOT auto-retry sign-in
+  // -- it shows a clear message and a button the user taps themselves,
+  // so turning off their own 2FA is something they consciously notice.
+  const [showRecovery, setShowRecovery] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const [recoverySuccess, setRecoverySuccess] = useState(false);
+
+  const handleRecoverWithBackupCode = async () => {
+    setRecoveryError('');
+    if (!recoveryCode.trim()) {
+      setRecoveryError('Enter one of your backup codes.');
+      return;
+    }
+    setRecoveryLoading(true);
+    try {
+      const res = await apiPost<{ success: boolean; message?: string }>('/api/auth/mfa/recover', {
+        email: email.trim(),
+        backupCode: recoveryCode.trim(),
+      });
+      if (!res?.success) {
+        setRecoveryError(res?.message || 'That backup code was not accepted.');
+        return;
+      }
+      setRecoverySuccess(true);
+    } catch (err: any) {
+      setRecoveryError(err?.message || 'That backup code was not accepted.');
+    } finally {
+      setRecoveryLoading(false);
+    }
+  };
+
+  const closeRecovery = () => {
+    setShowRecovery(false);
+    setRecoveryCode('');
+    setRecoveryError('');
+    setRecoverySuccess(false);
+  };
+
+  const handleRetrySignInAfterRecovery = () => {
+    closeRecovery();
+    setMfaSession(null);
+    setMfaCode('');
+    // Not an auto-retry -- the user tapped this themselves, right after
+    // reading that 2FA is now off on their account. Their email/password
+    // are already in state from the attempt that got them here.
+    handleSignIn();
+  };
 
   const handleSignIn = async () => {
     setError('');
@@ -195,6 +255,9 @@ export default function LoginScreen() {
         </Pressable>
         <Pressable onPress={() => { setMfaSession(null); setMfaCode(''); setError(''); }} disabled={isLoading} style={styles.footnoteWrap}>
           <Text style={[styles.footnoteLink, { color: colors.accent }]}>Back</Text>
+        </Pressable>
+        <Pressable onPress={() => setShowRecovery(true)} disabled={isLoading} style={styles.footnoteWrap}>
+          <Text style={[styles.footnoteLink, { color: colors.textSecondary }]}>Lost your device? Use a backup code</Text>
         </Pressable>
       </>,
     );
@@ -367,6 +430,69 @@ export default function LoginScreen() {
       >
         {body}
       </ScrollView>
+
+      <Modal visible={showRecovery} transparent animationType="fade" onRequestClose={closeRecovery}>
+        <View style={styles.recoveryOverlay}>
+          <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder, paddingHorizontal: Spacing.four }]}>
+            {recoverySuccess ? (
+              <>
+                <Text style={[styles.sectionIntro, { color: colors.text, fontWeight: '700', fontSize: 15 }]}>
+                  Two-factor authentication is now off
+                </Text>
+                <Text style={[styles.sectionIntro, { color: colors.textSecondary }]}>
+                  Your backup code was accepted. Two-factor authentication has been turned off for this account so
+                  you can sign in with just your password. Set it back up again right away once you're in.
+                </Text>
+                <Pressable
+                  style={[styles.submitButton, { backgroundColor: colors.accent }]}
+                  onPress={handleRetrySignInAfterRecovery}
+                >
+                  <Text style={styles.submitButtonText}>Sign In Again</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.sectionIntro, { color: colors.text, fontWeight: '700', fontSize: 15 }]}>
+                  Use a backup code
+                </Text>
+                <Text style={[styles.sectionIntro, { color: colors.textSecondary }]}>
+                  Using a backup code turns two-factor authentication off for your account entirely -- you'll sign
+                  in with just your password afterward, then should set 2FA back up right away.
+                </Text>
+                {!!recoveryError && (
+                  <View style={[styles.banner, styles.bannerError]}>
+                    <Text style={styles.bannerErrorText}>{recoveryError}</Text>
+                  </View>
+                )}
+                <View style={styles.field}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Backup code</Text>
+                  <TextInput
+                    style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background }]}
+                    placeholder="XXXX-XXXX"
+                    placeholderTextColor={colors.textSecondary}
+                    autoCapitalize="none"
+                    value={recoveryCode}
+                    onChangeText={setRecoveryCode}
+                    editable={!recoveryLoading}
+                    autoFocus
+                    onSubmitEditing={handleRecoverWithBackupCode}
+                  />
+                </View>
+                <Pressable
+                  style={[styles.submitButton, { backgroundColor: colors.accent }, (recoveryLoading || !recoveryCode.trim()) && styles.buttonDisabled]}
+                  onPress={handleRecoverWithBackupCode}
+                  disabled={recoveryLoading || !recoveryCode.trim()}
+                >
+                  {recoveryLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>Recover Account</Text>}
+                </Pressable>
+                <Pressable onPress={closeRecovery} disabled={recoveryLoading} style={styles.footnoteWrap}>
+                  <Text style={[styles.footnoteLink, { color: colors.accent }]}>Cancel</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -480,6 +606,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
+  recoveryOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: Spacing.three },
   footnoteWrap: { alignItems: 'center', marginTop: Spacing.one },
   footnoteLink: {
     fontSize: 13,

@@ -61,6 +61,8 @@ import { Spacing, CardShadow, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { Text } from './scaled-text';
 import TwoFactorSection from './two-factor-section';
+import ChangePasswordSection from './change-password-section';
+import DeleteAccountSection from './delete-account-section';
 
 interface EmergencyContact {
   name: string;
@@ -911,6 +913,19 @@ export default function AccountScreen() {
 
           <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Security</Text>
           <TwoFactorSection />
+
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Password</Text>
+          <ChangePasswordSection />
+
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Delete Account</Text>
+          <DeleteAccountSection
+            email={user.email}
+            onDeleted={() => {
+              Alert.alert('Account deleted', 'Your MATILDA account has been permanently deleted.', [
+                { text: 'OK', onPress: () => signOut() },
+              ]);
+            }}
+          />
 
           <Pressable style={styles.signOut} onPress={signOut}>
             <Text style={[styles.signOutText, { color: colors.textSecondary }]}>Sign out</Text>

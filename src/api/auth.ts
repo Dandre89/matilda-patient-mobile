@@ -280,6 +280,51 @@ export async function verifyPassword(email: string, password: string): Promise<b
   return Boolean(data.AuthenticationResult?.AccessToken || data.ChallengeName);
 }
 
+// Real "change my password while logged in" (2026-12-22, pre-alpha
+// account-workflow audit fix). This app previously had NO way to change
+// a known password while signed in -- only forgot-password for a
+// logged-OUT user. Cognito's own ChangePassword action is the direct,
+// self-service equivalent of verifyPassword above: same AccessToken-
+// authorized call, no backend involvement needed at all. Mirrors web's
+// own utils/cognitoMfa.ts#changePassword exactly, just using this file's
+// own plain-fetch-at-a-fixed-endpoint style instead of web's
+// authority-parameterized callIdp helper (this app only ever talks to
+// the one fixed COGNITO_IDP_ENDPOINT, so there's nothing to parameterize).
+export async function changePassword(
+  accessToken: string,
+  previousPassword: string,
+  proposedPassword: string,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const response = await fetch(COGNITO_IDP_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-amz-json-1.1',
+        'X-Amz-Target': 'AWSCognitoIdentityProviderService.ChangePassword',
+      },
+      body: JSON.stringify({
+        AccessToken: accessToken,
+        PreviousPassword: previousPassword,
+        ProposedPassword: proposedPassword,
+      }),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      const msg = data.message || data.__type || '';
+      if (data.__type === 'NotAuthorizedException' || msg.includes('Incorrect username or password')) {
+        return { ok: false, error: 'Current password is incorrect.' };
+      }
+      if (data.__type === 'InvalidPasswordException' || msg.toLowerCase().includes('password did not conform')) {
+        return { ok: false, error: 'That new password does not meet the password requirements.' };
+      }
+      return { ok: false, error: msg || 'Something went wrong changing your password.' };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Could not reach the sign-in service.' };
+  }
+}
+
 export async function logout(): Promise<void> {
   await Promise.all([
     SecureStore.deleteItemAsync(KEY_ACCESS_TOKEN),

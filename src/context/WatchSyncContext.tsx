@@ -144,6 +144,12 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
   // "right now."
   const isSyncingRef = useRef(false);
   const autoSyncAttemptedRef = useRef(false);
+  // Tracks whether we were authenticated as of the previous render, so
+  // the effect below can detect a real sign-out (true -> false) rather
+  // than firing on every render or on the initial mount (which starts
+  // at `isAuthenticated === false` before the auth check resolves, and
+  // would otherwise look identical to "just signed out").
+  const wasAuthenticatedRef = useRef(isAuthenticated);
 
   useEffect(() => {
     const sub = manager.onStateChange((state) => setBleState(state), true);
@@ -465,6 +471,30 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     });
     return () => sub.remove();
   }, [isAuthenticated, pairedDeviceId]);
+
+  // Real account-hygiene fix (2026-12-22, pre-alpha audit): clear this
+  // device's paired-watch state on sign-out. Confirmed as a genuine gap
+  // before this -- AuthContext's signOut() only ever cleared the auth
+  // tokens themselves (see that file), never touched anything watch-
+  // sync-related, so a paired device id/name/status persisted in
+  // SecureStore across a sign-out and would silently carry over to
+  // whichever account next signs in on the same physical phone (a real
+  // cross-account data-leakage shape, not just a stale-UI annoyance --
+  // the next account to sign in would see "Paired watch" already
+  // connected, and an auto-resync could start importing THEIR watch's
+  // data as if it belonged to the new account). WatchSyncProvider is
+  // the right place for this fix rather than teaching AuthContext about
+  // watch-sync internals: it already observes `isAuthenticated`
+  // transitions for its own auto-sync effects above, so detecting a
+  // sign-out here is the same pattern, not a new one.
+  useEffect(() => {
+    if (wasAuthenticatedRef.current && !isAuthenticated) {
+      forgetDevice();
+      autoSyncAttemptedRef.current = false;
+      setStatus(null);
+    }
+    wasAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated, forgetDevice]);
 
   const value: WatchSyncContextValue = {
     bleState,
