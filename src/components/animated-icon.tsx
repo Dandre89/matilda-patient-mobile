@@ -158,11 +158,41 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 // is left on disk, still used only by the dead-code `AnimatedIcon`
 // export below -- not deleted, just no longer referenced from the real
 // splash sequence.
+//
+// Fifth pass, same day, live feedback (screenshot): the filter approach
+// above was a real failure, not just subtle -- "there is no glow
+// whatsoever... like it's a JPEG," with a visible opaque white square
+// around the logo where the background should stay transparent. This RN
+// version's `filter` style, when applied to a View, forces that View
+// onto an opaque compositing layer instead of a transparent one -- the
+// drop-shadow itself may or may not have even been rendering, but the
+// opaque backing alone made the whole approach a non-starter regardless.
+// Not something to keep chasing blind without native-level access to
+// actually debug it.
+//
+// Reverted to an Image-based glow (the same general shape as before the
+// fourth pass), but this time the texture itself is NOT the old,
+// unevenly-baked Expo asset or any hand-painted bitmap -- it's generated
+// from a pure distance-from-center formula (numpy, not eyeballed),
+// verified numerically to be even to within 1 unit of alpha at every
+// angle sampled, at four different radii (the exact same check that
+// caught the original 7-8 o'clock dimness). `assets/images/
+// logo-glow-radial.png` replaces `logo-glow.png` for this component only
+// -- the dead-code `AnimatedIcon` export below still points at the old
+// file, untouched.
+//
+// Also tightened per the same message: "the progress ring needs to be
+// much closer to the circumference of the circle of the logo." RING_SIZE
+// dropped from 300 to 216 (ring path radius ~105.5px vs. the logo's own
+// 90px radius -- roughly 15px of clearance total, down from ~75px
+// before), with a reintroduced GLOW_SIZE (200) sized to sit snugly
+// between the logo and the now-tighter ring rather than the old wide gap.
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600; // only the dead-code AnimatedIcon below still uses this
 const LOGO_SIZE = 180;
-const RING_SIZE = 300;
+const GLOW_SIZE = 200;
+const RING_SIZE = 216;
 const RING_STROKE = 5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -171,11 +201,11 @@ const RING_DURATION = 2600; // 2026-12-22, Darren: "too fast... build a sense of
 const RING_HOLD_DURATION = 350; // a deliberate beat once the ring completes, before the zoom starts
 const ZOOM_DURATION = 1100; // doubled -- was a near-instant blink before
 const SIMPLE_FADE_DURATION = 600;
-// A single 0..1 "pulse" value drives the logo's filter (see
-// `logoGlowStyle` below) via interpolation against these two stops,
-// mirroring the website's own 0%/50% keyframe shape: 0 = no glow at
-// all, GLOW_REST = the resting/"breathing idle" look, GLOW_PEAK = the
-// top of the one-shot pulse.
+// A single 0..1 "pulse" value drives the glow Image's opacity/scale
+// (see `logoGlowStyle` below) via interpolation against these two
+// stops, mirroring the website's own 0%/50% keyframe shape: 0 = no
+// glow at all, GLOW_REST = the resting/"breathing idle" look,
+// GLOW_PEAK = the top of the one-shot pulse.
 const GLOW_REST = 0.35;
 const GLOW_PEAK = 1;
 
@@ -300,41 +330,15 @@ function SplashSequence({
     opacity: logoOpacity.value,
     transform: [{ scale: logoScale.value }],
   }));
-  // Real numbers ported from the website's own `matilda-meet-heart-
-  // centered-glow` keyframe (read via getComputedStyle, not guessed).
-  // `filter: drop-shadow()` traces the wrapped content's own alpha
-  // shape and blurs it isotropically, so this is perfectly even around
-  // the logo's circular badge by construction -- no texture involved,
-  // nothing that can come out lopsided.
+  // Drives the glow Image's opacity/scale from the single pulse value --
+  // a plain opacity+transform animated style, the one kind of style this
+  // RN build is proven to composite correctly with a transparent
+  // background (unlike `filter`, see the fifth-pass comment above).
   const logoGlowStyle = useAnimatedStyle(() => {
     const p = glowPulse.value;
-    const brightness = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [1, 1.14, 1.3]);
-    const saturate = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [1, 1.16, 1.24]);
-    const innerBlur = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 9, 17]);
-    const innerAlpha = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.62, 1]);
-    const outerBlur = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 24, 44]);
-    const outerAlpha = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.42, 0.78]);
     return {
-      filter: [
-        { brightness },
-        { saturate },
-        {
-          dropShadow: {
-            offsetX: 0,
-            offsetY: 0,
-            standardDeviation: innerBlur,
-            color: `rgba(90, 239, 245, ${innerAlpha})`,
-          },
-        },
-        {
-          dropShadow: {
-            offsetX: 0,
-            offsetY: 0,
-            standardDeviation: outerBlur,
-            color: `rgba(23, 212, 230, ${outerAlpha})`,
-          },
-        },
-      ],
+      opacity: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.6, 0.95]),
+      transform: [{ scale: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0.6, 1, 1.1]) }],
     };
   });
   const ringContainerStyle = useAnimatedStyle(() => ({ opacity: ringOpacity.value }));
@@ -345,6 +349,9 @@ function SplashSequence({
   return (
     <View onLayout={onFirstLayout} style={styles.splashOverlay}>
       <Animated.View style={[styles.splashLogoWrap, groupStyle]}>
+        <Animated.View style={[styles.splashGlow, logoGlowStyle]}>
+          <Image style={styles.splashGlowImage} source={require('@/assets/images/logo-glow-radial.png')} />
+        </Animated.View>
         {/* rotation={-90} moves the stroke's start point from SVG's
             default 3 o'clock to 12 o'clock; strokeDashoffset counting
             down from the full circumference to 0 then sweeps it
@@ -368,16 +375,7 @@ function SplashSequence({
           </Svg>
         </Animated.View>
         <Animated.View style={logoStyle}>
-          {/* The filter lives on this plain View, not directly on the
-              expo-image <Image> below -- expo-image is its own native
-              component with its own style typing, which may not
-              forward an unrecognized CSS property the same way a core
-              RN View will. Wrapping it costs nothing visually, since
-              CSS/RN filter composites the whole filtered subtree as a
-              single layer either way. */}
-          <Animated.View style={logoGlowStyle}>
-            <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
-          </Animated.View>
+          <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
         </Animated.View>
       </Animated.View>
     </View>
@@ -492,6 +490,17 @@ const styles = StyleSheet.create({
     left: 0,
     width: RING_SIZE,
     height: RING_SIZE,
+  },
+  splashGlow: {
+    position: 'absolute',
+    top: (RING_SIZE - GLOW_SIZE) / 2,
+    left: (RING_SIZE - GLOW_SIZE) / 2,
+    width: GLOW_SIZE,
+    height: GLOW_SIZE,
+  },
+  splashGlowImage: {
+    width: GLOW_SIZE,
+    height: GLOW_SIZE,
   },
   splashImage: {
     width: LOGO_SIZE,
