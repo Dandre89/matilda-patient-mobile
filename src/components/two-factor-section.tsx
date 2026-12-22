@@ -19,10 +19,11 @@
 // rather than guessing.
 
 import React, { useState } from 'react';
-import { View, StyleSheet, Pressable, TextInput, ActivityIndicator } from 'react-native';
-import { ShieldCheck, ShieldOff } from 'lucide-react-native';
+import { View, StyleSheet, Pressable, TextInput, ActivityIndicator, Modal, ScrollView } from 'react-native';
+import { ShieldCheck, ShieldOff, KeyRound } from 'lucide-react-native';
 import { associateSoftwareToken, verifySoftwareToken, setTotpMfaPreference, buildOtpAuthUri } from '../api/cognitoMfa';
 import { getAccessToken } from '../api/auth';
+import { apiPost } from '../api/client';
 import { Spacing, CardShadow } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { Text } from './scaled-text';
@@ -39,6 +40,39 @@ export default function TwoFactorSection() {
   const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  // Backup/recovery codes (2026-12-22, pre-alpha audit -- the single
+  // biggest finding: 2FA had NO recovery path anywhere on this platform
+  // before this. See backend/src/server/patient-mfa-recovery/ in
+  // healthcare-ai-main for the full design/writeup). Real, honest
+  // caveat: the backend module has no GET endpoint to read back how
+  // many codes remain (confirmed by reading its own .routes.js -- only
+  // the two POST routes exist) -- so `codesGeneratedOnce` is just
+  // local, session-scoped state tracking "a batch has been generated
+  // at some point this screen has been open," not a live remaining-
+  // count. That's an honest limitation, not a guess dressed up as data.
+  const [generatingCodes, setGeneratingCodes] = useState(false);
+  const [codesGeneratedOnce, setCodesGeneratedOnce] = useState(false);
+  const [newCodes, setNewCodes] = useState<string[] | null>(null);
+  const [codesError, setCodesError] = useState('');
+
+  const generateBackupCodes = async () => {
+    setCodesError('');
+    setGeneratingCodes(true);
+    try {
+      const res = await apiPost<{ success: boolean; codes?: string[]; message?: string }>('/api/user/mfa/backup-codes', {});
+      if (!res?.success || !res.codes) {
+        setCodesError(res?.message || 'Could not generate backup codes.');
+        return;
+      }
+      setNewCodes(res.codes);
+      setCodesGeneratedOnce(true);
+    } catch (err: any) {
+      setCodesError(err?.message || 'Could not generate backup codes.');
+    } finally {
+      setGeneratingCodes(false);
+    }
+  };
 
   const startEnrollment = async () => {
     setError('');
@@ -166,6 +200,26 @@ export default function TwoFactorSection() {
           <Text style={[styles.description, { color: colors.textSecondary }]}>
             Two-factor authentication is enabled. You'll need a code from your authenticator app the next time you sign in.
           </Text>
+          <Text style={[styles.description, { color: colors.textSecondary }]}>
+            {codesGeneratedOnce
+              ? "Lost your device? Generate a new set of backup codes any time -- generating a new batch replaces any you've already saved."
+              : 'Generate backup codes now, in case you ever lose your authenticator device -- each one lets you sign back in and turn 2FA off so you can set it up again.'}
+          </Text>
+          {!!codesError && <Text style={styles.error}>{codesError}</Text>}
+          <Pressable
+            style={[styles.actionButton, styles.backupButton, { borderColor: colors.cardBorder }]}
+            onPress={generateBackupCodes}
+            disabled={generatingCodes}
+          >
+            {generatingCodes ? <ActivityIndicator color={colors.text} /> : (
+              <>
+                <KeyRound size={18} color={colors.text} />
+                <Text style={[styles.backupButtonText, { color: colors.text }]}>
+                  {codesGeneratedOnce ? 'Regenerate Backup Codes' : 'Generate Backup Codes'}
+                </Text>
+              </>
+            )}
+          </Pressable>
           {!!error && <Text style={styles.error}>{error}</Text>}
           <Pressable style={[styles.actionButton, styles.disableButton]} onPress={disable} disabled={submitting}>
             {submitting ? <ActivityIndicator color="#f44336" /> : (
@@ -177,6 +231,28 @@ export default function TwoFactorSection() {
           </Pressable>
         </>
       )}
+
+      <Modal visible={!!newCodes} transparent animationType="fade" onRequestClose={() => {}}>
+        <View style={styles.overlay}>
+          <ScrollView contentContainerStyle={styles.overlayScroll}>
+            <View style={[styles.modalCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Your backup codes</Text>
+              <Text style={[styles.description, { color: colors.textSecondary }]}>
+                Save these somewhere safe now -- each one works once, and this is the only time they'll be shown.
+                Using one turns 2FA off for your account so you can sign in and set it back up.
+              </Text>
+              <View style={[styles.codesBox, { backgroundColor: colors.background }]}>
+                {(newCodes || []).map((c) => (
+                  <Text key={c} selectable style={[styles.codeText, { color: colors.text }]}>{c}</Text>
+                ))}
+              </View>
+              <Pressable style={[styles.actionButton, { backgroundColor: colors.accent }]} onPress={() => setNewCodes(null)}>
+                <Text style={styles.actionButtonText}>I've saved these</Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -198,5 +274,13 @@ const styles = StyleSheet.create({
   cancelButton: { paddingHorizontal: Spacing.two, paddingVertical: 13 },
   disableButton: { backgroundColor: 'rgba(239, 90, 90, 0.12)', borderWidth: 1, borderColor: 'rgba(239, 90, 90, 0.4)' },
   disableButtonText: { color: '#f44336', fontSize: 14, fontWeight: '700' },
+  backupButton: { backgroundColor: 'transparent', borderWidth: 1.5 },
+  backupButtonText: { fontSize: 14, fontWeight: '700' },
   error: { color: '#f44336', fontSize: 12.5 },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center' },
+  overlayScroll: { flexGrow: 1, justifyContent: 'center', padding: Spacing.four },
+  modalCard: { ...CardShadow, borderRadius: 16, borderWidth: 1.5, padding: Spacing.four, gap: Spacing.two },
+  modalTitle: { fontSize: 16, fontWeight: '700' },
+  codesBox: { borderRadius: 10, padding: Spacing.three, gap: 6 },
+  codeText: { fontSize: 15, fontFamily: 'monospace', letterSpacing: 1 },
 });
