@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
+  interpolate,
   Keyframe,
   useAnimatedProps,
   useAnimatedStyle,
@@ -112,11 +113,55 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 // canvas's true center, then re-synced the same corrected file to
 // `assets/images/splash-icon.png` (the native splash asset), which had
 // been a literal copy of the old, off-center version.
+//
+// Fourth pass, same day, live feedback: "the glow... does not seem to
+// be even around the circle... too dim around 7-8 o'clock... doesn't
+// pop enough... the heart in the center [should get] brighter too...
+// you can directly reference the one we use for inspiration on the
+// website." Measured the old `logo-glow.png` texture directly (sampled
+// alpha at 15-degree steps around 4 radii) rather than guessing from
+// the complaint alone -- confirmed real, consistent directional
+// unevenness, dimmest right around 120 degrees in image-angle terms,
+// which maps to almost exactly 7 o'clock on a clock face. That's baked
+// into the stock Expo bloom texture itself (never a true radial
+// gradient to begin with), not something the earlier teal recolor
+// (RGB swap only, alpha untouched) could have fixed.
+//
+// Rather than hand-tune a flawed texture, inspected the actual website
+// element live (its real computed styles, not a screenshot guess):
+// `.matilda-signal-core` (the heart icon image itself) and a sibling
+// `.matilda-signal-core-breathe` span don't use an image-based glow at
+// all -- they run a continuous `filter: saturate() brightness()
+// drop-shadow() drop-shadow()` CSS animation
+// (`matilda-meet-heart-centered-glow`, 3.8s ease-in-out, infinite)
+// directly on the icon. A CSS/RN `filter: drop-shadow()` traces the
+// filtered element's own alpha shape and blurs it isotropically --
+// perfectly even around a circular badge BY CONSTRUCTION, which is
+// exactly why the website's version never had this problem, and
+// `saturate`/`brightness` are what makes the heart icon ITSELF visibly
+// brighten, not just a halo around it. This RN version (0.88, New
+// Architecture via Expo SDK 58) supports the same `filter`/`dropShadow`
+// style properties natively (confirmed in RN's own type defs, no
+// platform restriction noted, unlike the legacy iOS-only shadow* props).
+// Ported the real keyframe numbers read straight off the live page
+// (0%/50% stops: saturate 1.16->1.24, brightness 1.14->1.3, a tight
+// inner drop-shadow 9px->17px blur at increasing alpha, a wider outer
+// one 24px->44px blur, alpha 0.42->0.78) rather than inventing values,
+// and replaced the old separate glow Image/texture with this filter
+// applied to a plain View wrapping the logo (not applied to the
+// `expo-image` Image component directly -- that's a separate native
+// component whose own style typing may not forward an unrecognized CSS
+// property the same way a core RN View definitely does, so the filter
+// sits on a plain wrapping View instead, which produces the identical
+// visual result since CSS/RN filter composites the whole filtered
+// subtree as one layer regardless of what's inside it). `logo-glow.png`
+// is left on disk, still used only by the dead-code `AnimatedIcon`
+// export below -- not deleted, just no longer referenced from the real
+// splash sequence.
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600; // only the dead-code AnimatedIcon below still uses this
 const LOGO_SIZE = 180;
-const GLOW_SIZE = 250;
 const RING_SIZE = 300;
 const RING_STROKE = 5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
@@ -126,6 +171,13 @@ const RING_DURATION = 2600; // 2026-12-22, Darren: "too fast... build a sense of
 const RING_HOLD_DURATION = 350; // a deliberate beat once the ring completes, before the zoom starts
 const ZOOM_DURATION = 1100; // doubled -- was a near-instant blink before
 const SIMPLE_FADE_DURATION = 600;
+// A single 0..1 "pulse" value drives the logo's filter (see
+// `logoGlowStyle` below) via interpolation against these two stops,
+// mirroring the website's own 0%/50% keyframe shape: 0 = no glow at
+// all, GLOW_REST = the resting/"breathing idle" look, GLOW_PEAK = the
+// top of the one-shot pulse.
+const GLOW_REST = 0.35;
+const GLOW_PEAK = 1;
 
 type SplashPhase = 'intro' | 'ring' | 'zoom' | 'fade';
 
@@ -149,8 +201,7 @@ function SplashSequence({
 
   const logoScale = useSharedValue(0.8);
   const logoOpacity = useSharedValue(0);
-  const glowScale = useSharedValue(0.6);
-  const glowOpacity = useSharedValue(0);
+  const glowPulse = useSharedValue(0);
   const ringOpacity = useSharedValue(0);
   const ringProgress = useSharedValue(0);
   const zoomScale = useSharedValue(1);
@@ -174,11 +225,12 @@ function SplashSequence({
 
     logoOpacity.value = withTiming(1, { duration: INTRO_DURATION, easing: Easing.out(Easing.quad) });
     logoScale.value = withTiming(1, { duration: INTRO_DURATION, easing: Easing.elastic(0.7) });
-    glowScale.value = withTiming(1.1, { duration: INTRO_DURATION * 0.55, easing: Easing.out(Easing.quad) });
-    glowOpacity.value = withTiming(0.95, { duration: INTRO_DURATION * 0.55, easing: Easing.out(Easing.quad) }, (finished) => {
+    // Rise to the peak of the pulse, then settle back to a resting glow
+    // (not zero) -- matches the website's own keyframe shape of a
+    // breathing animation, just played once instead of looping.
+    glowPulse.value = withTiming(GLOW_PEAK, { duration: INTRO_DURATION * 0.55, easing: Easing.out(Easing.quad) }, (finished) => {
       if (finished) {
-        glowScale.value = withTiming(1, { duration: INTRO_DURATION * 0.45, easing: Easing.out(Easing.quad) });
-        glowOpacity.value = withTiming(0.6, { duration: INTRO_DURATION * 0.45, easing: Easing.out(Easing.quad) }, (settled) => {
+        glowPulse.value = withTiming(GLOW_REST, { duration: INTRO_DURATION * 0.45, easing: Easing.out(Easing.quad) }, (settled) => {
           if (settled) {
             scheduleOnRN(advancePastIntro);
           }
@@ -248,10 +300,43 @@ function SplashSequence({
     opacity: logoOpacity.value,
     transform: [{ scale: logoScale.value }],
   }));
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: glowOpacity.value,
-    transform: [{ scale: glowScale.value }],
-  }));
+  // Real numbers ported from the website's own `matilda-meet-heart-
+  // centered-glow` keyframe (read via getComputedStyle, not guessed).
+  // `filter: drop-shadow()` traces the wrapped content's own alpha
+  // shape and blurs it isotropically, so this is perfectly even around
+  // the logo's circular badge by construction -- no texture involved,
+  // nothing that can come out lopsided.
+  const logoGlowStyle = useAnimatedStyle(() => {
+    const p = glowPulse.value;
+    const brightness = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [1, 1.14, 1.3]);
+    const saturate = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [1, 1.16, 1.24]);
+    const innerBlur = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 9, 17]);
+    const innerAlpha = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.62, 1]);
+    const outerBlur = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 24, 44]);
+    const outerAlpha = interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.42, 0.78]);
+    return {
+      filter: [
+        { brightness },
+        { saturate },
+        {
+          dropShadow: {
+            offsetX: 0,
+            offsetY: 0,
+            standardDeviation: innerBlur,
+            color: `rgba(90, 239, 245, ${innerAlpha})`,
+          },
+        },
+        {
+          dropShadow: {
+            offsetX: 0,
+            offsetY: 0,
+            standardDeviation: outerBlur,
+            color: `rgba(23, 212, 230, ${outerAlpha})`,
+          },
+        },
+      ],
+    };
+  });
   const ringContainerStyle = useAnimatedStyle(() => ({ opacity: ringOpacity.value }));
   const ringAnimatedProps = useAnimatedProps(() => ({
     strokeDashoffset: RING_CIRCUMFERENCE * (1 - ringProgress.value),
@@ -260,9 +345,6 @@ function SplashSequence({
   return (
     <View onLayout={onFirstLayout} style={styles.splashOverlay}>
       <Animated.View style={[styles.splashLogoWrap, groupStyle]}>
-        <Animated.View style={[styles.splashGlow, glowStyle]}>
-          <Image style={styles.splashGlowImage} source={require('@/assets/images/logo-glow.png')} />
-        </Animated.View>
         {/* rotation={-90} moves the stroke's start point from SVG's
             default 3 o'clock to 12 o'clock; strokeDashoffset counting
             down from the full circumference to 0 then sweeps it
@@ -286,7 +368,16 @@ function SplashSequence({
           </Svg>
         </Animated.View>
         <Animated.View style={logoStyle}>
-          <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
+          {/* The filter lives on this plain View, not directly on the
+              expo-image <Image> below -- expo-image is its own native
+              component with its own style typing, which may not
+              forward an unrecognized CSS property the same way a core
+              RN View will. Wrapping it costs nothing visually, since
+              CSS/RN filter composites the whole filtered subtree as a
+              single layer either way. */}
+          <Animated.View style={logoGlowStyle}>
+            <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
+          </Animated.View>
         </Animated.View>
       </Animated.View>
     </View>
@@ -401,17 +492,6 @@ const styles = StyleSheet.create({
     left: 0,
     width: RING_SIZE,
     height: RING_SIZE,
-  },
-  splashGlow: {
-    position: 'absolute',
-    top: (RING_SIZE - GLOW_SIZE) / 2,
-    left: (RING_SIZE - GLOW_SIZE) / 2,
-    width: GLOW_SIZE,
-    height: GLOW_SIZE,
-  },
-  splashGlowImage: {
-    width: GLOW_SIZE,
-    height: GLOW_SIZE,
   },
   splashImage: {
     width: LOGO_SIZE,
