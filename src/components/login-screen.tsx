@@ -463,9 +463,9 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   bannerError: { backgroundColor: 'rgba(244, 67, 54, 0.1)', borderColor: 'rgba(244, 67, 54, 0.3)' },
-  bannerErrorText: { color: '#ef5350', fontSize: 13, fontWeight: '500' },
+  bannerErrorText: { color: '#ef5350', fontSize: 13, fontWeight: '500', textAlign: 'center' },
   bannerSuccess: { backgroundColor: 'rgba(0, 188, 212, 0.1)' },
-  bannerSuccessText: { fontSize: 13, fontWeight: '500' },
+  bannerSuccessText: { fontSize: 13, fontWeight: '500', textAlign: 'center' },
   submitButton: {
     flexDirection: 'row',
     borderRadius: 10,
