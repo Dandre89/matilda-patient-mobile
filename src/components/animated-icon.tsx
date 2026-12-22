@@ -310,6 +310,47 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 //   the same "grows outward from the center" motion on its own, more
 //   simply, as one coherent element doing both jobs (growth AND wash)
 //   instead of three separate overlapping pieces.
+//
+// Ninth pass, same day, live feedback: "the whole glow animation seems
+// to be a little bit too quick and abrupt... the center of the logo
+// seems to retain the brightness from the glow... let's go from the
+// logo's actual normal state to a building, radiating, full glow, then
+// back down to where it was, while the progress bar is simultaneously
+// loading... by the time the progress bar gets back around to 12
+// o'clock... almost radioactive." Two real, separate problems, not one:
+//
+// 1. The glow's entire up/down cycle (the eighth pass's own
+//    GLOW_RISE_DURATION+GLOW_SETTLE_DURATION) ran during the INTRO
+//    phase and had to fully finish BEFORE `advancePastIntro` would ever
+//    fire -- meaning by the time the ring even started sweeping, the
+//    glow had already finished its whole cycle and settled. That's
+//    backwards from what Darren wants: the glow is supposed to run
+//    ALONGSIDE the ring's own sweep, finishing in sync with it, not
+//    sequentially before it. Restructured: the intro phase now only
+//    ever waits on the logo's own entrance animation (much shorter);
+//    the glow's build-up-and-fade-down cycle moved into the SAME
+//    effect that starts the ring sweep, with its own two durations
+//    (`GLOW_CYCLE_RISE_DURATION`/`GLOW_CYCLE_FALL_DURATION`) derived
+//    directly from `RING_DURATION` (40%/60% split) so the two can never
+//    drift out of sync with each other if RING_DURATION is retuned
+//    again later.
+// 2. "Retains brightness... back down to where it was" -- the eighth
+//    pass's REST stop was a nonzero floor (opacity 0.6, scale 0.92), a
+//    real design choice at the time (matching the website's own
+//    breathing-idle look) that doesn't fit a true up-then-fully-down
+//    cycle. Replaced the three-stop interpolation
+//    (`[0, GLOW_REST, GLOW_PEAK]`) with a plain two-stop one
+//    (`[0, 1]`) -- since `glowPulse` itself now travels 0 -> 1 -> 0 (not
+//    0 -> 1 -> 0.35), the exact same interpolation call naturally
+//    produces off -> peak -> fully off, no third stop needed and no way
+//    for a floor value to persist by accident.
+//
+// Also pushed brightness further per "almost radioactive": the glow
+// PNG's own peak alpha raised to a fully opaque 255 (was 235) with a
+// near-pure-white core (was a slightly cooler near-white-cyan), and the
+// animated peak opacity/scale multipliers raised too (opacity ceiling
+// 0.9->1, peak scale 1.08->1.2) for a much more dramatic swing between
+// the "off" and "peak" states.
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600; // only the dead-code AnimatedIcon below still uses this
@@ -330,24 +371,30 @@ const WRAP_SIZE = Math.max(RING_SIZE, GLOW_SIZE);
 // Logo entrance duration -- ported from the website's own real one-time
 // reveal keyframe, `matilda-core-awaken` (read live, not guessed): 0% ->
 // 62% -> 100%, scale 0.72 -> 1.08 (overshoot) -> 1.0, opacity 0 -> 1 by
-// 62% and held. Scaled up slightly from the site's real 1.05s so the
-// logo settles a touch before the longer glow below finishes.
+// 62% and held.
 const LOGO_AWAKEN_DURATION = 1150;
-// Glow rise-then-settle, stretched to Darren's explicit "couple of
-// seconds" ask (2026-12-22) rather than the original 900ms.
-const GLOW_RISE_DURATION = 1300;
-const GLOW_SETTLE_DURATION = 700;
 const RING_DURATION = 2600; // 2026-12-22, Darren: "too fast... build a sense of anticipation" -- more than doubled
 const RING_HOLD_DURATION = 350; // a deliberate beat once the ring completes, before the zoom starts
 const ZOOM_DURATION = 1100; // doubled -- was a near-instant blink before
 const SIMPLE_FADE_DURATION = 600;
-// A single 0..1 "pulse" value drives the glow Image's opacity/scale
-// (see `logoGlowStyle` below) via interpolation against these two
-// stops, mirroring the website's own 0%/50% keyframe shape: 0 = no
-// glow at all, GLOW_REST = the resting/"breathing idle" look,
-// GLOW_PEAK = the top of the one-shot pulse.
-const GLOW_REST = 0.35;
-const GLOW_PEAK = 1;
+// Ninth pass (see the comment block above `SplashSequence` below): the
+// glow's whole build-up-and-fade-down cycle now runs CONCURRENTLY with
+// the ring's own sweep, timed to finish exactly when the ring completes
+// its loop -- rise takes the first 40% of RING_DURATION, the fade back
+// to nothing takes the remaining 60%. The two durations are derived
+// from RING_DURATION itself, not independent numbers, so they can never
+// drift out of sync with it if RING_DURATION is ever retuned again.
+const GLOW_CYCLE_RISE_DURATION = RING_DURATION * 0.4;
+const GLOW_CYCLE_FALL_DURATION = RING_DURATION - GLOW_CYCLE_RISE_DURATION;
+// The glow's own 0..1 pulse value interpolates directly between these
+// two stops (see `logoGlowStyle` below) -- no third "resting" stop
+// anymore. The value travels 0 -> 1 -> 0 (not 0 -> 1 -> some nonzero
+// floor), so the SAME two-stop interpolation naturally produces
+// off -> peak -> off: the logo genuinely returns to its normal,
+// un-glowing state at the end, rather than keeping a persistent wash.
+const NORMAL_GLOW_SCALE = 0.45;
+const PEAK_GLOW_SCALE = 1.2;
+const PEAK_GLOW_OPACITY = 1;
 
 type SplashPhase = 'intro' | 'ring' | 'zoom' | 'fade';
 
@@ -396,26 +443,17 @@ function SplashSequence({
     // Real curve ported from the website's own `matilda-core-awaken`
     // keyframe: a fast rise past 100% opacity/scale (an overshoot to
     // 1.08), then a short settle back down to 1.0 -- not a plain linear
-    // or elastic pop.
+    // or elastic pop. This is now the ONLY thing the intro phase waits
+    // on -- the glow no longer runs here at all (see the ring-phase
+    // effect below), so "intro" is just the logo appearing at its own
+    // normal size, nothing more.
     const awakenRiseDuration = LOGO_AWAKEN_DURATION * 0.62;
     const awakenSettleDuration = LOGO_AWAKEN_DURATION * 0.38;
     const awakenEasing = Easing.bezier(0.2, 0.8, 0.2, 1);
     logoOpacity.value = withTiming(1, { duration: awakenRiseDuration, easing: awakenEasing });
     logoScale.value = withTiming(1.08, { duration: awakenRiseDuration, easing: awakenEasing }, (finished) => {
       if (finished) {
-        logoScale.value = withTiming(1, { duration: awakenSettleDuration, easing: awakenEasing });
-      }
-    });
-
-    // Glow: rise to the peak of the pulse (bigger, brighter -- the
-    // "grows outward" motion Darren asked for, driven by real scale
-    // growth, not just a brightness fade), then settle back to a
-    // resting look (not zero). Matches the website's own keyframe shape
-    // of a breathing animation, just played once instead of looping.
-    // This chain is what actually gates advancing past intro.
-    glowPulse.value = withTiming(GLOW_PEAK, { duration: GLOW_RISE_DURATION, easing: Easing.out(Easing.quad) }, (finished) => {
-      if (finished) {
-        glowPulse.value = withTiming(GLOW_REST, { duration: GLOW_SETTLE_DURATION, easing: Easing.out(Easing.quad) }, (settled) => {
+        logoScale.value = withTiming(1, { duration: awakenSettleDuration, easing: awakenEasing }, (settled) => {
           if (settled) {
             scheduleOnRN(advancePastIntro);
           }
@@ -460,6 +498,16 @@ function SplashSequence({
           scheduleOnRN(advanceToZoomAfterHold);
         }
       });
+      // Glow: builds up to a full, bright peak, then fades all the way
+      // back to nothing -- timed (via GLOW_CYCLE_RISE/FALL_DURATION,
+      // derived from RING_DURATION itself) to finish exactly as the
+      // ring completes its own loop back to 12 o'clock, running
+      // alongside the sweep rather than finishing before it even starts.
+      glowPulse.value = withTiming(1, { duration: GLOW_CYCLE_RISE_DURATION, easing: Easing.out(Easing.quad) }, (finished) => {
+        if (finished) {
+          glowPulse.value = withTiming(0, { duration: GLOW_CYCLE_FALL_DURATION, easing: Easing.inOut(Easing.quad) });
+        }
+      });
     } else if (phase === 'zoom') {
       zoomScale.value = withTiming(7, { duration: ZOOM_DURATION, easing: Easing.in(Easing.cubic) });
       groupOpacity.value = withTiming(0, { duration: ZOOM_DURATION, easing: Easing.in(Easing.cubic) }, (finished) => {
@@ -488,16 +536,16 @@ function SplashSequence({
   // Drives the glow Image's opacity/scale from the single pulse value --
   // a plain opacity+transform animated style, the one kind of style this
   // RN build is proven to composite correctly with a transparent
-  // background (unlike `filter`, see the fifth-pass comment above). A
-  // wide dynamic range on BOTH: scale 0.4->1.08 is real outward growth
-  // (not a subtle nudge), and the glow itself is full-coverage (see the
-  // PNG regenerated in the eighth pass) so this single element both
-  // grows outward AND washes brighter over the whole orb at once.
+  // background (unlike `filter`, see the fifth-pass comment above).
+  // Only two stops now (0 and 1, both mapping to a genuine "off" state
+  // at opacity 0) -- `glowPulse` itself travels 0->1->0 over the ring
+  // phase, so this same simple interpolation naturally produces
+  // off->peak->off with no persistent wash left behind at the end.
   const logoGlowStyle = useAnimatedStyle(() => {
     const p = glowPulse.value;
     return {
-      opacity: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.6, 0.9]),
-      transform: [{ scale: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0.4, 0.92, 1.08]) }],
+      opacity: interpolate(p, [0, 1], [0, PEAK_GLOW_OPACITY]),
+      transform: [{ scale: interpolate(p, [0, 1], [NORMAL_GLOW_SCALE, PEAK_GLOW_SCALE]) }],
     };
   });
   const ringContainerStyle = useAnimatedStyle(() => ({ opacity: ringOpacity.value }));
