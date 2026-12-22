@@ -202,6 +202,16 @@ function SplashSequence({
   }, [ready]);
 
   useEffect(() => {
+    // A plain, pre-existing JS-thread function reference, not an inline
+    // closure created at the call site -- scheduleOnRN requires the
+    // former (the exact same reason `advancePastIntro` above is defined
+    // this way rather than inlined). A fresh `() => {...}` passed
+    // directly into scheduleOnRN throws "Locally defined function passed
+    // to scheduleOnRN" at runtime.
+    const advanceToZoomAfterHold = () => {
+      setTimeout(() => setPhase('zoom'), RING_HOLD_DURATION);
+    };
+
     if (phase === 'ring') {
       ringOpacity.value = withTiming(1, { duration: 150 });
       ringProgress.value = withTiming(1, { duration: RING_DURATION, easing: Easing.inOut(Easing.cubic) }, (finished) => {
@@ -210,7 +220,7 @@ function SplashSequence({
           // starts -- the "anticipation" beat Darren asked for, rather
           // than cutting straight into the zoom the instant the ring
           // finishes.
-          scheduleOnRN(() => setTimeout(() => setPhase('zoom'), RING_HOLD_DURATION));
+          scheduleOnRN(advanceToZoomAfterHold);
         }
       });
     } else if (phase === 'zoom') {
