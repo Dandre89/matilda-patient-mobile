@@ -150,7 +150,10 @@ function CustomDrawerContent({ navigation, state }: any) {
       <SafeAreaView style={{ flex: 1 }}>
         <View style={[styles.brandRow, { borderBottomColor: colors.backgroundSelected }]}>
           <Image source={require('../assets/matilda-logo.png')} style={styles.brandLogo} resizeMode="contain" />
-          <Text style={[styles.brandName, { color: colors.text }]}>MATILDA</Text>
+          <View style={styles.brandText}>
+            <Text style={[styles.brandName, { color: colors.text }]}>MATILDA</Text>
+            <Text style={[styles.brandModule, { color: colors.accent }]}>T2D</Text>
+          </View>
         </View>
 
         <Pressable
@@ -387,7 +390,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   brandLogo: { width: 40, height: 40 },
+  brandText: { flexDirection: 'column' },
   brandName: { fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
+  // Module tag under the wordmark -- "T2D" for Type 2 Diabetes, this
+  // app's first module. 2026-12-21, Darren: standard format going
+  // forward for future ailment-specific modules.
+  brandModule: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2 },
   featuredButton: {
     ...CardShadowStrong,
     flexDirection: 'row',

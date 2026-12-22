@@ -147,6 +147,7 @@ export default function LoginScreen() {
     <View style={styles.brand}>
       <Image source={require('../assets/matilda-logo.png')} style={styles.brandLogo} resizeMode="contain" />
       <Text style={[styles.brandName, { color: colors.text }]}>MATILDA</Text>
+      <Text style={[styles.brandModule, { color: colors.accent }]}>T2D</Text>
       <Text style={[styles.brandTagline, { color: colors.textSecondary }]}>{tagline}</Text>
     </View>
   );
@@ -410,6 +411,17 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: 1,
+  },
+  // Module tag under the wordmark -- "T2D" for Type 2 Diabetes, this
+  // app's first module. 2026-12-21, Darren: standard format going
+  // forward for future ailment-specific modules. marginTop pulls it in
+  // close under the wordmark, overriding .brand's own 8px column gap
+  // (meant for logo-to-wordmark spacing, not this).
+  brandModule: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.3,
+    marginTop: -4,
   },
   brandTagline: {
     fontSize: 13,
