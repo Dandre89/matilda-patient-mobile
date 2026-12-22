@@ -90,6 +90,28 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 // either order. `readyRef`/`introDoneRef` track both outcomes so the
 // sequence advances correctly whichever one lands first, instead of
 // assuming the auth check is always faster (or always slower).
+//
+// Third pass, same day, live feedback: "everything is happening too
+// quickly... the zoom isn't completely dead centered... slow down the
+// animations... build a little bit of a sense of anticipation." Ring
+// and zoom durations were roughly doubled (RING_DURATION 1200->2600,
+// ZOOM_DURATION 550->1100), plus a new RING_HOLD_DURATION pause once the
+// ring closes and before the zoom begins -- a deliberate beat, not just
+// slower motion, is what actually reads as anticipation. The off-center
+// zoom was real, not a transform-math bug: `matilda-logo.png`'s visible
+// badge sat ~4-5px right of its own 256x256 canvas's true center
+// (measured via an alpha-threshold bounding box, filtering out faint
+// antialiasing fringe that made a naive getbbox() reading noisy/
+// unstable across resaves) -- the zoom's scale transform correctly
+// origins at the GROUP's geometric center (shared by the glow/ring/logo,
+// all independently centered within it), so a logo whose own visible
+// content wasn't centered within ITS OWN canvas would zoom around a
+// point visibly offset from the badge -- exactly "zooming slightly to
+// the left of center." Fixed at the asset, not the animation: recropped
+// and recentered the logo's visible content to within +/-0.5px of its
+// canvas's true center, then re-synced the same corrected file to
+// `assets/images/splash-icon.png` (the native splash asset), which had
+// been a literal copy of the old, off-center version.
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600; // only the dead-code AnimatedIcon below still uses this
@@ -99,10 +121,11 @@ const RING_SIZE = 300;
 const RING_STROKE = 5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-const INTRO_DURATION = 650;
-const RING_DURATION = 1200;
-const ZOOM_DURATION = 550;
-const SIMPLE_FADE_DURATION = 450;
+const INTRO_DURATION = 900;
+const RING_DURATION = 2600; // 2026-12-22, Darren: "too fast... build a sense of anticipation" -- more than doubled
+const RING_HOLD_DURATION = 350; // a deliberate beat once the ring completes, before the zoom starts
+const ZOOM_DURATION = 1100; // doubled -- was a near-instant blink before
+const SIMPLE_FADE_DURATION = 600;
 
 type SplashPhase = 'intro' | 'ring' | 'zoom' | 'fade';
 
@@ -183,7 +206,11 @@ function SplashSequence({
       ringOpacity.value = withTiming(1, { duration: 150 });
       ringProgress.value = withTiming(1, { duration: RING_DURATION, easing: Easing.inOut(Easing.cubic) }, (finished) => {
         if (finished) {
-          scheduleOnRN(setPhase, 'zoom');
+          // A deliberate pause with the ring fully closed before the zoom
+          // starts -- the "anticipation" beat Darren asked for, rather
+          // than cutting straight into the zoom the instant the ring
+          // finishes.
+          scheduleOnRN(() => setTimeout(() => setPhase('zoom'), RING_HOLD_DURATION));
         }
       });
     } else if (phase === 'zoom') {
