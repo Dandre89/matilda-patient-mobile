@@ -384,18 +384,22 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 5,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.three,
     borderBottomWidth: 1,
   },
-  brandLogo: { width: 40, height: 40 },
+  // Bumped from 40 (2026-12-21, Darren: biggest icon in any UI it's
+  // in -- clears the Ask Iris floating button, 58px).
+  brandLogo: { width: 64, height: 64 },
   brandText: { flexDirection: 'column' },
   brandName: { fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
   // Module tag under the wordmark -- "T2D" for Type 2 Diabetes, this
   // app's first module. 2026-12-21, Darren: standard format going
-  // forward for future ailment-specific modules.
-  brandModule: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2 },
+  // forward for future ailment-specific modules. Right-aligned flush
+  // with "MATILDA"'s right edge -- brandText has no alignItems
+  // override, so both lines already share the wider one's width.
+  brandModule: { textAlign: 'right', fontSize: 10, fontWeight: '700', letterSpacing: 1.2 },
   featuredButton: {
     ...CardShadowStrong,
     flexDirection: 'row',

@@ -146,8 +146,10 @@ export default function LoginScreen() {
   const brand = (tagline: string) => (
     <View style={styles.brand}>
       <Image source={require('../assets/matilda-logo.png')} style={styles.brandLogo} resizeMode="contain" />
-      <Text style={[styles.brandName, { color: colors.text }]}>MATILDA</Text>
-      <Text style={[styles.brandModule, { color: colors.accent }]}>T2D</Text>
+      <View style={styles.brandText}>
+        <Text style={[styles.brandName, { color: colors.text }]}>MATILDA</Text>
+        <Text style={[styles.brandModule, { color: colors.accent }]}>T2D</Text>
+      </View>
       <Text style={[styles.brandTagline, { color: colors.textSecondary }]}>{tagline}</Text>
     </View>
   );
@@ -403,10 +405,19 @@ const styles = StyleSheet.create({
   },
   brand: {
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
     marginBottom: Spacing.two,
   },
-  brandLogo: { width: 56, height: 56, marginBottom: 2 },
+  // Bumped from 56 (2026-12-21, Darren: biggest icon in any UI it's
+  // in -- clears the Ask Iris floating button, 58px).
+  brandLogo: { width: 64, height: 64, marginBottom: 2 },
+  // Wraps just the name + module tag (not the tagline below), so the
+  // module can right-align flush against the wordmark's own width
+  // without the tagline pulling it wide. As a child of .brand
+  // (alignItems: 'center'), this wrapper shrink-wraps to its own
+  // content on its own, same as every other brand-text wrapper in
+  // this app.
+  brandText: { flexDirection: 'column' },
   brandName: {
     fontSize: 20,
     fontWeight: '700',
@@ -414,14 +425,16 @@ const styles = StyleSheet.create({
   },
   // Module tag under the wordmark -- "T2D" for Type 2 Diabetes, this
   // app's first module. 2026-12-21, Darren: standard format going
-  // forward for future ailment-specific modules. marginTop pulls it in
-  // close under the wordmark, overriding .brand's own 8px column gap
-  // (meant for logo-to-wordmark spacing, not this).
+  // forward for future ailment-specific modules. Right-aligned flush
+  // with "MATILDA"'s right edge -- brandText has no alignItems
+  // override, so both lines already share the wider one's width.
+  // Small negative margin keeps it tucked close under the wordmark.
   brandModule: {
+    textAlign: 'right',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.3,
-    marginTop: -4,
+    marginTop: -2,
   },
   brandTagline: {
     fontSize: 13,
