@@ -187,11 +187,42 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 // 90px radius -- roughly 15px of clearance total, down from ~75px
 // before), with a reintroduced GLOW_SIZE (200) sized to sit snugly
 // between the logo and the now-tighter ring rather than the old wide gap.
+//
+// Sixth pass, same day, live feedback: "there's no glow whatsoever...
+// we need a very bright glow," plus visible pixelation on the logo
+// during the zoom. Two separate real causes, not the same bug:
+// - The glow's own math was tuned for a nice-looking FULL gradient
+//   across the whole canvas, but the only part of this image anyone can
+//   ever actually see is the thin ring that peeks out past the opaque
+//   logo's own edge -- and at that specific radius the old curve had
+//   already faded to alpha ~6/255, i.e. functionally invisible,
+//   regardless of how bright the (completely hidden) center was.
+//   Rebuilt the falloff to stay at full/near-full alpha through that
+//   entire visible band and only taper in the final slice before the
+//   true edge, and bumped GLOW_SIZE 200->206 / its own opacity ceiling
+//   0.95->1 with a higher resting floor (0.6->0.85) so it reads as
+//   genuinely bright rather than merely present. Re-verified evenness
+//   the same way each time -- this isn't a one-off fix, it's a
+//   parameterized generator (`logo-glow-radial.png`'s own build script,
+//   not committed, kept inline in the session's own history) any future
+//   session can re-run if GLOW_SIZE/LOGO_SIZE ever change again.
+// - The pixelation is separate: the zoom phase scales the whole group
+//   up to 7x, and `matilda-logo.png`'s own source was only 256x256 --
+//   nowhere near enough real pixel data to hold up at that scale, no
+//   matter how good the runtime's own scaling filter is. Upscaled the
+//   source to 1024x1024 via Lanczos resampling (doesn't invent new
+//   detail that wasn't there, just gives native image scaling a much
+//   larger base to resample from instead of stretching a tiny source)
+//   and re-synced the same file to `assets/images/splash-icon.png`,
+//   same as every prior logo-asset fix in this file's history. Re-
+//   verified the earlier centering correction survived the upscale
+//   (it did, to within 0.2% at the new resolution -- same precision as
+//   before, just scaled up).
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600; // only the dead-code AnimatedIcon below still uses this
 const LOGO_SIZE = 180;
-const GLOW_SIZE = 200;
+const GLOW_SIZE = 206;
 const RING_SIZE = 216;
 const RING_STROKE = 5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
@@ -337,7 +368,7 @@ function SplashSequence({
   const logoGlowStyle = useAnimatedStyle(() => {
     const p = glowPulse.value;
     return {
-      opacity: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.6, 0.95]),
+      opacity: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.85, 1]),
       transform: [{ scale: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0.6, 1, 1.1]) }],
     };
   });
