@@ -1,9 +1,21 @@
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
-import Animated, { Easing, Keyframe } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  Keyframe,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import Svg, { Circle } from 'react-native-svg';
+
+import { useAuth } from '@/context/AuthContext';
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Found 2026-12-15 (graphics pass): this is leftover from the original
 // Expo tab-template scaffold, carrying the generic Expo "E" logo and
@@ -19,129 +31,267 @@ import { scheduleOnRN } from 'react-native-worklets';
 // backgroundColor) so there's no color flash between the native splash
 // handing off to this JS-driven one.
 //
-// 2026-12-22, Darren: the logo here was still tiny (76px, matched to
-// app.json's native splash imageWidth so the handoff didn't visibly
-// jump) and he asked for a bigger logo plus "a single glow pulse,
-// similarly to... matildawellness.com" on this screen specifically --
-// not the native one, which is a static image and can't animate at
-// all (that's the whole reason this JS overlay exists in the first
-// place, per the comment above). He pointed at a specific element on
-// that site (the heart-pulse badge just below the fold, in the "Health
-// Signals" section) rather than the hero logo at the very top -- opened
-// it live to check: it's a TIGHT, bright cyan halo hugging the badge's
-// own circular edge, not a big diffuse cloud, so GLOW_SIZE here is
-// sized close to the logo (not a huge multiple of it) to match that.
-// Bumped the logo to LOGO_SIZE and added a one-shot radial glow
-// (glowPulseKeyframe) behind it, both playing exactly once via
-// Reanimated's `entering` -- a splash should never loop, unlike the
-// website's own always-on glow (which has no animation at all; the
-// "single pulse" is this screen's own translation of a static web
-// effect into a transient splash moment, not a literal copy of a web
-// keyframe -- the real site doesn't have one to copy). The glow reuses
-// logo-glow.png, which turned out to still be the stock Expo-template
-// asset in Expo's own default blue, never recolored for MATILDA --
-// recolored to the brand teal (#00bcd4, alpha channel/falloff shape
-// kept identical, only the RGB swapped) before using it here. app.json's
-// own native splash imageWidth was bumped to match LOGO_SIZE in the
-// same pass, so the static native splash and this animated one hand
-// off at the same size with no visible jump -- see that file's own
-// plugin config.
+// 2026-12-22, Darren, first pass: the logo here was still tiny (76px,
+// matched to app.json's native splash imageWidth so the handoff didn't
+// visibly jump) and he asked for a bigger logo plus "a single glow
+// pulse, similarly to... matildawellness.com" on this screen
+// specifically -- not the native one, which is a static image and
+// can't animate at all (that's the whole reason this JS overlay exists
+// in the first place, per the comment above). He pointed at a specific
+// element on that site (the heart-pulse badge just below the fold, in
+// the "Health Signals" section) rather than the hero logo at the very
+// top -- opened it live to check: it's a TIGHT, bright cyan halo
+// hugging the badge's own circular edge, not a big diffuse cloud, so
+// GLOW_SIZE here is sized close to the logo (not a huge multiple of
+// it) to match that. The glow reuses logo-glow.png, which turned out
+// to still be the stock Expo-template asset in Expo's own default
+// blue, never recolored for MATILDA -- recolored to the brand teal
+// (#00bcd4, alpha channel/falloff shape kept identical, only the RGB
+// swapped) before using it here. app.json's own native splash
+// imageWidth was bumped to match LOGO_SIZE in the same pass, so the
+// static native splash and this animated one hand off at the same
+// size with no visible jump -- see that file's own plugin config.
+//
+// Second pass, same day, live feedback: the whole thing only ever
+// played ONCE per app process (this component's own `visible` state
+// permanently flips to false after its first run and never resets),
+// and even that one run was cut off almost immediately -- the exit
+// animation started the instant `onLayout` + `hideAsync()` resolved,
+// which happens within milliseconds, well before the entrance pulse
+// had any real time to play. Darren asked for something much more
+// deliberate: the glow pulse, then a 360-degree teal ring sweeping
+// clockwise from 12 o'clock back to 12 o'clock around the logo, then
+// a "fly through the logo" zoom+fade into the real app -- AND for the
+// whole sequence to replay every time someone actually logs in, not
+// just once at cold start (he noticed logging out and back in skipped
+// straight to a bare spinner).
+//
+// Rebuilt as two parts:
+// - `AnimatedSplashOverlay` just watches AuthContext and decides WHEN
+//   to (re)play the sequence: once immediately on mount (cold start),
+//   and again every time `isAuthenticated` transitions false -> true
+//   after that (a real login following a logout). `key={sequenceId}`
+//   forces a full remount of `SplashSequence` on each replay, which is
+//   what resets every shared value/phase back to its starting state --
+//   far simpler than trying to manually rewind an in-flight animation.
+// - `SplashSequence` is the actual four-phase choreography (intro ->
+//   ring -> zoom, or intro -> fade if we're only heading to the Login
+//   screen, not into the app -- no reason to run the full ceremony for
+//   that). Driven by plain `useSharedValue`/`withTiming` rather than
+//   the `entering`-prop Keyframe approach the first pass used, since
+//   that approach has no clean way to chain a multi-phase sequence
+//   whose later phases depend on a value (whether we're headed into
+//   the app) that isn't known yet when the component first mounts.
+//   Every phase transition is driven by an actual animation-completion
+//   callback (`withTiming`'s own `finished` callback), never a fixed
+//   setTimeout guessing at duration, so it can't drift out of sync.
+// One real race handled deliberately: the auth check (a SecureStore
+// read) and the intro animation's own fixed duration can finish in
+// either order. `readyRef`/`introDoneRef` track both outcomes so the
+// sequence advances correctly whichever one lands first, instead of
+// assuming the auth check is always faster (or always slower).
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
-const DURATION = 600;
+const DURATION = 600; // only the dead-code AnimatedIcon below still uses this
 const LOGO_SIZE = 180;
 const GLOW_SIZE = 250;
-const PULSE_DURATION = 900;
+const RING_SIZE = 300;
+const RING_STROKE = 5;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const INTRO_DURATION = 650;
+const RING_DURATION = 1200;
+const ZOOM_DURATION = 550;
+const SIMPLE_FADE_DURATION = 450;
 
-const glowPulseKeyframe = new Keyframe({
-  0: {
-    transform: [{ scale: 0.6 }],
-    opacity: 0,
-  },
-  50: {
-    transform: [{ scale: 1.1 }],
-    opacity: 0.95,
-    easing: Easing.out(Easing.quad),
-  },
-  100: {
-    transform: [{ scale: 1 }],
-    opacity: 0.65,
-    easing: Easing.out(Easing.quad),
-  },
-});
+type SplashPhase = 'intro' | 'ring' | 'zoom' | 'fade';
 
-const logoPopKeyframe = new Keyframe({
-  0: {
-    transform: [{ scale: 0.8 }],
-    opacity: 0,
-  },
-  100: {
-    transform: [{ scale: 1 }],
-    opacity: 1,
-    easing: Easing.elastic(0.7),
-  },
-});
+function SplashSequence({
+  ready,
+  headingIntoApp,
+  onFirstLayout,
+  onDone,
+}: {
+  ready: boolean;
+  headingIntoApp: boolean;
+  onFirstLayout: () => void;
+  onDone: () => void;
+}) {
+  const [phase, setPhase] = useState<SplashPhase>('intro');
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
+  const headingRef = useRef(headingIntoApp);
+  headingRef.current = headingIntoApp;
+  const introDoneRef = useRef(false);
 
-export function AnimatedSplashOverlay() {
-  const [animate, setAnimate] = useState(false);
-  const [visible, setVisible] = useState(true);
+  const logoScale = useSharedValue(0.8);
+  const logoOpacity = useSharedValue(0);
+  const glowScale = useSharedValue(0.6);
+  const glowOpacity = useSharedValue(0);
+  const ringOpacity = useSharedValue(0);
+  const ringProgress = useSharedValue(0);
+  const zoomScale = useSharedValue(1);
+  const groupOpacity = useSharedValue(1);
 
-  if (!visible) return null;
+  // Runs exactly once per mount (and this component remounts fresh on
+  // every replay via the parent's `key` prop, so "once per mount" is
+  // exactly "once per play-through"). `advancePastIntro` only ever
+  // reads the refs above, never the props directly, so it stays
+  // correct however stale the closure itself is -- the usual fix for
+  // an effect with an empty dependency array needing a value that can
+  // change after mount.
+  useEffect(() => {
+    const advancePastIntro = () => {
+      if (readyRef.current) {
+        setPhase(headingRef.current ? 'ring' : 'fade');
+      } else {
+        introDoneRef.current = true;
+      }
+    };
 
-  const splashKeyframe = new Keyframe({
-    0: {
-      transform: [{ scale: 1 }],
-      opacity: 1,
-    },
-    20: {
-      opacity: 1,
-    },
-    70: {
-      opacity: 0,
-      easing: Easing.elastic(0.7),
-    },
-    100: {
-      opacity: 0,
-      transform: [{ scale: 1 }],
-      easing: Easing.elastic(0.7),
-    },
-  });
+    logoOpacity.value = withTiming(1, { duration: INTRO_DURATION, easing: Easing.out(Easing.quad) });
+    logoScale.value = withTiming(1, { duration: INTRO_DURATION, easing: Easing.elastic(0.7) });
+    glowScale.value = withTiming(1.1, { duration: INTRO_DURATION * 0.55, easing: Easing.out(Easing.quad) });
+    glowOpacity.value = withTiming(0.95, { duration: INTRO_DURATION * 0.55, easing: Easing.out(Easing.quad) }, (finished) => {
+      if (finished) {
+        glowScale.value = withTiming(1, { duration: INTRO_DURATION * 0.45, easing: Easing.out(Easing.quad) });
+        glowOpacity.value = withTiming(0.6, { duration: INTRO_DURATION * 0.45, easing: Easing.out(Easing.quad) }, (settled) => {
+          if (settled) {
+            scheduleOnRN(advancePastIntro);
+          }
+        });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Glow behind, logo on top, both centered in a fixed-size wrap so the
-  // glow (the larger of the two) can be absolutely positioned without
-  // throwing off the logo's own flex-centered position.
-  const content = (
-    <View style={styles.splashLogoWrap}>
-      <Animated.View entering={glowPulseKeyframe.duration(PULSE_DURATION)} style={styles.splashGlow}>
-        <Image style={styles.splashGlowImage} source={require('@/assets/images/logo-glow.png')} />
-      </Animated.View>
-      <Animated.View entering={logoPopKeyframe.duration(PULSE_DURATION)}>
-        <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
+  // If the auth check (ready) resolves AFTER the intro's own fixed
+  // duration already finished (introDoneRef), pick the sequence back
+  // up the moment it does -- this is the "auth is slower" half of the
+  // race described above; the "auth is faster" half is already handled
+  // inside advancePastIntro itself.
+  useEffect(() => {
+    if (phase === 'intro' && ready && introDoneRef.current) {
+      introDoneRef.current = false;
+      setPhase(headingIntoApp ? 'ring' : 'fade');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
+  useEffect(() => {
+    if (phase === 'ring') {
+      ringOpacity.value = withTiming(1, { duration: 150 });
+      ringProgress.value = withTiming(1, { duration: RING_DURATION, easing: Easing.inOut(Easing.cubic) }, (finished) => {
+        if (finished) {
+          scheduleOnRN(setPhase, 'zoom');
+        }
+      });
+    } else if (phase === 'zoom') {
+      zoomScale.value = withTiming(7, { duration: ZOOM_DURATION, easing: Easing.in(Easing.cubic) });
+      groupOpacity.value = withTiming(0, { duration: ZOOM_DURATION, easing: Easing.in(Easing.cubic) }, (finished) => {
+        if (finished) {
+          scheduleOnRN(onDone);
+        }
+      });
+    } else if (phase === 'fade') {
+      groupOpacity.value = withTiming(0, { duration: SIMPLE_FADE_DURATION, easing: Easing.out(Easing.quad) }, (finished) => {
+        if (finished) {
+          scheduleOnRN(onDone);
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  const groupStyle = useAnimatedStyle(() => ({
+    opacity: groupOpacity.value,
+    transform: [{ scale: zoomScale.value }],
+  }));
+  const logoStyle = useAnimatedStyle(() => ({
+    opacity: logoOpacity.value,
+    transform: [{ scale: logoScale.value }],
+  }));
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: glowOpacity.value,
+    transform: [{ scale: glowScale.value }],
+  }));
+  const ringContainerStyle = useAnimatedStyle(() => ({ opacity: ringOpacity.value }));
+  const ringAnimatedProps = useAnimatedProps(() => ({
+    strokeDashoffset: RING_CIRCUMFERENCE * (1 - ringProgress.value),
+  }));
+
+  return (
+    <View onLayout={onFirstLayout} style={styles.splashOverlay}>
+      <Animated.View style={[styles.splashLogoWrap, groupStyle]}>
+        <Animated.View style={[styles.splashGlow, glowStyle]}>
+          <Image style={styles.splashGlowImage} source={require('@/assets/images/logo-glow.png')} />
+        </Animated.View>
+        {/* rotation={-90} moves the stroke's start point from SVG's
+            default 3 o'clock to 12 o'clock; strokeDashoffset counting
+            down from the full circumference to 0 then sweeps it
+            clockwise from there. */}
+        <Animated.View style={[styles.splashRing, ringContainerStyle]}>
+          <Svg width={RING_SIZE} height={RING_SIZE}>
+            <AnimatedCircle
+              cx={RING_SIZE / 2}
+              cy={RING_SIZE / 2}
+              r={RING_RADIUS}
+              stroke="#00bcd4"
+              strokeWidth={RING_STROKE}
+              fill="none"
+              strokeLinecap="round"
+              strokeDasharray={RING_CIRCUMFERENCE}
+              animatedProps={ringAnimatedProps}
+              rotation={-90}
+              originX={RING_SIZE / 2}
+              originY={RING_SIZE / 2}
+            />
+          </Svg>
+        </Animated.View>
+        <Animated.View style={logoStyle}>
+          <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
+        </Animated.View>
       </Animated.View>
     </View>
   );
+}
 
-  return animate ? (
-    <Animated.View
-      entering={splashKeyframe.duration(DURATION).withCallback((finished) => {
-        'worklet';
-        if (finished) {
-          scheduleOnRN(setVisible, false);
+export function AnimatedSplashOverlay() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const [visible, setVisible] = useState(true);
+  const [sequenceId, setSequenceId] = useState(0);
+  const prevAuthRef = useRef<boolean | null>(null);
+  const nativeSplashHiddenRef = useRef(false);
+
+  useEffect(() => {
+    if (isLoading) return;
+    const prev = prevAuthRef.current;
+    prevAuthRef.current = isAuthenticated;
+    if (prev === null) return; // first resolution -- the sequence already mounted and running handles this on its own
+    if (!prev && isAuthenticated) {
+      // A fresh login after being logged out: bring the overlay back
+      // and bump the key so SplashSequence remounts clean and replays
+      // the whole thing, same as a cold start into the app.
+      setVisible(true);
+      setSequenceId((n) => n + 1);
+    }
+  }, [isAuthenticated, isLoading]);
+
+  if (!visible) return null;
+
+  return (
+    <SplashSequence
+      key={sequenceId}
+      ready={!isLoading}
+      headingIntoApp={isAuthenticated}
+      onFirstLayout={() => {
+        if (!nativeSplashHiddenRef.current) {
+          nativeSplashHiddenRef.current = true;
+          SplashScreen.hideAsync();
         }
-      })}
-      style={styles.splashOverlay}>
-      {content}
-    </Animated.View>
-  ) : (
-    <View
-      onLayout={() => {
-        SplashScreen.hideAsync().finally(() => {
-          setAnimate(true);
-        });
       }}
-      style={styles.splashOverlay}>
-      {content}
-    </View>
+      onDone={() => setVisible(false)}
+    />
   );
 }
 
@@ -197,20 +347,28 @@ export function AnimatedIcon() {
 }
 
 const styles = StyleSheet.create({
-  // Fixed to the larger of the two (the glow) so it can be centered via
-  // plain flex alignment, with the glow laid absolutely inside it --
-  // sidesteps RN's lack of a one-line "center two differently-sized
-  // siblings on top of each other" primitive.
+  // Fixed to the largest of the three (the ring) so all of them can be
+  // centered via plain flex alignment / explicit offsets, with the ring
+  // and glow laid absolutely inside it -- sidesteps RN's lack of a
+  // one-line "center several differently-sized siblings on top of each
+  // other" primitive.
   splashLogoWrap: {
-    width: GLOW_SIZE,
-    height: GLOW_SIZE,
+    width: RING_SIZE,
+    height: RING_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  splashGlow: {
+  splashRing: {
     position: 'absolute',
     top: 0,
     left: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+  },
+  splashGlow: {
+    position: 'absolute',
+    top: (RING_SIZE - GLOW_SIZE) / 2,
+    left: (RING_SIZE - GLOW_SIZE) / 2,
     width: GLOW_SIZE,
     height: GLOW_SIZE,
   },
