@@ -102,7 +102,8 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
   return (
     <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
       <Text style={[styles.description, { color: colors.textSecondary }]}>
-        Permanently delete your MATILDA account and everything logged under it. This can't be undone.
+        Permanently delete your MATILDA sign-in. This can't be undone -- your logged health data and any
+        clinician\'s existing access to it are retained per MATILDA\'s data retention policy.
       </Text>
       <Pressable style={styles.deleteButton} onPress={() => setStep('warning')}>
         <Trash2 size={18} color="#f44336" />
@@ -120,8 +121,10 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
                     <Text style={[styles.title, { color: colors.text }]}>Delete your account?</Text>
                   </View>
                   <Text style={[styles.description, { color: colors.textSecondary, marginTop: 2 }]}>
-                    This permanently removes your MATILDA account and every reading, log, and document tied to it.
-                    Your clinicians will lose access to your data. There is no way to undo this once it's confirmed.
+                    This permanently removes your MATILDA sign-in -- you will no longer be able to log back in.
+                    Your logged health data stays on record under MATILDA\'s data retention policy, and any
+                    clinician you\'ve already connected with keeps the access they already had; this only removes
+                    your own ability to sign in. There is no way to undo this once it's confirmed.
                   </Text>
                   <View style={styles.row}>
                     <Pressable style={styles.cancelButton} onPress={close}>
@@ -196,7 +199,8 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
                   <Pressable style={styles.checkRow} onPress={() => setAcknowledged((v) => !v)} disabled={submitting}>
                     <View style={[styles.checkbox, { borderColor: colors.cardBorder }, acknowledged && { backgroundColor: colors.accent, borderColor: colors.accent }]} />
                     <Text style={[styles.checkLabel, { color: colors.textSecondary }]}>
-                      I understand this permanently deletes my account and all my data, and cannot be undone.
+                      I understand this permanently deletes my MATILDA sign-in (my logged health data and any
+                      clinician\'s existing access to it are retained), and cannot be undone.
                     </Text>
                   </Pressable>
                   {!!error && <Text style={styles.error}>{error}</Text>}

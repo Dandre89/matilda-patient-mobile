@@ -3,6 +3,16 @@
 // speak, auto-send once you pause, hear Iris's reply, then either
 // listen again (Keep Listening) or stop (Listen Once).
 //
+// 2026-12-22 HIPAA audit fix: two of the debug console.log lines added
+// during the 2026-12-17/18 debugging passes below used to log the REAL
+// spoken-transcript content (JSON.stringify(text) /
+// JSON.stringify(transcriptRef.current)) -- a patient\'s actual spoken
+// health conversation with Iris, shipped uninstrumented into whatever
+// reads this device\'s logs (Console.app, Xcode, any future crash-
+// reporting SDK). Swapped for just the string LENGTH, which is all these
+// specific debug lines ever actually needed (confirming empty vs.
+// non-empty at a given event, not the words themselves).
+
 // Deliberately a simpler state machine than the web version's, which
 // evolved over many iterations to work around browser-specific quirks
 // (short built-in silence timeouts, restart storms, stale closures --
@@ -533,7 +543,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   // both land here -- we only act on it once 'end' fires).
   useSpeechRecognitionEvent('result', (event) => {
     const text = event.results[0]?.transcript ?? '';
-    console.log('[VoiceChat] result event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'text=', JSON.stringify(text));
+    console.log('[VoiceChat] result event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'textLength=', text.length);
     if (!activeRef.current || !turnActiveRef.current) return;
     if (text) {
       transcriptRef.current = text;
@@ -596,7 +606,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
 
   useSpeechRecognitionEvent('end', () => {
     pendingStartsRef.current = Math.max(0, pendingStartsRef.current - 1);
-    console.log('[VoiceChat] end event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'pendingStarts=', pendingStartsRef.current, 'transcriptRef=', JSON.stringify(transcriptRef.current), 'ts=', Date.now());
+    console.log('[VoiceChat] end event, activeRef=', activeRef.current, 'turnActiveRef=', turnActiveRef.current, 'pendingStarts=', pendingStartsRef.current, 'transcriptLength=', transcriptRef.current.length, 'ts=', Date.now());
     if (!activeRef.current || !turnActiveRef.current) return;
     if (pendingStartsRef.current > 0) {
       // A newer .start() has already been issued since this one began
