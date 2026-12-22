@@ -260,41 +260,89 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 //   duration was stretched from 900ms to 2000ms (GLOW_RISE_DURATION +
 //   GLOW_SETTLE_DURATION) to match, rather than finishing early and
 //   leaving the ripple to run on alone for another second.
+//
+// Eighth pass, same day, live feedback (screenshot + a screenshot of the
+// actual reference site): the screenshot was taken "just as the
+// progress bar is starting to load" -- i.e. the intro (including the
+// seventh pass's ripple) had already finished and faded by then, so
+// what Darren was really describing was the RESTING look, not the
+// ripple motion itself: "the glow is really just a saturated ring
+// around the heart... it just looks like a faded line," plus, from the
+// reference image, "everything inside the circle with the heart...
+// is also glowing. It's almost washed out to the point where you can't
+// see it." Confirmed directly against his own screenshot of the real
+// site: the reference is a large, soft, full-coverage bloom that washes
+// brightness across the WHOLE orb including the heart glyph itself --
+// nothing like a thin ring hugging an outer edge.
+//
+// Root cause of both complaints was the same design mistake, not a bug:
+// every prior pass's glow was built to be EDGE-ONLY-visible (alpha ~0 at
+// the center, rising only in the narrow band just outside the opaque
+// logo's own silhouette, since that band was the only part anyone could
+// ever see when the glow sat BEHIND the logo). That's structurally
+// incapable of ever washing over the heart itself (anything behind an
+// opaque logo is invisible regardless of brightness), and compressing a
+// real gradient into a narrow visible band is exactly what reads as a
+// hard "ring"/"line" rather than a soft cloud.
+//
+// Rebuilt from scratch, correctly this time:
+// - The glow Image moved to render AFTER (in front of) the logo instead
+//   of behind it -- the only way an overlay can actually blend into and
+//   wash over the opaque heart pixels underneath via normal alpha
+//   compositing.
+// - The PNG itself is now a genuine FULL-COVERAGE soft bloom (bright
+//   near-white-cyan at its own center, smoothly fading via a gentle
+//   power-law curve all the way to transparent at its edge -- no hidden
+//   "dead zone," no edge-band compression) at a substantially larger
+//   GLOW_SIZE (206 -> 380) matching the reference's real proportions,
+//   not just big enough to clear the logo's own silhouette.
+// - Per Darren's own explicit permission this round ("if we have to go
+//   asymmetric for the glow, or... less than perfect in circumference...
+//   I'll go back on what I said before") -- the glow is no longer kept
+//   smaller than the ring; GLOW_SIZE now exceeds RING_SIZE, so the wrap/
+//   centering math was generalized to a `WRAP_SIZE = Math.max(RING_SIZE,
+//   GLOW_SIZE)` instead of assuming the ring is always the biggest
+//   element.
+// - The separate thin-stroke ripple-ring element from the seventh pass
+//   was removed outright rather than kept alongside this -- with the
+//   glow now covering the full disc, animating its own SCALE (0.4 at
+//   start -> 1.08 at peak -> 0.92 settled, a real >2x range) delivers
+//   the same "grows outward from the center" motion on its own, more
+//   simply, as one coherent element doing both jobs (growth AND wash)
+//   instead of three separate overlapping pieces.
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600; // only the dead-code AnimatedIcon below still uses this
 const LOGO_SIZE = 180;
-const GLOW_SIZE = 206;
-const RIPPLE_SIZE = GLOW_SIZE; // the ripple's own 1.0-scale size, before its animated scale is applied
-const RIPPLE_STROKE = 3;
+// A real, wide, full-coverage soft bloom (see the eighth-pass comment
+// below) -- not a thin halo hugging the logo's edge, so it's sized
+// substantially larger than the logo itself, matching the actual
+// proportions on the reference site.
+const GLOW_SIZE = 380;
 const RING_SIZE = 216;
 const RING_STROKE = 5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+// The glow is now the largest element (wider than the ring), so the
+// wrap/centering math keys off whichever is actually biggest instead of
+// assuming it's always the ring.
+const WRAP_SIZE = Math.max(RING_SIZE, GLOW_SIZE);
 // Logo entrance duration -- ported from the website's own real one-time
 // reveal keyframe, `matilda-core-awaken` (read live, not guessed): 0% ->
 // 62% -> 100%, scale 0.72 -> 1.08 (overshoot) -> 1.0, opacity 0 -> 1 by
 // 62% and held. Scaled up slightly from the site's real 1.05s so the
-// logo settles a touch before the much longer glow/ripple below finish.
+// logo settles a touch before the longer glow below finishes.
 const LOGO_AWAKEN_DURATION = 1150;
-// Ambient halo rise-then-settle, now stretched to Darren's explicit
-// "couple of seconds" ask (2026-12-22) rather than the original 900ms.
+// Glow rise-then-settle, stretched to Darren's explicit "couple of
+// seconds" ask (2026-12-22) rather than the original 900ms.
 const GLOW_RISE_DURATION = 1300;
 const GLOW_SETTLE_DURATION = 700;
-// The expanding ripple ring (see `rippleStyle` below) -- ported from
-// the website's OWN separate one-time/looping ripple,
-// `matildaRingPulse` (its `.matilda-signal-core::before`, read live):
-// scale 0.85 -> 1.35, opacity 0.9 -> 0, repeating every 4s there. Ours
-// plays once per splash (matching the original "a single glow pulse"
-// ask), stretched to match the halo's own ~2s rise+settle so both
-// finish together.
-const RIPPLE_DURATION = GLOW_RISE_DURATION + GLOW_SETTLE_DURATION;
 const RING_DURATION = 2600; // 2026-12-22, Darren: "too fast... build a sense of anticipation" -- more than doubled
 const RING_HOLD_DURATION = 350; // a deliberate beat once the ring completes, before the zoom starts
 const ZOOM_DURATION = 1100; // doubled -- was a near-instant blink before
 const SIMPLE_FADE_DURATION = 600;
-// A single 0..1 "pulse" value drives the ambient halo Image's opacity/
-// scale (see `logoGlowStyle` below) via interpolation against these two
+// A single 0..1 "pulse" value drives the glow Image's opacity/scale
+// (see `logoGlowStyle` below) via interpolation against these two
 // stops, mirroring the website's own 0%/50% keyframe shape: 0 = no
 // glow at all, GLOW_REST = the resting/"breathing idle" look,
 // GLOW_PEAK = the top of the one-shot pulse.
@@ -324,7 +372,6 @@ function SplashSequence({
   const logoScale = useSharedValue(0.72);
   const logoOpacity = useSharedValue(0);
   const glowPulse = useSharedValue(0);
-  const rippleProgress = useSharedValue(0);
   const ringOpacity = useSharedValue(0);
   const ringProgress = useSharedValue(0);
   const zoomScale = useSharedValue(1);
@@ -360,15 +407,12 @@ function SplashSequence({
       }
     });
 
-    // The expanding ripple -- a single pass, fire-and-forget (its
-    // duration is set to finish at the same moment as the halo's own
-    // settle below, so nothing extra needs gating on it).
-    rippleProgress.value = withTiming(1, { duration: RIPPLE_DURATION, easing: Easing.out(Easing.cubic) });
-
-    // Ambient halo: rise to the peak of the pulse, then settle back to
-    // a resting glow (not zero) -- matches the website's own keyframe
-    // shape of a breathing animation, just played once instead of
-    // looping. This chain is what actually gates advancing past intro.
+    // Glow: rise to the peak of the pulse (bigger, brighter -- the
+    // "grows outward" motion Darren asked for, driven by real scale
+    // growth, not just a brightness fade), then settle back to a
+    // resting look (not zero). Matches the website's own keyframe shape
+    // of a breathing animation, just played once instead of looping.
+    // This chain is what actually gates advancing past intro.
     glowPulse.value = withTiming(GLOW_PEAK, { duration: GLOW_RISE_DURATION, easing: Easing.out(Easing.quad) }, (finished) => {
       if (finished) {
         glowPulse.value = withTiming(GLOW_REST, { duration: GLOW_SETTLE_DURATION, easing: Easing.out(Easing.quad) }, (settled) => {
@@ -444,22 +488,16 @@ function SplashSequence({
   // Drives the glow Image's opacity/scale from the single pulse value --
   // a plain opacity+transform animated style, the one kind of style this
   // RN build is proven to composite correctly with a transparent
-  // background (unlike `filter`, see the fifth-pass comment above).
+  // background (unlike `filter`, see the fifth-pass comment above). A
+  // wide dynamic range on BOTH: scale 0.4->1.08 is real outward growth
+  // (not a subtle nudge), and the glow itself is full-coverage (see the
+  // PNG regenerated in the eighth pass) so this single element both
+  // grows outward AND washes brighter over the whole orb at once.
   const logoGlowStyle = useAnimatedStyle(() => {
     const p = glowPulse.value;
     return {
-      opacity: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.85, 1]),
-      transform: [{ scale: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0.6, 1, 1.1]) }],
-    };
-  });
-  // The one-shot expanding ripple -- a plain solid-stroke circle that
-  // scales up while fading out, the literal "glow growing outward from
-  // the center" motion ported from the website's `matildaRingPulse`.
-  const rippleStyle = useAnimatedStyle(() => {
-    const t = rippleProgress.value;
-    return {
-      opacity: interpolate(t, [0, 1], [0.85, 0]),
-      transform: [{ scale: interpolate(t, [0, 1], [0.55, 1.6]) }],
+      opacity: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0, 0.6, 0.9]),
+      transform: [{ scale: interpolate(p, [0, GLOW_REST, GLOW_PEAK], [0.4, 0.92, 1.08]) }],
     };
   });
   const ringContainerStyle = useAnimatedStyle(() => ({ opacity: ringOpacity.value }));
@@ -470,20 +508,17 @@ function SplashSequence({
   return (
     <View onLayout={onFirstLayout} style={styles.splashOverlay}>
       <Animated.View style={[styles.splashLogoWrap, groupStyle]}>
+        <Animated.View style={logoStyle}>
+          <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
+        </Animated.View>
+        {/* Drawn AFTER (in front of) the logo, not behind it -- this is
+            what actually lets the glow wash over the heart glyph itself
+            instead of just hugging its outer silhouette. An image
+            behind an opaque logo can never show through it, no matter
+            how bright; one drawn on top blends into it via normal alpha
+            compositing. */}
         <Animated.View style={[styles.splashGlow, logoGlowStyle]}>
           <Image style={styles.splashGlowImage} source={require('@/assets/images/logo-glow-radial.png')} />
-        </Animated.View>
-        <Animated.View style={[styles.splashRipple, rippleStyle]}>
-          <Svg width={RIPPLE_SIZE} height={RIPPLE_SIZE}>
-            <Circle
-              cx={RIPPLE_SIZE / 2}
-              cy={RIPPLE_SIZE / 2}
-              r={(RIPPLE_SIZE - RIPPLE_STROKE) / 2}
-              stroke="#8ef0fa"
-              strokeWidth={RIPPLE_STROKE}
-              fill="none"
-            />
-          </Svg>
         </Animated.View>
         {/* rotation={-90} moves the stroke's start point from SVG's
             default 3 o'clock to 12 o'clock; strokeDashoffset counting
@@ -506,9 +541,6 @@ function SplashSequence({
               originY={RING_SIZE / 2}
             />
           </Svg>
-        </Animated.View>
-        <Animated.View style={logoStyle}>
-          <Image style={styles.splashImage} source={require('../assets/matilda-logo.png')} />
         </Animated.View>
       </Animated.View>
     </View>
@@ -612,35 +644,28 @@ const styles = StyleSheet.create({
   // one-line "center several differently-sized siblings on top of each
   // other" primitive.
   splashLogoWrap: {
-    width: RING_SIZE,
-    height: RING_SIZE,
+    width: WRAP_SIZE,
+    height: WRAP_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },
   splashRing: {
     position: 'absolute',
-    top: 0,
-    left: 0,
+    top: (WRAP_SIZE - RING_SIZE) / 2,
+    left: (WRAP_SIZE - RING_SIZE) / 2,
     width: RING_SIZE,
     height: RING_SIZE,
   },
   splashGlow: {
     position: 'absolute',
-    top: (RING_SIZE - GLOW_SIZE) / 2,
-    left: (RING_SIZE - GLOW_SIZE) / 2,
+    top: (WRAP_SIZE - GLOW_SIZE) / 2,
+    left: (WRAP_SIZE - GLOW_SIZE) / 2,
     width: GLOW_SIZE,
     height: GLOW_SIZE,
   },
   splashGlowImage: {
     width: GLOW_SIZE,
     height: GLOW_SIZE,
-  },
-  splashRipple: {
-    position: 'absolute',
-    top: (RING_SIZE - RIPPLE_SIZE) / 2,
-    left: (RING_SIZE - RIPPLE_SIZE) / 2,
-    width: RIPPLE_SIZE,
-    height: RIPPLE_SIZE,
   },
   splashImage: {
     width: LOGO_SIZE,
