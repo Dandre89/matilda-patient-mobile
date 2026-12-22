@@ -503,18 +503,20 @@ function SplashSequence({
     } else if (phase === 'zoom') {
       // Scale and opacity used to share the SAME easing (`Easing.in`,
       // slow-start-then-accelerate) -- fine for a "zoom in" feel on
-      // scale, but applied to opacity it means the logo stays mostly
-      // visible for most of the duration and only fades right at the
-      // very end, i.e. exactly while it's at its biggest and softest
-      // (the logo source has a real resolution ceiling -- see this
-      // pass's own chat answer to Darren). Opacity now uses its own
-      // fast-dropping curve (`Easing.out(Easing.exp)`), so it's already
-      // mostly transparent well before scale has grown very large,
-      // hiding the softness instead of fading it in right as it peaks.
-      // Total duration is unchanged, so overall pacing/onDone timing is
-      // identical to before -- only the SHAPE of the opacity fade moved.
+      // scale, but applied to opacity it meant the logo stayed mostly
+      // visible right up until the very end. That mattered when the
+      // logo asset had a real resolution ceiling (see this file's own
+      // history, and this pass's chat answer to Darren); now that a
+      // genuine high-resolution source is in place, opacity doesn't
+      // need to rush to hide softness anymore -- eased back from
+      // `Easing.out(Easing.exp)` (very aggressive, dropped almost
+      // immediately -- Darren's own report after that change: "the fade
+      // happens so quickly, you barely get to see it zoom") to
+      // `Easing.out(Easing.cubic)`, matching the same family as scale's
+      // own easing but still front-loaded enough to finish fading
+      // before the very last, largest instant. Total duration unchanged.
       zoomScale.value = withTiming(7, { duration: ZOOM_DURATION, easing: Easing.in(Easing.cubic) });
-      groupOpacity.value = withTiming(0, { duration: ZOOM_DURATION, easing: Easing.out(Easing.exp) }, (finished) => {
+      groupOpacity.value = withTiming(0, { duration: ZOOM_DURATION, easing: Easing.out(Easing.cubic) }, (finished) => {
         if (finished) {
           scheduleOnRN(onDone);
         }
