@@ -501,8 +501,20 @@ function SplashSequence({
         }
       });
     } else if (phase === 'zoom') {
+      // Scale and opacity used to share the SAME easing (`Easing.in`,
+      // slow-start-then-accelerate) -- fine for a "zoom in" feel on
+      // scale, but applied to opacity it means the logo stays mostly
+      // visible for most of the duration and only fades right at the
+      // very end, i.e. exactly while it's at its biggest and softest
+      // (the logo source has a real resolution ceiling -- see this
+      // pass's own chat answer to Darren). Opacity now uses its own
+      // fast-dropping curve (`Easing.out(Easing.exp)`), so it's already
+      // mostly transparent well before scale has grown very large,
+      // hiding the softness instead of fading it in right as it peaks.
+      // Total duration is unchanged, so overall pacing/onDone timing is
+      // identical to before -- only the SHAPE of the opacity fade moved.
       zoomScale.value = withTiming(7, { duration: ZOOM_DURATION, easing: Easing.in(Easing.cubic) });
-      groupOpacity.value = withTiming(0, { duration: ZOOM_DURATION, easing: Easing.in(Easing.cubic) }, (finished) => {
+      groupOpacity.value = withTiming(0, { duration: ZOOM_DURATION, easing: Easing.out(Easing.exp) }, (finished) => {
         if (finished) {
           scheduleOnRN(onDone);
         }
