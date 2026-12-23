@@ -39,6 +39,20 @@ export const Colors = {
     background: '#0d1b2a',
     backgroundElement: '#122a3d',
     backgroundSelected: '#1a3750',
+    // Brightened AGAIN 2026-12-22 (Darren, live: "the white-ish text
+    // globally in mobile should be brighter... other apps seem easier to
+    // read with the same brightness setting"). The 2026-12-16 bump below
+    // (to '#c7dae4') was a real improvement over the original '#9fb6c7'
+    // but still read as dim against the dark navy background compared to
+    // other apps -- this is the token virtually every description/
+    // subtitle/secondary-label string in the app renders in, so it's the
+    // single highest-impact value to move. Pushed meaningfully closer to
+    // white while keeping a faint cool tint (not a literal '#ffffff') so
+    // it still reads as visually secondary to the near-white `text`
+    // token -- first pass, worth Darren confirming live since "brighter"
+    // is ultimately a visual judgment call, not something computed from
+    // a formula.
+    //
     // Brightened 2026-12-16 (Darren, live, reading an Insights detail
     // card's body text + tip bullets): the old '#9fb6c7' read as too low-
     // contrast against the dark navy backgrounds it's used on everywhere
@@ -48,7 +62,7 @@ export const Colors = {
     // explicit "not a triple-F hex") -- kept a light blue-gray tint so
     // it still reads as visually secondary to `text` ('#eef4f7'), just a
     // clearly brighter, easier-to-read one.
-    textSecondary: '#c7dae4',
+    textSecondary: '#e4f1f7',
     accent: '#00bcd4',
     accentDim: '#0097a7',
     cardBorder: 'rgba(0, 188, 212, 0.28)',
