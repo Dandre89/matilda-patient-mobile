@@ -112,6 +112,16 @@ export function useLanguage(): LanguageContextValue {
 // web's own per-file `const t = (key) => getTranslation(language,
 // key)` convention, just centralized here instead of re-declared in
 // every screen.
+// Mirrors web's own utils/date.ts#localeForLanguage -- maps the
+// in-app language code to the BCP-47 locale toLocaleDateString/
+// toLocaleTimeString actually need (plain undefined would defer to
+// the DEVICE's own OS locale instead of this app's own language
+// setting, which is exactly the bug web's own CLAUDE.md documents
+// having to fix across several screens -- avoid repeating it here).
+export function localeForLanguage(language: Language): string {
+  return language === 'es' ? 'es-ES' : 'en-US';
+}
+
 export function useTranslation(): { t: (key: string, params?: Record<string, string>) => string; language: Language } {
   const { language } = useLanguage();
   const t = useMemo(

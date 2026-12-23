@@ -82,6 +82,7 @@ import { apiGet, apiPost } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { Spacing, MaxContentWidth, CardShadow, type ThemePalette } from '@/constants/theme';
 import { useAppTheme } from '@/context/ThemeContext';
+import { useTranslation, localeForLanguage } from '@/context/LanguageContext';
 import { Text } from '@/components/scaled-text';
 
 interface ActiveUser {
@@ -157,6 +158,24 @@ const SEVERITY_BADGE: Record<InsightSeverity, { bg: string; fg: string }> = {
   success: { bg: 'rgba(76, 175, 80, 0.12)', fg: '#66bb6a' },
 };
 
+// Category/severity are raw backend enum values (e.g. 'activity',
+// 'diet', 'critical'/'alert') -- these two maps are what let the
+// category pill and severity badge actually read in the user's chosen
+// language instead of a bare English enum string, same class of fix
+// web's own CLAUDE.md documents having to make in a few places.
+const CATEGORY_KEY: Record<InsightCategory, string> = {
+  diet: 'catDiet',
+  activity: 'catActivity',
+  sleep: 'catSleep',
+  general: 'catGeneral',
+};
+const SEVERITY_KEY: Record<InsightSeverity, string> = {
+  info: 'sevInfo',
+  warning: 'sevWarning',
+  alert: 'sevAlert',
+  success: 'sevSuccess',
+};
+
 const STEP_GOAL = 10000;
 const CALORIE_GOAL = 2000;
 
@@ -168,16 +187,16 @@ function todayDateString(): string {
   return `${y}-${m}-${d}`;
 }
 
-function timeAgo(iso?: string): string {
+function timeAgo(iso: string | undefined, t: (key: string, params?: Record<string, string>) => string): string {
   if (!iso) return '';
   const diffMs = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return t('timeJustNow');
+  if (mins < 60) return t('timeMinutesAgo', { n: String(mins) });
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t('timeHoursAgo', { n: String(hours) });
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return t('timeDaysAgo', { n: String(days) });
 }
 
 function CategoryIcon({ category, size, color }: { category?: InsightCategory; size: number; color: string }) {
@@ -309,6 +328,7 @@ function ActionButton({
 
 export default function DashboardScreen({ navigation }: any) {
   const { colors } = useAppTheme();
+  const { t, language } = useTranslation();
   const { signOut } = useAuth();
 
   const [user, setUser] = useState<ActiveUser | null>(null);
@@ -528,13 +548,13 @@ export default function DashboardScreen({ navigation }: any) {
         >
           <Text style={[styles.brand, { color: colors.accent }]}>MATILDA</Text>
           <Text style={[styles.greeting, { color: colors.text }]}>
-            Welcome back{user?.firstName ? `, ${user.firstName}` : ''}.
+            {t('dashWelcomeBack', { name: user?.firstName ? `, ${user.firstName}` : '' })}
           </Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Your health overview</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('dashHealthOverview')}</Text>
           <View style={styles.dateRow}>
             <Calendar size={18} color={colors.textSecondary} />
             <Text style={[styles.dateText, { color: colors.textSecondary }]}>
-              {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+              {new Date().toLocaleDateString(localeForLanguage(language), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </Text>
           </View>
 
@@ -542,67 +562,67 @@ export default function DashboardScreen({ navigation }: any) {
             <MetricCard
               icon={<Droplet size={22} color={METRIC_COLORS.glucose.icon} />}
               tone="glucose"
-              label="Avg Glucose Today"
+              label={t('dashAvgGlucose')}
               value={glucoseAvg != null ? String(glucoseAvg) : null}
               unit="mg/dL"
-              empty="No glucose logged yet"
+              empty={t('dashNoGlucoseYet')}
               progressPct={glucosePct}
-              progressLabels={glucoseAvg != null ? ['50', 'Target Range', '200'] : undefined}
-              status={glucoseAvg != null ? { icon: <TrendingDown size={14} color="#4caf50" />, text: 'Within target range', tone: 'good' } : undefined}
+              progressLabels={glucoseAvg != null ? ['50', t('dashTargetRange'), '200'] : undefined}
+              status={glucoseAvg != null ? { icon: <TrendingDown size={14} color="#4caf50" />, text: t('dashWithinTargetRange'), tone: 'good' } : undefined}
               colors={colors}
             />
             <MetricCard
               icon={<Footprints size={22} color={METRIC_COLORS.activity.icon} />}
               tone="activity"
-              label="Steps Today"
+              label={t('dashStepsToday')}
               value={steps != null ? steps.toLocaleString() : null}
-              empty="No steps synced yet"
+              empty={t('dashNoStepsYet')}
               progressPct={stepsPct}
-              progressLabels={steps != null ? ['0', 'Goal', '10K'] : undefined}
-              status={{ icon: <TrendingUp size={14} color={METRIC_COLORS.activity.icon} />, text: `${Math.round(Math.min(100, stepsPct ?? 0))}% of goal`, tone: 'progress' }}
+              progressLabels={steps != null ? ['0', t('dashGoal'), '10K'] : undefined}
+              status={{ icon: <TrendingUp size={14} color={METRIC_COLORS.activity.icon} />, text: t('dashPctOfGoal', { pct: String(Math.round(Math.min(100, stepsPct ?? 0))) }), tone: 'progress' }}
               colors={colors}
             />
             <MetricCard
               icon={<Activity size={22} color={METRIC_COLORS.a1c.icon} />}
               tone="a1c"
-              label="Latest A1C"
+              label={t('dashLatestA1C')}
               value={a1c ? a1c.value.toFixed(1) : null}
               unit="%"
-              empty="No A1C logged yet"
+              empty={t('dashNoA1CYet')}
               progressPct={a1cPct}
-              progressLabels={a1c ? ['4.0', 'Target Range', '10.0'] : undefined}
-              status={a1c ? { icon: <CheckCircle size={14} color="#4caf50" />, text: 'Excellent control', tone: 'good' } : { icon: null, text: 'No A1C logged yet', tone: 'muted' }}
+              progressLabels={a1c ? ['4.0', t('dashTargetRange'), '10.0'] : undefined}
+              status={a1c ? { icon: <CheckCircle size={14} color="#4caf50" />, text: t('dashExcellentControl'), tone: 'good' } : { icon: null, text: t('dashNoA1CYet'), tone: 'muted' }}
               colors={colors}
             />
             <MetricCard
               icon={<Apple size={22} color={METRIC_COLORS.nutrition.icon} />}
               tone="nutrition"
-              label="Calories Today"
+              label={t('dashCaloriesToday')}
               value={todayCalories != null ? todayCalories.toLocaleString() : null}
               unit={`/ ${CALORIE_GOAL} kcal`}
-              empty="No meals logged today"
+              empty={t('dashNoMealsToday')}
               progressPct={mealsLoggedToday > 0 ? caloriesPct : null}
-              progressLabels={mealsLoggedToday > 0 ? ['0', `${mealsLoggedToday} meal${mealsLoggedToday === 1 ? '' : 's'} logged`, `${CALORIE_GOAL.toLocaleString()}`] : undefined}
-              status={{ icon: null, text: `${mealsLoggedToday} meals logged`, tone: mealsLoggedToday > 0 ? 'progress' : 'muted' }}
+              progressLabels={mealsLoggedToday > 0 ? ['0', `${mealsLoggedToday} ${mealsLoggedToday === 1 ? t('dashMealSingular') : t('dashMealsPlural')}`, `${CALORIE_GOAL.toLocaleString()}`] : undefined}
+              status={{ icon: null, text: t('dashMealsLoggedCount', { count: String(mealsLoggedToday) }), tone: mealsLoggedToday > 0 ? 'progress' : 'muted' }}
               colors={colors}
             />
             <MetricCard
               icon={<Heart size={22} color={METRIC_COLORS.weight.icon} />}
               tone="weight"
-              label="Current Weight"
+              label={t('dashCurrentWeight')}
               value={weight ? String(weight.weight) : null}
               unit="lbs"
-              empty="No weight logged yet"
+              empty={t('dashNoWeightYet')}
               progressPct={weightPct}
-              progressLabels={weight ? ['175', 'Target', '150'] : undefined}
+              progressLabels={weight ? ['175', t('dashTarget'), '150'] : undefined}
               status={{
                 icon: <TrendingDown size={14} color="#4caf50" />,
                 text:
                   weight?.change != null
-                    ? `${weight.change > 0 ? '+' : ''}${weight.change} lbs since last entry`
+                    ? t('dashWeightChangeSinceLast', { signAndValue: `${weight.change > 0 ? '+' : ''}${weight.change}` })
                     : weight
-                      ? 'First entry logged'
-                      : 'No weight logged yet',
+                      ? t('dashFirstEntryLogged')
+                      : t('dashNoWeightYet'),
                 tone: 'good',
               }}
               colors={colors}
@@ -613,9 +633,9 @@ export default function DashboardScreen({ navigation }: any) {
               order (Darren's explicit original instruction: glucose first).
               Added 2026-12-15 -- Dashboard previously had no logging of its
               own at all, only navigation to other screens. */}
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Log</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('dashQuickLog')}</Text>
           <View style={styles.quickLogGrid}>
-            <QuickLogCard icon={<Droplet size={18} color={METRIC_COLORS.glucose.icon} />} label="Glucose" colors={colors}>
+            <QuickLogCard icon={<Droplet size={18} color={METRIC_COLORS.glucose.icon} />} label={t('dashGlucose')} colors={colors}>
               <TextInput
                 style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
                 placeholder="mg/dL"
@@ -628,12 +648,12 @@ export default function DashboardScreen({ navigation }: any) {
                 style={[styles.typeToggle, { backgroundColor: colors.background, borderColor: colors.backgroundSelected }]}
                 onPress={() => setQlGlucoseType((t) => (t === 'fasting' ? 'postMeal' : 'fasting'))}
               >
-                <Text style={[styles.typeToggleText, { color: colors.text }]}>{qlGlucoseType === 'fasting' ? 'Fasting' : 'Post-Meal'}</Text>
+                <Text style={[styles.typeToggleText, { color: colors.text }]}>{qlGlucoseType === 'fasting' ? t('dashFasting') : t('dashPostMeal')}</Text>
               </Pressable>
               <QuickSaveButton colors={colors} saving={qlSavingGlucose} disabled={!qlGlucose} onPress={handleQuickLogGlucose} />
             </QuickLogCard>
 
-            <QuickLogCard icon={<Heart size={18} color={METRIC_COLORS.weight.icon} />} label="Blood Pressure" colors={colors}>
+            <QuickLogCard icon={<Heart size={18} color={METRIC_COLORS.weight.icon} />} label={t('dashBloodPressure')} colors={colors}>
               <TextInput
                 style={[styles.quickLogInput, styles.quickLogInputNarrow, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
                 placeholder="Sys"
@@ -653,7 +673,7 @@ export default function DashboardScreen({ navigation }: any) {
               <QuickSaveButton colors={colors} saving={qlSavingBp} disabled={!qlSystolic || !qlDiastolic} onPress={handleQuickLogBp} />
             </QuickLogCard>
 
-            <QuickLogCard icon={<TrendingDown size={18} color="#4caf50" />} label="Weight" colors={colors}>
+            <QuickLogCard icon={<TrendingDown size={18} color="#4caf50" />} label={t('dashWeight')} colors={colors}>
               <TextInput
                 style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
                 placeholder="lbs"
@@ -668,25 +688,25 @@ export default function DashboardScreen({ navigation }: any) {
 
           {/* Quick Actions -- added 2026-12-15, same 4 shortcuts web's own
               actions-grid links to. */}
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Actions</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('dashQuickActions')}</Text>
           <View style={styles.actionsGrid}>
-            <ActionButton icon={<Activity size={20} color={colors.accent} />} label="Log Progress" colors={colors} onPress={() => navigation.navigate('Progress')} />
+            <ActionButton icon={<Activity size={20} color={colors.accent} />} label={t('dashLogProgress')} colors={colors} onPress={() => navigation.navigate('Progress')} />
             {/* Darren, live: "the Ask Iris icon looks like a generic chat bubble icon... that should be the actual Iris icon itself." Swapped the lucide MessageSquare placeholder for the app's real Iris avatar (same asset the floating Ask Iris button already uses), sized to match the other three action icons. */}
-            <ActionButton icon={<Image source={require('../assets/iris-icon.png')} style={styles.irisActionIcon} resizeMode="cover" />} label="Ask Health Coach" colors={colors} onPress={() => navigation.navigate('AskIris')} />
-            <ActionButton icon={<FileText size={20} color={colors.accent} />} label="View Documents" colors={colors} onPress={() => navigation.navigate('Documents')} />
-            <ActionButton icon={<LineChart size={20} color={colors.accent} />} label="View Charts" colors={colors} onPress={() => navigation.navigate('Charts')} />
+            <ActionButton icon={<Image source={require('../assets/iris-icon.png')} style={styles.irisActionIcon} resizeMode="cover" />} label={t('dashAskHealthCoach')} colors={colors} onPress={() => navigation.navigate('AskIris')} />
+            <ActionButton icon={<FileText size={20} color={colors.accent} />} label={t('dashViewDocuments')} colors={colors} onPress={() => navigation.navigate('Documents')} />
+            <ActionButton icon={<LineChart size={20} color={colors.accent} />} label={t('dashViewCharts')} colors={colors} onPress={() => navigation.navigate('Charts')} />
           </View>
 
           <View style={styles.sectionHeaderRow}>
-            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 0 }]}>Recent Insights</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 0 }]}>{t('dashRecentInsights')}</Text>
             <Pressable onPress={() => navigation.navigate('Insights')} style={styles.viewAllRow}>
-              <Text style={[styles.viewAllText, { color: colors.accent }]}>View All</Text>
+              <Text style={[styles.viewAllText, { color: colors.accent }]}>{t('dashViewAll')}</Text>
               <ArrowRight size={14} color={colors.accent} />
             </Pressable>
           </View>
           {insights.length === 0 ? (
             <Text style={[styles.cardEmpty, { color: colors.textSecondary }]}>
-              Nothing yet -- insights show up here as you log more.
+              {t('dashNoInsightsYet')}
             </Text>
           ) : (
             insights.map((insight) => {
@@ -702,26 +722,26 @@ export default function DashboardScreen({ navigation }: any) {
                   <View style={styles.insightTopRow}>
                     <View style={styles.insightCategoryGroup}>
                       <CategoryIcon category={insight.category} size={15} color={categoryColor} />
-                      <Text style={[styles.insightCategoryLabel, { color: categoryColor }]}>{(insight.category ?? 'general').toUpperCase()}</Text>
+                      <Text style={[styles.insightCategoryLabel, { color: categoryColor }]}>{t(CATEGORY_KEY[insight.category ?? 'general']).toUpperCase()}</Text>
                     </View>
                     {sevColors && (
                       <View style={[styles.severityBadge, { backgroundColor: sevColors.bg }]}>
-                        <Text style={[styles.severityBadgeText, { color: sevColors.fg }]}>{insight.severity}</Text>
+                        <Text style={[styles.severityBadgeText, { color: sevColors.fg }]}>{t(SEVERITY_KEY[insight.severity!])}</Text>
                       </View>
                     )}
                     {!insight.read && <View style={[styles.unreadDot, { backgroundColor: colors.accent }]} />}
                   </View>
-                  <Text style={[styles.insightTitle, { color: colors.text }]}>{insight.title || 'Insight'}</Text>
+                  <Text style={[styles.insightTitle, { color: colors.text }]}>{insight.title || t('dashInsightFallback')}</Text>
                   {!!insight.message && (
                     <Text style={[styles.insightMessage, { color: colors.textSecondary }]} numberOfLines={2}>
                       {insight.message}
                     </Text>
                   )}
                   <View style={styles.insightBottomRow}>
-                    <Text style={[styles.insightAge, { color: colors.textSecondary }]}>{timeAgo(insight.created_at)}</Text>
+                    <Text style={[styles.insightAge, { color: colors.textSecondary }]}>{timeAgo(insight.created_at, t)}</Text>
                     {route && (
                       <Pressable style={[styles.insightActionBtn, { borderColor: `${colors.accent}40`, backgroundColor: `${colors.accent}1a` }]} onPress={() => navigation.navigate(route)}>
-                        <Text style={[styles.insightActionText, { color: colors.accent }]}>{insight.action_label || 'View'}</Text>
+                        <Text style={[styles.insightActionText, { color: colors.accent }]}>{insight.action_label || t('dashViewFallback')}</Text>
                       </Pressable>
                     )}
                   </View>
@@ -730,19 +750,19 @@ export default function DashboardScreen({ navigation }: any) {
             })
           )}
 
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Upcoming Appointments</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('dashUpcomingAppointments')}</Text>
           <View style={[styles.calendarCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <Calendar size={28} color={colors.accent} />
             <Text style={[styles.calendarCopy, { color: colors.textSecondary }]}>
-              MATILDA doesn't store appointments -- open your own calendar to check or add one.
+              {t('dashNoAppointmentsCopy')}
             </Text>
             <AnimatedPressable style={[styles.calendarButton, { backgroundColor: colors.accent }]} onPress={handleOpenCalendar} scaleTo={0.96}>
-              <Text style={styles.calendarButtonText}>Open My Calendar</Text>
+              <Text style={styles.calendarButtonText}>{t('dashOpenCalendar')}</Text>
             </AnimatedPressable>
           </View>
 
           <Pressable style={styles.signOut} onPress={signOut}>
-            <Text style={[styles.signOutText, { color: colors.textSecondary }]}>Sign out</Text>
+            <Text style={[styles.signOutText, { color: colors.textSecondary }]}>{t('dashSignOut')}</Text>
           </Pressable>
         </ScrollView>
       </SafeAreaView>
@@ -761,9 +781,10 @@ function QuickSaveButton({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <AnimatedPressable style={[styles.quickSaveBtn, { backgroundColor: colors.accent }, disabled && styles.quickSaveBtnDisabled]} onPress={onPress} disabled={disabled || saving} scaleTo={0.94}>
-      {saving ? <ActivityIndicator size="small" color="#06161d" /> : <Text style={styles.quickSaveBtnText}>Save</Text>}
+      {saving ? <ActivityIndicator size="small" color="#06161d" /> : <Text style={styles.quickSaveBtnText}>{t('commonSave')}</Text>}
     </AnimatedPressable>
   );
 }
