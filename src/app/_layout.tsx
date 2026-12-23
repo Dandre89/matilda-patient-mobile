@@ -50,13 +50,27 @@ export default function TabLayout() {
   // AuthContext's isAuthenticated (so it never tries to auto-sync before
   // anyone's signed in), which means it has to be INSIDE AuthProvider,
   // not above it.
+  //
+  // AnimatedSplashOverlay moved to this same outer tier, 2026-12-22
+  // (Darren's live report: changing the text size in Settings replayed
+  // the splash animation). Real cause, confirmed by reading both files:
+  // this component's own logic decides to (re)play its sequence "once
+  // immediately on mount" -- the exact condition a text-size change
+  // triggers from here, since it used to sit INSIDE MatildaThemeProvider,
+  // which remounts its whole subtree on every textSize change (the same
+  // mechanism the comment above already documents, just never connected
+  // to this component before now). It reads only useAuth() (confirmed --
+  // no useAppTheme()/useLanguage() call anywhere in animated-icon.tsx),
+  // so nothing is lost moving it up here: it still replays correctly on
+  // a real login/logout transition, it just no longer mistakes a
+  // text-size remount for a fresh cold start.
   return (
     <NavigationThemeProvider value={DarkTheme}>
       <AuthProvider>
+        <AnimatedSplashOverlay />
         <WatchSyncProvider>
           <LanguageProvider>
             <MatildaThemeProvider>
-              <AnimatedSplashOverlay />
               <Gate />
             </MatildaThemeProvider>
           </LanguageProvider>
