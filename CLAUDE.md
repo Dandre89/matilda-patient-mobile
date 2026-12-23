@@ -2,6 +2,36 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Text-size switcher navigation-reset bug closed (2026-12-23)
+
+Closes the BACKLOG item flagged in the entry directly below this one
+the night before. Root cause, confirmed by reading both files:
+`ThemeContext.tsx` wrapped `children` in `<View key={textSize}>`
+specifically to force a full remount on every text-size change -- but
+`Gate` (and the whole `MatildaDrawer` navigator it renders) sits BELOW
+`MatildaThemeProvider` in `_layout.tsx`, so every text-size change was
+remounting the entire navigator, resetting it to its default route
+(Dashboard) -- exactly what Darren saw.
+
+The remount turned out to be unnecessary in the first place:
+`scaled-text.tsx`'s `Text` component already calls `useAppTheme()`
+directly and reads `fontScale` on every render -- a completely normal
+React context consumer. The Provider's value object is recreated on
+every render regardless, so every mounted `Text` instance already
+re-renders and re-scales the instant `fontScale` changes, with no
+remount of anything required. Removed the `key`/wrapping `View`
+entirely. `_layout.tsx`'s own comment (which had explained WHY
+AuthProvider/WatchSyncProvider/AnimatedSplashOverlay sit outside
+MatildaThemeProvider, citing this same remount) was updated to match --
+those three are still left in that same outer tier since there's no
+reason to move them back, just a corrected rationale.
+
+Not yet live-confirmed by Darren -- worth him specifically testing:
+moving the Small/Medium/Large switcher in Settings should now resize
+text without leaving the Settings screen, AND a real theme-palette
+change (a different known no-remount-needed path already) should still
+work exactly as before.
+
 ## Spanish Voice Chat TTS fixed (confirmed live); BACKLOG: Settings' text-size switcher kicks you back to Dashboard (2026-12-22)
 
 Follow-up to the same-day fix for Spanish mic transcription (`48687a7`):
