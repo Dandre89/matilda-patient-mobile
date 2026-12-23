@@ -41,12 +41,14 @@ import { requestPasswordResetCode, confirmPasswordReset } from '../api/auth';
 import { apiPost } from '../api/client';
 import { Spacing, CardShadow } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
 type ResetStep = null | 'request' | 'confirm';
 
 export default function LoginScreen() {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
   const { signIn, confirmMfa } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -87,7 +89,7 @@ export default function LoginScreen() {
   const handleRecoverWithBackupCode = async () => {
     setRecoveryError('');
     if (!recoveryCode.trim()) {
-      setRecoveryError('Enter one of your backup codes.');
+      setRecoveryError(t('loginEnterBackupCode'));
       return;
     }
     setRecoveryLoading(true);
@@ -97,12 +99,12 @@ export default function LoginScreen() {
         backupCode: recoveryCode.trim(),
       });
       if (!res?.success) {
-        setRecoveryError(res?.message || 'That backup code was not accepted.');
+        setRecoveryError(res?.message || t('loginBackupCodeNotAccepted'));
         return;
       }
       setRecoverySuccess(true);
     } catch (err: any) {
-      setRecoveryError(err?.message || 'That backup code was not accepted.');
+      setRecoveryError(err?.message || t('loginBackupCodeNotAccepted'));
     } finally {
       setRecoveryLoading(false);
     }
@@ -128,7 +130,7 @@ export default function LoginScreen() {
   const handleSignIn = async () => {
     setError('');
     if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+      setError(t('loginEnterEmailPassword'));
       return;
     }
     setIsLoading(true);
@@ -139,7 +141,7 @@ export default function LoginScreen() {
       return;
     }
     if (result.status !== 'success') {
-      setError(result.message || 'Could not sign in. Please try again.');
+      setError(result.message || t('loginCouldNotSignIn'));
     }
   };
 
@@ -150,7 +152,7 @@ export default function LoginScreen() {
     const result = await confirmMfa(email.trim(), mfaSession, mfaCode);
     setIsLoading(false);
     if (result.status !== 'success') {
-      setError(result.message || "That code didn't match. Try again.");
+      setError(result.message || t('loginCodeDidntMatch'));
       setMfaCode('');
     }
   };
@@ -181,14 +183,14 @@ export default function LoginScreen() {
     if (result.status === 'success') {
       setResetStep('confirm');
     } else {
-      setResetError(result.message || 'Could not send a reset code. Please check the email address and try again.');
+      setResetError(result.message || t('loginCouldNotSendResetCode'));
     }
   };
 
   const handleConfirmReset = async () => {
     setResetError('');
     if (newPassword !== confirmNewPassword) {
-      setResetError("Those passwords don't match.");
+      setResetError(t('loginPasswordsDontMatch'));
       return;
     }
     if (!resetCode.trim() || !newPassword) return;
@@ -196,10 +198,10 @@ export default function LoginScreen() {
     const result = await confirmPasswordReset(resetEmail.trim(), resetCode.trim(), newPassword);
     setResetLoading(false);
     if (result.status === 'success') {
-      setResetSuccessMessage('Your password has been reset. Please sign in below.');
+      setResetSuccessMessage(t('loginPasswordResetSuccess'));
       closeForgotPassword();
     } else {
-      setResetError(result.message || 'Could not reset the password. Please check the code and try again.');
+      setResetError(result.message || t('loginCouldNotResetPassword'));
     }
   };
 
@@ -208,7 +210,7 @@ export default function LoginScreen() {
       <Image source={require('../assets/matilda-logo.png')} style={styles.brandLogo} resizeMode="contain" />
       <View style={styles.brandText}>
         <Text style={[styles.brandName, { color: colors.text }]}>MATILDA</Text>
-        <Text style={[styles.brandModule, { color: colors.accent }]}>T2D</Text>
+        <Text style={[styles.brandModule, { color: colors.accent }]}>{t('navBrandTagline')}</Text>
       </View>
       <Text style={[styles.brandTagline, { color: colors.textSecondary }]}>{tagline}</Text>
     </View>
@@ -225,14 +227,14 @@ export default function LoginScreen() {
   if (mfaSession) {
     body = card(
       <>
-        {brand('Enter the 6-digit code from your authenticator app.')}
+        {brand(t('loginTaglineMfa'))}
         {!!error && (
           <View style={[styles.banner, styles.bannerError]}>
             <Text style={styles.bannerErrorText}>{error}</Text>
           </View>
         )}
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Authentication code</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{t('loginAuthCode')}</Text>
           <TextInput
             style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background, textAlign: 'center', letterSpacing: 6, fontSize: 22 }]}
             placeholder="000000"
@@ -251,30 +253,30 @@ export default function LoginScreen() {
           onPress={handleConfirmMfa}
           disabled={isLoading || mfaCode.length !== 6}
         >
-          {isLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>Verify &amp; Sign In</Text>}
+          {isLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>{t('loginVerifyAndSignIn')}</Text>}
         </Pressable>
         <Pressable onPress={() => { setMfaSession(null); setMfaCode(''); setError(''); }} disabled={isLoading} style={styles.footnoteWrap}>
-          <Text style={[styles.footnoteLink, { color: colors.accent }]}>Back</Text>
+          <Text style={[styles.footnoteLink, { color: colors.accent }]}>{t('commonBack')}</Text>
         </Pressable>
         <Pressable onPress={() => setShowRecovery(true)} disabled={isLoading} style={styles.footnoteWrap}>
-          <Text style={[styles.footnoteLink, { color: colors.textSecondary }]}>Lost your device? Use a backup code</Text>
+          <Text style={[styles.footnoteLink, { color: colors.textSecondary }]}>{t('loginLostDevice')}</Text>
         </Pressable>
       </>,
     );
   } else if (resetStep === 'request') {
     body = card(
       <>
-        {brand('Reset your password')}
+        {brand(t('loginTaglineReset'))}
         {!!resetError && (
           <View style={[styles.banner, styles.bannerError]}>
             <Text style={styles.bannerErrorText}>{resetError}</Text>
           </View>
         )}
         <Text style={[styles.sectionIntro, { color: colors.textSecondary }]}>
-          Enter your email and we&apos;ll send you a verification code.
+          {t('loginResetInstructions')}
         </Text>
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Email</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{t('loginEmail')}</Text>
           <TextInput
             style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background }]}
             placeholder="you@example.com"
@@ -293,27 +295,27 @@ export default function LoginScreen() {
           onPress={handleRequestResetCode}
           disabled={resetLoading || !resetEmail.trim()}
         >
-          {resetLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>Send Reset Code</Text>}
+          {resetLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>{t('loginSendResetCode')}</Text>}
         </Pressable>
         <Pressable onPress={closeForgotPassword} disabled={resetLoading} style={styles.footnoteWrap}>
-          <Text style={[styles.footnoteLink, { color: colors.accent }]}>Back to Sign In</Text>
+          <Text style={[styles.footnoteLink, { color: colors.accent }]}>{t('loginBackToSignIn')}</Text>
         </Pressable>
       </>,
     );
   } else if (resetStep === 'confirm') {
     body = card(
       <>
-        {brand('Reset your password')}
+        {brand(t('loginTaglineReset'))}
         {!!resetError && (
           <View style={[styles.banner, styles.bannerError]}>
             <Text style={styles.bannerErrorText}>{resetError}</Text>
           </View>
         )}
         <Text style={[styles.sectionIntro, { color: colors.textSecondary }]}>
-          We&apos;ve sent a verification code to {resetEmail}. Enter it below along with your new password.
+          {t('loginResetSentInstructions', { email: resetEmail })}
         </Text>
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Verification code</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{t('loginVerificationCode')}</Text>
           <TextInput
             style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background }]}
             placeholder="123456"
@@ -326,7 +328,7 @@ export default function LoginScreen() {
           />
         </View>
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>New password</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{t('loginNewPassword')}</Text>
           <TextInput
             style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background }]}
             placeholder="Password"
@@ -338,7 +340,7 @@ export default function LoginScreen() {
           />
         </View>
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Confirm new password</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{t('loginConfirmNewPassword')}</Text>
           <TextInput
             style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background }]}
             placeholder="Password"
@@ -355,17 +357,17 @@ export default function LoginScreen() {
           onPress={handleConfirmReset}
           disabled={resetLoading || !resetCode.trim() || !newPassword || !confirmNewPassword}
         >
-          {resetLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>Reset Password</Text>}
+          {resetLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>{t('loginResetPassword')}</Text>}
         </Pressable>
         <Pressable onPress={closeForgotPassword} disabled={resetLoading} style={styles.footnoteWrap}>
-          <Text style={[styles.footnoteLink, { color: colors.accent }]}>Back to Sign In</Text>
+          <Text style={[styles.footnoteLink, { color: colors.accent }]}>{t('loginBackToSignIn')}</Text>
         </Pressable>
       </>,
     );
   } else {
     body = card(
       <>
-        {brand('Sign in to continue managing your health.')}
+        {brand(t('loginTaglineSignIn'))}
         {!!resetSuccessMessage && (
           <View style={[styles.banner, styles.bannerSuccess, { borderColor: `${colors.accent}4d` }]}>
             <Text style={[styles.bannerSuccessText, { color: colors.accent }]}>{resetSuccessMessage}</Text>
@@ -377,7 +379,7 @@ export default function LoginScreen() {
           </View>
         )}
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Email</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{t('loginEmail')}</Text>
           <TextInput
             style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background }]}
             placeholder="you@example.com"
@@ -391,7 +393,7 @@ export default function LoginScreen() {
           />
         </View>
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Password</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{t('loginPassword')}</Text>
           <TextInput
             style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background }]}
             placeholder="Password"
@@ -409,10 +411,10 @@ export default function LoginScreen() {
           onPress={handleSignIn}
           disabled={isLoading}
         >
-          {isLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>Sign In</Text>}
+          {isLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>{t('loginSignIn')}</Text>}
         </Pressable>
         <Pressable onPress={openForgotPassword} disabled={isLoading} style={styles.footnoteWrap}>
-          <Text style={[styles.footnoteLink, { color: colors.accent }]}>Forgot your password?</Text>
+          <Text style={[styles.footnoteLink, { color: colors.accent }]}>{t('loginForgotPassword')}</Text>
         </Pressable>
       </>,
     );
@@ -437,27 +439,25 @@ export default function LoginScreen() {
             {recoverySuccess ? (
               <>
                 <Text style={[styles.sectionIntro, { color: colors.text, fontWeight: '700', fontSize: 15 }]}>
-                  Two-factor authentication is now off
+                  {t('login2faOffTitle')}
                 </Text>
                 <Text style={[styles.sectionIntro, { color: colors.textSecondary }]}>
-                  Your backup code was accepted. Two-factor authentication has been turned off for this account so
-                  you can sign in with just your password. Set it back up again right away once you're in.
+                  {t('login2faOffBody')}
                 </Text>
                 <Pressable
                   style={[styles.submitButton, { backgroundColor: colors.accent }]}
                   onPress={handleRetrySignInAfterRecovery}
                 >
-                  <Text style={styles.submitButtonText}>Sign In Again</Text>
+                  <Text style={styles.submitButtonText}>{t('loginSignInAgain')}</Text>
                 </Pressable>
               </>
             ) : (
               <>
                 <Text style={[styles.sectionIntro, { color: colors.text, fontWeight: '700', fontSize: 15 }]}>
-                  Use a backup code
+                  {t('loginUseBackupCode')}
                 </Text>
                 <Text style={[styles.sectionIntro, { color: colors.textSecondary }]}>
-                  Using a backup code turns two-factor authentication off for your account entirely -- you'll sign
-                  in with just your password afterward, then should set 2FA back up right away.
+                  {t('loginBackupCodeWarning')}
                 </Text>
                 {!!recoveryError && (
                   <View style={[styles.banner, styles.bannerError]}>
@@ -465,7 +465,7 @@ export default function LoginScreen() {
                   </View>
                 )}
                 <View style={styles.field}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Backup code</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{t('loginBackupCode')}</Text>
                   <TextInput
                     style={[styles.input, { borderColor: colors.backgroundSelected, color: colors.text, backgroundColor: colors.background }]}
                     placeholder="XXXX-XXXX"
@@ -483,10 +483,10 @@ export default function LoginScreen() {
                   onPress={handleRecoverWithBackupCode}
                   disabled={recoveryLoading || !recoveryCode.trim()}
                 >
-                  {recoveryLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>Recover Account</Text>}
+                  {recoveryLoading ? <ActivityIndicator color="#06161d" /> : <Text style={styles.submitButtonText}>{t('loginRecoverAccount')}</Text>}
                 </Pressable>
                 <Pressable onPress={closeRecovery} disabled={recoveryLoading} style={styles.footnoteWrap}>
-                  <Text style={[styles.footnoteLink, { color: colors.accent }]}>Cancel</Text>
+                  <Text style={[styles.footnoteLink, { color: colors.accent }]}>{t('loginCancel')}</Text>
                 </Pressable>
               </>
             )}

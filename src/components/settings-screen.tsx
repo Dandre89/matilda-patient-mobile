@@ -52,6 +52,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiGet, apiPost } from '../api/client';
 import { Spacing, CardShadow, THEMES, type ThemePalette } from '../constants/theme';
 import { useAppTheme, type TextSize } from '../context/ThemeContext';
+import { useTranslation, useLanguage } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 import * as SecureStore from 'expo-secure-store';
 import { registerForPushNotifications } from '../utils/push-notifications';
@@ -117,22 +118,22 @@ type NotifPrefs = Record<string, NotifPrefEntry>;
 
 const NOTIFICATION_CATEGORIES: {
   id: string;
-  label: string;
-  description: string;
+  labelKey: string;
+  descriptionKey: string;
   showPush: boolean;
   showEmail: boolean;
 }[] = [
-  { id: 'criticalHealthAlerts', label: 'Critical Health Alerts', description: 'Dangerously low/high glucose readings, sustained trends. Push is always on; email is optional.', showPush: false, showEmail: true },
-  { id: 'accountSecurity', label: 'Account Security', description: 'Password changes, 2FA enabled/disabled, new device sign-in', showPush: false, showEmail: false },
-  { id: 'accountActivity', label: 'Account Activity', description: 'Device paired, emergency contact updated', showPush: false, showEmail: true },
-  { id: 'careTeamConnections', label: 'Care Team', description: 'Clinician invites, connections, and access changes', showPush: false, showEmail: true },
-  { id: 'careTeamMessages', label: 'Care Team Messages', description: 'A message from your clinician', showPush: true, showEmail: true },
-  { id: 'syncReminders', label: 'Watch Sync Reminders', description: "Nudges to open the app before unsynced watch data is lost", showPush: true, showEmail: true },
-  { id: 'missedLogging', label: 'Missed Logging Reminders', description: "Haven't logged glucose, food, or hit your step goal today", showPush: true, showEmail: true },
-  { id: 'weeklyDigest', label: 'Weekly Health Digest', description: 'Your trailing 7-day glucose/steps/meals/sleep summary', showPush: true, showEmail: true },
-  { id: 'a1cReminder', label: 'A1C Reminder', description: "It's been 90+ days since your last logged A1C", showPush: true, showEmail: true },
-  { id: 'dailyInsights', label: 'Daily Insights', description: "Iris's daily pattern commentary on your logged activity/sleep/food", showPush: true, showEmail: true },
-  { id: 'activityMilestones', label: 'Step & Activity Milestones', description: 'Hitting a step goal, a streak badge', showPush: true, showEmail: true },
+  { id: 'criticalHealthAlerts', labelKey: 'notifCriticalLabel', descriptionKey: 'notifCriticalDesc', showPush: false, showEmail: true },
+  { id: 'accountSecurity', labelKey: 'notifSecurityLabel', descriptionKey: 'notifSecurityDesc', showPush: false, showEmail: false },
+  { id: 'accountActivity', labelKey: 'notifActivityLabel', descriptionKey: 'notifActivityDesc', showPush: false, showEmail: true },
+  { id: 'careTeamConnections', labelKey: 'notifCareTeamLabel', descriptionKey: 'notifCareTeamDesc', showPush: false, showEmail: true },
+  { id: 'careTeamMessages', labelKey: 'notifCareTeamMsgLabel', descriptionKey: 'notifCareTeamMsgDesc', showPush: true, showEmail: true },
+  { id: 'syncReminders', labelKey: 'notifSyncLabel', descriptionKey: 'notifSyncDesc', showPush: true, showEmail: true },
+  { id: 'missedLogging', labelKey: 'notifMissedLabel', descriptionKey: 'notifMissedDesc', showPush: true, showEmail: true },
+  { id: 'weeklyDigest', labelKey: 'notifDigestLabel', descriptionKey: 'notifDigestDesc', showPush: true, showEmail: true },
+  { id: 'a1cReminder', labelKey: 'notifA1cLabel', descriptionKey: 'notifA1cDesc', showPush: true, showEmail: true },
+  { id: 'dailyInsights', labelKey: 'notifInsightsLabel', descriptionKey: 'notifInsightsDesc', showPush: true, showEmail: true },
+  { id: 'activityMilestones', labelKey: 'notifMilestonesLabel', descriptionKey: 'notifMilestonesDesc', showPush: true, showEmail: true },
 ];
 
 function CategoryRow({
@@ -144,6 +145,7 @@ function CategoryRow({
   pref,
   onToggle,
   colors,
+  t,
 }: {
   id: string;
   label: string;
@@ -153,6 +155,7 @@ function CategoryRow({
   pref: NotifPrefEntry | undefined;
   onToggle: (category: string, channel: 'push' | 'email', value: boolean) => void;
   colors: ThemePalette;
+  t: (key: string, params?: Record<string, string>) => string;
 }) {
   const isMandatory = pref?.mandatory;
   return (
@@ -162,12 +165,12 @@ function CategoryRow({
         <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>{description}</Text>
       </View>
       {isMandatory ? (
-        <Text style={[styles.rowDescription, { color: colors.textSecondary, fontStyle: 'italic' }]}>Always on</Text>
+        <Text style={[styles.rowDescription, { color: colors.textSecondary, fontStyle: 'italic' }]}>{t('settingsAlwaysOn')}</Text>
       ) : (
         <View style={{ flexDirection: 'row', gap: Spacing.three, alignItems: 'center' }}>
           {showPush && (
             <View style={{ alignItems: 'center' }}>
-              <Text style={[styles.rowDescription, { color: colors.textSecondary, fontSize: 10.5, marginBottom: 2 }]}>Push</Text>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary, fontSize: 10.5, marginBottom: 2 }]}>{t('settingsPush')}</Text>
               <Switch
                 value={!!pref?.push}
                 onValueChange={(v) => onToggle(id, 'push', v)}
@@ -177,7 +180,7 @@ function CategoryRow({
           )}
           {showEmail && (
             <View style={{ alignItems: 'center' }}>
-              <Text style={[styles.rowDescription, { color: colors.textSecondary, fontSize: 10.5, marginBottom: 2 }]}>Email</Text>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary, fontSize: 10.5, marginBottom: 2 }]}>{t('settingsEmail')}</Text>
               <Switch
                 value={!!pref?.email}
                 onValueChange={(v) => onToggle(id, 'email', v)}
@@ -193,6 +196,8 @@ function CategoryRow({
 
 export default function SettingsScreen() {
   const { colors, themeId, setThemeId, textSize, setTextSize } = useAppTheme();
+  const { t } = useTranslation();
+  const { language: appLanguage, setLanguage: setAppLanguage } = useLanguage();
 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -270,9 +275,9 @@ export default function SettingsScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Appearance</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('settingsAppearance')}</Text>
           <Text style={[styles.rowDescription, { color: colors.textSecondary, marginBottom: Spacing.two }]}>
-            Choose a color theme
+            {t('settingsChooseTheme')}
           </Text>
           <View style={styles.themeGrid}>
             {Object.values(THEMES).map((theme) => {
@@ -295,11 +300,11 @@ export default function SettingsScreen() {
             })}
           </View>
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Display Settings</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('settingsDisplaySettings')}</Text>
           <View style={[styles.textSizeRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Text Size</Text>
-              <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>Choose how large text appears throughout the app</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settingsTextSize')}</Text>
+              <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>{t('settingsChooseTextSize')}</Text>
             </View>
             <View style={styles.textSizeGroup}>
               {(['small', 'medium', 'large'] as TextSize[]).map((size) => {
@@ -314,7 +319,7 @@ export default function SettingsScreen() {
                     ]}
                   >
                     <Text style={[styles.textSizeButtonText, { color: active ? '#071019' : colors.text }]}>
-                      {size === 'small' ? 'Small' : size === 'medium' ? 'Medium' : 'Large'}
+                      {size === 'small' ? t('settingsSizeSmall') : size === 'medium' ? t('settingsSizeMedium') : t('settingsSizeLarge')}
                     </Text>
                   </Pressable>
                 );
@@ -322,25 +327,19 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Notifications</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('settingsNotifications')}</Text>
           <View style={[styles.row, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Push Notifications (This Device)</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settingsPushThisDevice')}</Text>
+              {/* Corrected 2026-12-22, same day as the live push-notification
+                  test that confirmed real delivery (critical glucose alerts +
+                  clinician messages both landed on a backgrounded AND a fully
+                  closed app) -- the prior "nothing sends a push through it yet"
+                  wording here was accurate when first written (2026-12-22
+                  pre-alpha audit, task #5) but went stale within the same
+                  session once real sends were verified working. */}
               <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
-                {/* Softened 2026-12-22 (pre-alpha account-workflow audit,
-                    task #5): registering this device is real and does
-                    nothing deceptive on its own, but no notification on
-                    this backend actually sends a push through it yet
-                    (confirmed by reading push-notifications.ts's own
-                    header comment + grepping for any real send call --
-                    there isn't one). The old copy ("Lets this phone
-                    receive push alerts") read as if turning this on
-                    would start push alerts arriving, which isn't true
-                    yet -- this wording makes clear it's preparing the
-                    device for when that's built, not promising it now. */}
-                Registers this phone to receive push alerts once Matilda starts sending them -- turning this on
-                doesn't change what you get today, it just gets this device ready ahead of time. Email notifications
-                below are the real, working channel right now.
+                {t('settingsPushDescription')}
               </Text>
               {!!pushError && <Text style={[styles.rowDescription, { color: '#f44336', marginTop: 4 }]}>{pushError}</Text>}
             </View>
@@ -352,22 +351,23 @@ export default function SettingsScreen() {
             <CategoryRow
               key={cat.id}
               id={cat.id}
-              label={cat.label}
-              description={cat.description}
+              label={t(cat.labelKey)}
+              description={t(cat.descriptionKey)}
               showPush={cat.showPush}
               showEmail={cat.showEmail}
               pref={notifPrefs[cat.id]}
               onToggle={handleNotifToggle}
               colors={colors}
+              t={t}
             />
           ))}
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Ask Iris</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('settingsAskIris')}</Text>
           {usage ? (
             <View style={[styles.usageCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Today's Chats with Iris</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settingsTodaysChats')}</Text>
               <Text style={[styles.rowDescription, { color: colors.textSecondary, marginBottom: Spacing.two }]}>
-                {usage.used} of {usage.cap} messages used today
+                {t('settingsMessagesUsedToday', { used: String(usage.used), cap: String(usage.cap) })}
               </Text>
               <View style={[styles.usageBarTrack, { backgroundColor: colors.backgroundSelected }]}>
                 <View
@@ -383,8 +383,8 @@ export default function SettingsScreen() {
             </View>
           ) : null}
           <Row
-            label="Share Ask Iris Summaries with My Clinician"
-            description="Off by default -- your conversations with Iris stay private unless you turn this on"
+            label={t('settingsShareSummaries')}
+            description={t('settingsShareSummariesDescription')}
             value={settings.shareCoachSummaryWithClinician}
             onChange={(v) => update({ shareCoachSummaryWithClinician: v })}
             colors={colors}
@@ -398,9 +398,9 @@ export default function SettingsScreen() {
               same real range and precision. */}
           <View style={[styles.silenceRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Voice Chat Pause Length</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settingsVoiceChatPauseLength')}</Text>
               <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
-                How long Iris waits after you stop talking before she replies
+                {t('settingsVoiceChatPauseDescription')}
               </Text>
             </View>
             <View style={styles.silenceStepper}>
@@ -424,21 +424,21 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>General</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('settingsGeneral')}</Text>
           <View style={[styles.languageRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Language</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settingsLanguage')}</Text>
               <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
-                Changes the language Iris, Insights, and emails use -- the app's own screens stay in English for now
+                {t('settingsLanguageDescription')}
               </Text>
             </View>
             <View style={styles.languagePicker}>
               {(['en', 'es'] as const).map((code) => {
-                const active = settings.language === code;
+                const active = appLanguage === code;
                 return (
                   <Pressable
                     key={code}
-                    onPress={() => update({ language: code })}
+                    onPress={() => setAppLanguage(code)}
                     style={[
                       styles.languageChip,
                       {
@@ -448,7 +448,7 @@ export default function SettingsScreen() {
                     ]}
                   >
                     <Text style={[styles.languageChipText, { color: active ? '#071019' : colors.text }]}>
-                      {code === 'en' ? 'English' : 'Español'}
+                      {code === 'en' ? t('settingsEnglish') : t('settingsSpanish')}
                     </Text>
                   </Pressable>
                 );

@@ -1,0 +1,309 @@
+// Mobile's own UI-chrome translations -- first installment, 2026-12-22.
+// Mirrors web's front-end/src/config/translations.ts architecture
+// (flat per-language key -> string maps + a getTranslation lookup with
+// English fallback and {param} substitution) rather than inventing a
+// different shape, so the two apps' translation conventions stay
+// consistent for anyone working across both.
+//
+// Scope of this first pass, read before assuming a screen is done:
+// navigation (drawer labels + header titles), the Login screen (every
+// state: sign-in, forgot-password request/confirm, MFA code entry,
+// backup-code recovery), and Settings (every section). This is a real,
+// large, ongoing effort -- NOT a claim that every screen in the app is
+// now translated. The remaining screens (Dashboard, Ask Iris, Account,
+// Daily Progress, Activity Log, Sleep, Blood Pressure, Food Log,
+// Charts, Insights, Documents) still render English-only UI text as of
+// this commit; the backend-generated content (Iris's chat replies,
+// Insights commentary, alert/digest emails) has been real and Spanish-
+// aware since 2026-12-15 regardless of this file's own progress, since
+// that's driven server-side by the same `language` setting this
+// context now also drives client-side.
+//
+// zh (Chinese) deliberately NOT included here, matching this app's own
+// Settings screen (`(['en', 'es'] as const)` -- the picker itself only
+// ever offered two languages), even though web's own translations.ts
+// carries a third zh block. Not a scope cut made silently: web's own
+// CLAUDE.md documents an explicit, standing "holding off on Chinese"
+// directive from Darren that predates this file -- mobile was never
+// asked to add a third language the web app itself hasn't fully
+// committed to either.
+
+export type Language = 'en' | 'es';
+
+type TranslationMap = Record<string, string>;
+
+const en: TranslationMap = {
+  // Common
+  commonCancel: 'Cancel',
+  commonSave: 'Save',
+  commonBack: 'Back',
+  commonLoading: 'Loading…',
+
+  // Navigation (drawer labels + each screen's header title -- same
+  // string serves both, per MatildaDrawer.tsx's own MENU_ITEMS shape)
+  navDashboard: 'Dashboard',
+  navInsights: 'Insights',
+  navDocuments: 'My Documents',
+  navAccount: 'Account',
+  navProgress: 'Daily Progress',
+  navActivityLog: 'Activity Log',
+  navSleep: 'Sleep Tracking',
+  navBloodPressure: 'Blood Pressure',
+  navFoodLog: 'Food Log',
+  navCharts: 'Charts & Metrics',
+  navSettings: 'Settings',
+  navAskIris: 'Ask Iris',
+  navLogOut: 'Log Out',
+  navBrandTagline: 'T2D',
+
+  // Login -- sign-in
+  loginEmail: 'Email',
+  loginPassword: 'Password',
+  loginSignIn: 'Sign In',
+  loginForgotPassword: 'Forgot your password?',
+
+  // Login -- MFA code entry
+  loginAuthCode: 'Authentication code',
+  loginVerifyAndSignIn: 'Verify & Sign In',
+  loginLostDevice: 'Lost your device? Use a backup code',
+
+  // Login -- forgot password: request a code
+  loginResetInstructions: "Enter your email and we'll send you a verification code.",
+  loginSendResetCode: 'Send Reset Code',
+  loginBackToSignIn: 'Back to Sign In',
+
+  // Login -- forgot password: confirm with code + new password
+  loginResetSentInstructions: "We've sent a verification code to {email}. Enter it below along with your new password.",
+  loginVerificationCode: 'Verification code',
+  loginNewPassword: 'New password',
+  loginConfirmNewPassword: 'Confirm new password',
+  loginResetPassword: 'Reset Password',
+
+  // Login -- backup-code 2FA recovery
+  login2faOffTitle: 'Two-factor authentication is now off',
+  login2faOffBody: "Your backup code was accepted. Two-factor authentication has been turned off for this account so you can sign in with just your password. Set it back up again right away once you're in.",
+  loginSignInAgain: 'Sign In Again',
+  loginUseBackupCode: 'Use a backup code',
+  loginBackupCodeWarning: "Using a backup code turns two-factor authentication off for your account entirely -- you'll sign in with just your password afterward, then should set 2FA back up right away.",
+  loginBackupCode: 'Backup code',
+  loginRecoverAccount: 'Recover Account',
+  loginCancel: 'Cancel',
+
+  // Login -- taglines (the brand() helper's one varying line per screen)
+  loginTaglineMfa: 'Enter the 6-digit code from your authenticator app.',
+  loginTaglineReset: 'Reset your password',
+  loginTaglineSignIn: 'Sign in to continue managing your health.',
+
+  // Login -- validation / API error fallbacks
+  loginEnterEmailPassword: 'Enter your email and password.',
+  loginCouldNotSignIn: 'Could not sign in. Please try again.',
+  loginCodeDidntMatch: "That code didn't match. Try again.",
+  loginCouldNotSendResetCode: 'Could not send a reset code. Please check the email address and try again.',
+  loginPasswordsDontMatch: "Those passwords don't match.",
+  loginPasswordResetSuccess: 'Your password has been reset. Please sign in below.',
+  loginCouldNotResetPassword: 'Could not reset the password. Please check the code and try again.',
+  loginEnterBackupCode: 'Enter one of your backup codes.',
+  loginBackupCodeNotAccepted: 'That backup code was not accepted.',
+
+  // Settings -- Appearance / Display
+  settingsAppearance: 'Appearance',
+  settingsChooseTheme: 'Choose a color theme',
+  settingsDisplaySettings: 'Display Settings',
+  settingsTextSize: 'Text Size',
+  settingsChooseTextSize: 'Choose how large text appears throughout the app',
+  settingsSizeSmall: 'Small',
+  settingsSizeMedium: 'Medium',
+  settingsSizeLarge: 'Large',
+
+  // Settings -- Notifications
+  settingsNotifications: 'Notifications',
+  settingsPushThisDevice: 'Push Notifications (This Device)',
+  settingsPushDescription: "Registers this phone to receive push alerts for things like critical glucose readings and new messages from your care team. Email notifications below cover additional account activity.",
+  settingsAlwaysOn: 'Always on',
+  settingsPush: 'Push',
+  settingsEmail: 'Email',
+
+  // Settings -- Ask Iris
+  settingsAskIris: 'Ask Iris',
+  settingsTodaysChats: "Today's Chats with Iris",
+  settingsMessagesUsedToday: '{used} of {cap} messages used today',
+  settingsShareSummaries: 'Share Ask Iris Summaries with My Clinician',
+  settingsShareSummariesDescription: 'Off by default -- your conversations with Iris stay private unless you turn this on',
+  settingsVoiceChatPauseLength: 'Voice Chat Pause Length',
+  settingsVoiceChatPauseDescription: 'How long Iris waits after you stop talking before she replies',
+
+  // Settings -- General
+  settingsGeneral: 'General',
+  settingsLanguage: 'Language',
+  settingsLanguageDescription: "Changes the language Iris, Insights, and emails use, and the app's own screens too",
+  settingsEnglish: 'English',
+  settingsSpanish: 'Español',
+
+  // Settings -- per-category notification preferences (2026-12-21
+  // backend feature, see settings-screen.tsx's own header comment)
+  notifCriticalLabel: 'Critical Health Alerts',
+  notifCriticalDesc: 'Dangerously low/high glucose readings, sustained trends. Push is always on; email is optional.',
+  notifSecurityLabel: 'Account Security',
+  notifSecurityDesc: 'Password changes, 2FA enabled/disabled, new device sign-in',
+  notifActivityLabel: 'Account Activity',
+  notifActivityDesc: 'Device paired, emergency contact updated',
+  notifCareTeamLabel: 'Care Team',
+  notifCareTeamDesc: 'Clinician invites, connections, and access changes',
+  notifCareTeamMsgLabel: 'Care Team Messages',
+  notifCareTeamMsgDesc: 'A message from your clinician',
+  notifSyncLabel: 'Watch Sync Reminders',
+  notifSyncDesc: "Nudges to open the app before unsynced watch data is lost",
+  notifMissedLabel: 'Missed Logging Reminders',
+  notifMissedDesc: "Haven't logged glucose, food, or hit your step goal today",
+  notifDigestLabel: 'Weekly Health Digest',
+  notifDigestDesc: 'Your trailing 7-day glucose/steps/meals/sleep summary',
+  notifA1cLabel: 'A1C Reminder',
+  notifA1cDesc: "It's been 90+ days since your last logged A1C",
+  notifInsightsLabel: 'Daily Insights',
+  notifInsightsDesc: "Iris's daily pattern commentary on your logged activity/sleep/food",
+  notifMilestonesLabel: 'Step & Activity Milestones',
+  notifMilestonesDesc: 'Hitting a step goal, a streak badge',
+};
+
+const es: TranslationMap = {
+  // Common
+  commonCancel: 'Cancelar',
+  commonSave: 'Guardar',
+  commonBack: 'Atrás',
+  commonLoading: 'Cargando…',
+
+  // Navigation
+  navDashboard: 'Panel',
+  navInsights: 'Información',
+  navDocuments: 'Mis Documentos',
+  navAccount: 'Cuenta',
+  navProgress: 'Progreso Diario',
+  navActivityLog: 'Registro de Actividad',
+  navSleep: 'Seguimiento del Sueño',
+  navBloodPressure: 'Presión Arterial',
+  navFoodLog: 'Registro de Comidas',
+  navCharts: 'Gráficos y Métricas',
+  navSettings: 'Configuración',
+  navAskIris: 'Pregúntale a Iris',
+  navLogOut: 'Cerrar Sesión',
+  navBrandTagline: 'T2D',
+
+  // Login -- sign-in
+  loginEmail: 'Correo electrónico',
+  loginPassword: 'Contraseña',
+  loginSignIn: 'Iniciar Sesión',
+  loginForgotPassword: '¿Olvidaste tu contraseña?',
+
+  // Login -- MFA code entry
+  loginAuthCode: 'Código de autenticación',
+  loginVerifyAndSignIn: 'Verificar e Iniciar Sesión',
+  loginLostDevice: '¿Perdiste tu dispositivo? Usa un código de respaldo',
+
+  // Login -- forgot password: request a code
+  loginResetInstructions: 'Ingresa tu correo electrónico y te enviaremos un código de verificación.',
+  loginSendResetCode: 'Enviar Código de Restablecimiento',
+  loginBackToSignIn: 'Volver a Iniciar Sesión',
+
+  // Login -- forgot password: confirm with code + new password
+  loginResetSentInstructions: 'Hemos enviado un código de verificación a {email}. Ingrésalo junto con tu nueva contraseña.',
+  loginVerificationCode: 'Código de verificación',
+  loginNewPassword: 'Nueva contraseña',
+  loginConfirmNewPassword: 'Confirmar nueva contraseña',
+  loginResetPassword: 'Restablecer Contraseña',
+
+  // Login -- backup-code 2FA recovery
+  login2faOffTitle: 'La autenticación de dos factores ahora está desactivada',
+  login2faOffBody: 'Se aceptó tu código de respaldo. La autenticación de dos factores se ha desactivado para esta cuenta para que puedas iniciar sesión solo con tu contraseña. Vuelve a configurarla tan pronto como ingreses.',
+  loginSignInAgain: 'Iniciar Sesión de Nuevo',
+  loginUseBackupCode: 'Usar un código de respaldo',
+  loginBackupCodeWarning: 'Usar un código de respaldo desactiva la autenticación de dos factores de tu cuenta por completo -- después iniciarás sesión solo con tu contraseña, y deberías volver a configurar 2FA de inmediato.',
+  loginBackupCode: 'Código de respaldo',
+  loginRecoverAccount: 'Recuperar Cuenta',
+  loginCancel: 'Cancelar',
+
+  // Login -- taglines
+  loginTaglineMfa: 'Ingresa el código de 6 dígitos de tu aplicación de autenticación.',
+  loginTaglineReset: 'Restablece tu contraseña',
+  loginTaglineSignIn: 'Inicia sesión para seguir administrando tu salud.',
+
+  // Login -- validation / API error fallbacks
+  loginEnterEmailPassword: 'Ingresa tu correo electrónico y contraseña.',
+  loginCouldNotSignIn: 'No se pudo iniciar sesión. Inténtalo de nuevo.',
+  loginCodeDidntMatch: 'Ese código no coincide. Inténtalo de nuevo.',
+  loginCouldNotSendResetCode: 'No se pudo enviar un código de restablecimiento. Verifica el correo electrónico e inténtalo de nuevo.',
+  loginPasswordsDontMatch: 'Esas contraseñas no coinciden.',
+  loginPasswordResetSuccess: 'Tu contraseña ha sido restablecida. Inicia sesión a continuación.',
+  loginCouldNotResetPassword: 'No se pudo restablecer la contraseña. Verifica el código e inténtalo de nuevo.',
+  loginEnterBackupCode: 'Ingresa uno de tus códigos de respaldo.',
+  loginBackupCodeNotAccepted: 'Ese código de respaldo no fue aceptado.',
+
+  // Settings -- Appearance / Display
+  settingsAppearance: 'Apariencia',
+  settingsChooseTheme: 'Elige un tema de color',
+  settingsDisplaySettings: 'Configuración de Pantalla',
+  settingsTextSize: 'Tamaño de Texto',
+  settingsChooseTextSize: 'Elige qué tan grande aparece el texto en toda la aplicación',
+  settingsSizeSmall: 'Pequeño',
+  settingsSizeMedium: 'Mediano',
+  settingsSizeLarge: 'Grande',
+
+  // Settings -- Notifications
+  settingsNotifications: 'Notificaciones',
+  settingsPushThisDevice: 'Notificaciones Push (Este Dispositivo)',
+  settingsPushDescription: 'Registra este teléfono para recibir alertas push sobre cosas como lecturas críticas de glucosa y nuevos mensajes de tu equipo de atención. Las notificaciones por correo a continuación cubren otra actividad de la cuenta.',
+  settingsAlwaysOn: 'Siempre activo',
+  settingsPush: 'Push',
+  settingsEmail: 'Correo',
+
+  // Settings -- Ask Iris
+  settingsAskIris: 'Pregúntale a Iris',
+  settingsTodaysChats: 'Chats de Hoy con Iris',
+  settingsMessagesUsedToday: '{used} de {cap} mensajes usados hoy',
+  settingsShareSummaries: 'Compartir Resúmenes de Iris con Mi Médico',
+  settingsShareSummariesDescription: 'Desactivado de forma predeterminada -- tus conversaciones con Iris permanecen privadas a menos que actives esto',
+  settingsVoiceChatPauseLength: 'Duración de Pausa del Chat de Voz',
+  settingsVoiceChatPauseDescription: 'Cuánto tiempo espera Iris después de que dejas de hablar antes de responder',
+
+  // Settings -- General
+  settingsGeneral: 'General',
+  settingsLanguage: 'Idioma',
+  settingsLanguageDescription: 'Cambia el idioma que usan Iris, Información y los correos, y también las propias pantallas de la aplicación',
+  settingsEnglish: 'English',
+  settingsSpanish: 'Español',
+
+  // Settings -- per-category notification preferences
+  notifCriticalLabel: 'Alertas Críticas de Salud',
+  notifCriticalDesc: 'Lecturas de glucosa peligrosamente bajas/altas, tendencias sostenidas. Push siempre está activo; el correo es opcional.',
+  notifSecurityLabel: 'Seguridad de la Cuenta',
+  notifSecurityDesc: 'Cambios de contraseña, 2FA activado/desactivado, inicio de sesión en un nuevo dispositivo',
+  notifActivityLabel: 'Actividad de la Cuenta',
+  notifActivityDesc: 'Dispositivo emparejado, contacto de emergencia actualizado',
+  notifCareTeamLabel: 'Equipo de Atención',
+  notifCareTeamDesc: 'Invitaciones de médicos, conexiones y cambios de acceso',
+  notifCareTeamMsgLabel: 'Mensajes del Equipo de Atención',
+  notifCareTeamMsgDesc: 'Un mensaje de tu médico',
+  notifSyncLabel: 'Recordatorios de Sincronización del Reloj',
+  notifSyncDesc: 'Avisos para abrir la aplicación antes de perder datos del reloj sin sincronizar',
+  notifMissedLabel: 'Recordatorios de Registro Faltante',
+  notifMissedDesc: 'No has registrado glucosa, comida, o alcanzado tu meta de pasos hoy',
+  notifDigestLabel: 'Resumen Semanal de Salud',
+  notifDigestDesc: 'Tu resumen de 7 días de glucosa/pasos/comidas/sueño',
+  notifA1cLabel: 'Recordatorio de A1C',
+  notifA1cDesc: 'Han pasado más de 90 días desde tu última A1C registrada',
+  notifInsightsLabel: 'Información Diaria',
+  notifInsightsDesc: 'El comentario diario de Iris sobre tu actividad, sueño y comida registrados',
+  notifMilestonesLabel: 'Hitos de Pasos y Actividad',
+  notifMilestonesDesc: 'Alcanzar una meta de pasos, una insignia de racha',
+};
+
+export const translations: Record<Language, TranslationMap> = { en, es };
+
+export function getTranslation(language: Language, key: string, params?: Record<string, string>): string {
+  let text = translations[language]?.[key] || translations.en[key] || key;
+  if (params) {
+    Object.entries(params).forEach(([k, v]) => {
+      text = text.replace(`{${k}}`, v);
+    });
+  }
+  return text;
+}

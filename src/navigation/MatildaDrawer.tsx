@@ -51,6 +51,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
 import { Spacing, CardShadowStrong, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from '../components/scaled-text';
 
 const Drawer = createDrawerNavigator();
@@ -68,6 +69,24 @@ const MENU_ITEMS = [
   { name: 'Charts', label: 'Charts & Metrics', icon: LineChart, component: ChartsScreen },
   { name: 'Settings', label: 'Settings', icon: Settings, component: SettingsScreen },
 ];
+
+// Translation key per nav item's name -- MENU_ITEMS itself stays a
+// plain module-level array (icons/components/showBadge never change
+// with language), looked up at render time for both the drawer row
+// label and the screen's own header title.
+const NAV_KEYS: Record<string, string> = {
+  Dashboard: 'navDashboard',
+  Insights: 'navInsights',
+  Documents: 'navDocuments',
+  Account: 'navAccount',
+  Progress: 'navProgress',
+  ActivityLog: 'navActivityLog',
+  Sleep: 'navSleep',
+  BloodPressure: 'navBloodPressure',
+  FoodLog: 'navFoodLog',
+  Charts: 'navCharts',
+  Settings: 'navSettings',
+};
 
 interface InsightsUnread { success: boolean; data: number }
 
@@ -135,6 +154,7 @@ function HeaderMenuButton() {
 
 function CustomDrawerContent({ navigation, state }: any) {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
   const { signOut } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const activeRouteName = state.routeNames[state.index];
@@ -152,7 +172,7 @@ function CustomDrawerContent({ navigation, state }: any) {
           <Image source={require('../assets/matilda-logo.png')} style={styles.brandLogo} resizeMode="contain" />
           <View style={styles.brandText}>
             <Text style={[styles.brandName, { color: colors.text }]}>MATILDA</Text>
-            <Text style={[styles.brandModule, { color: colors.accent }]}>T2D</Text>
+            <Text style={[styles.brandModule, { color: colors.accent }]}>{t('navBrandTagline')}</Text>
           </View>
         </View>
 
@@ -172,7 +192,7 @@ function CustomDrawerContent({ navigation, state }: any) {
             resizeMode="cover"
           />
           <Text style={[styles.featuredLabel, { color: activeRouteName === 'AskIris' ? '#06161d' : colors.text }]}>
-            Ask Iris
+            {t('navAskIris')}
           </Text>
         </Pressable>
 
@@ -188,7 +208,7 @@ function CustomDrawerContent({ navigation, state }: any) {
                 onPress={() => navigation.navigate(item.name)}
               >
                 <Icon size={20} color={isActive ? '#06161d' : colors.textSecondary} />
-                <Text style={[styles.navLabel, { color: isActive ? '#06161d' : colors.text }]}>{item.label}</Text>
+                <Text style={[styles.navLabel, { color: isActive ? '#06161d' : colors.text }]}>{t(NAV_KEYS[item.name])}</Text>
                 {item.showBadge && unreadCount > 0 && (
                   <View style={styles.badge}>
                     <Text style={styles.badgeText}>{unreadCount}</Text>
@@ -202,7 +222,7 @@ function CustomDrawerContent({ navigation, state }: any) {
         <View style={[styles.footer, { borderTopColor: colors.backgroundSelected }]}>
           <Pressable style={styles.navItem} onPress={signOut}>
             <LogOut size={20} color={colors.textSecondary} />
-            <Text style={[styles.navLabel, { color: colors.text }]}>Log Out</Text>
+            <Text style={[styles.navLabel, { color: colors.text }]}>{t('navLogOut')}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -241,6 +261,7 @@ const navigationRef = createNavigationContainerRef<any>();
 export default function MatildaDrawer() {
   const navTheme = useMatildaNavTheme();
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   // 2026-12-16, Darren's live follow-up (after the earlier marginTop/
   // marginBottom nudge on HeaderMenuButton itself): still too close to
@@ -303,9 +324,9 @@ export default function MatildaDrawer() {
           }}
         >
           {MENU_ITEMS.map((item) => (
-            <Drawer.Screen key={item.name} name={item.name} component={item.component} options={{ title: item.label }} />
+            <Drawer.Screen key={item.name} name={item.name} component={item.component} options={{ title: t(NAV_KEYS[item.name]) }} />
           ))}
-          <Drawer.Screen name="AskIris" component={AskIrisScreen} options={{ title: 'Ask Iris' }} />
+          <Drawer.Screen name="AskIris" component={AskIrisScreen} options={{ title: t('navAskIris') }} />
         </Drawer.Navigator>
       </NavigationContainer>
 

@@ -7,6 +7,7 @@ import MatildaDrawer from '@/navigation/MatildaDrawer';
 import LoginScreen from '@/components/login-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { WatchSyncProvider } from '@/context/WatchSyncContext';
+import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider as MatildaThemeProvider, useAppTheme } from '@/context/ThemeContext';
 
 SplashScreen.preventAutoHideAsync();
@@ -53,10 +54,12 @@ export default function TabLayout() {
     <NavigationThemeProvider value={DarkTheme}>
       <AuthProvider>
         <WatchSyncProvider>
-          <MatildaThemeProvider>
-            <AnimatedSplashOverlay />
-            <Gate />
-          </MatildaThemeProvider>
+          <LanguageProvider>
+            <MatildaThemeProvider>
+              <AnimatedSplashOverlay />
+              <Gate />
+            </MatildaThemeProvider>
+          </LanguageProvider>
         </WatchSyncProvider>
       </AuthProvider>
     </NavigationThemeProvider>
