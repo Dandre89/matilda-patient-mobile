@@ -58,6 +58,7 @@ import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
 type Quality = 'Excellent' | 'Good' | 'Fair' | 'Poor';
@@ -84,6 +85,18 @@ const STAGE_COLORS: Record<'deep' | 'light' | 'rem' | 'awake', string> = {
   light: '#00bcd4',
   awake: '#fbbf24',
 };
+const STAGE_KEY: Record<'deep' | 'light' | 'rem' | 'awake', string> = {
+  deep: 'stageDeep',
+  light: 'stageLight',
+  rem: 'stageRem',
+  awake: 'stageAwake',
+};
+const QUALITY_KEY: Record<Quality, string> = {
+  Excellent: 'qualityExcellent',
+  Good: 'qualityGood',
+  Fair: 'qualityFair',
+  Poor: 'qualityPoor',
+};
 
 function todayDateString(): string {
   const now = new Date();
@@ -101,6 +114,7 @@ function formatMinutes(total: number): string {
 
 export default function SleepScreen() {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
 
   const [logs, setLogs] = useState<SleepLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -239,10 +253,10 @@ export default function SleepScreen() {
           {weeklySleepData.length > 0 && (
             <View style={[styles.weeklyCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Weekly Sleep Stages</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('slWeeklyStages')}</Text>
                 <Pressable style={styles.exportButton} onPress={exportCsv} hitSlop={8}>
                   <Download size={16} color={colors.accent} />
-                  <Text style={[styles.exportButtonText, { color: colors.accent }]}>Export CSV</Text>
+                  <Text style={[styles.exportButtonText, { color: colors.accent }]}>{t('slExportCsv')}</Text>
                 </Pressable>
               </View>
               <View style={styles.weeklyChart}>
@@ -269,7 +283,7 @@ export default function SleepScreen() {
                 {(['deep', 'light', 'rem', 'awake'] as const).map((stage) => (
                   <View key={stage} style={styles.legendItem}>
                     <View style={[styles.legendDot, { backgroundColor: STAGE_COLORS[stage] }]} />
-                    <Text style={[styles.legendText, { color: colors.textSecondary }]}>{stage}</Text>
+                    <Text style={[styles.legendText, { color: colors.textSecondary }]}>{t(STAGE_KEY[stage])}</Text>
                   </View>
                 ))}
               </View>
@@ -277,7 +291,7 @@ export default function SleepScreen() {
           )}
 
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Nightly Logs</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('slNightlyLogs')}</Text>
             <AnimatedPressable
               scaleTo={0.9}
               style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]}
@@ -288,7 +302,7 @@ export default function SleepScreen() {
           </View>
 
           {logs.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No sleep logs yet.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('slNoLogsYet')}</Text>
           ) : (
             logs.map((log) => {
               const total = log.deep + log.light + log.rem + log.awake;
@@ -315,8 +329,9 @@ export default function SleepScreen() {
                     </View>
                   </View>
                   <Text style={[styles.cardTotal, { color: colors.text }]}>
-                    {formatMinutes(total)} total {log.quality ? `· ${log.quality}` : ''}
-                    {total > 0 ? ` · ${Math.round((total / 480) * 100)}% of 8h goal` : ''}
+                    {t('slTotalPrefix', { total: formatMinutes(total) })}
+                    {log.quality ? t('slQualitySuffix', { quality: t(QUALITY_KEY[log.quality]) }) : ''}
+                    {total > 0 ? t('slGoalSuffix', { pct: String(Math.round((total / 480) * 100)) }) : ''}
                   </Text>
                   {!!log.notes && (
                     <Text style={[styles.cardNotes, { color: colors.textSecondary }]} numberOfLines={2}>{log.notes}</Text>
@@ -335,7 +350,7 @@ export default function SleepScreen() {
                       <View key={stage} style={styles.legendItem}>
                         <View style={[styles.legendDot, { backgroundColor: STAGE_COLORS[stage] }]} />
                         <Text style={[styles.legendText, { color: colors.textSecondary }]}>
-                          {stage} {formatMinutes(log[stage])}
+                          {t(STAGE_KEY[stage])} {formatMinutes(log[stage])}
                         </Text>
                       </View>
                     ))}
@@ -354,7 +369,7 @@ export default function SleepScreen() {
         >
           <ScrollView showsVerticalScrollIndicator={false} style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>{editingLog ? 'Edit Night' : 'Log a Night'}</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{editingLog ? t('slEditNight') : t('slLogANight')}</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
                 <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
@@ -362,7 +377,7 @@ export default function SleepScreen() {
 
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="YYYY-MM-DD"
+              placeholder={t('slDatePlaceholder')}
               placeholderTextColor={colors.textSecondary}
               value={form.date}
               onChangeText={(v) => setForm((f) => ({ ...f, date: v }))}
@@ -371,7 +386,7 @@ export default function SleepScreen() {
             <View style={styles.formRow}>
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Deep (min)"
+                placeholder={t('slDeepMin')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={form.deep}
@@ -379,7 +394,7 @@ export default function SleepScreen() {
               />
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Light (min)"
+                placeholder={t('slLightMin')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={form.light}
@@ -389,7 +404,7 @@ export default function SleepScreen() {
             <View style={styles.formRow}>
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="REM (min)"
+                placeholder={t('slRemMin')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={form.rem}
@@ -397,7 +412,7 @@ export default function SleepScreen() {
               />
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Awake (min)"
+                placeholder={t('slAwakeMin')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={form.awake}
@@ -412,21 +427,21 @@ export default function SleepScreen() {
                   style={[styles.chip, { backgroundColor: form.quality === q ? colors.accent : colors.backgroundElement }]}
                   onPress={() => setForm((f) => ({ ...f, quality: q }))}
                 >
-                  <Text style={{ color: form.quality === q ? '#06161d' : colors.text, fontSize: 12.5, fontWeight: '600' }}>{q}</Text>
+                  <Text style={{ color: form.quality === q ? '#06161d' : colors.text, fontSize: 12.5, fontWeight: '600' }}>{t(QUALITY_KEY[q])}</Text>
                 </Pressable>
               ))}
             </View>
 
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Notes (optional)"
+              placeholder={t('slNotesOptional')}
               placeholderTextColor={colors.textSecondary}
               value={form.notes}
               onChangeText={(v) => setForm((f) => ({ ...f, notes: v }))}
             />
 
             <Pressable style={[styles.saveButton, { backgroundColor: colors.accent }]} onPress={submit}>
-              <Text style={styles.saveButtonText}>{editingLog ? 'Save Changes' : 'Save'}</Text>
+              <Text style={styles.saveButtonText}>{editingLog ? t('slSaveChanges') : t('commonSave')}</Text>
             </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
