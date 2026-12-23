@@ -31,29 +31,30 @@ import { apiGet, apiPost } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation, localeForLanguage } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
-interface CatalogItem { key: string; label: string }
+interface CatalogItem { key: string; labelKey: string }
 interface ProgressRow { item_key: string; item_type: 'checklist' | 'subgoal'; completed: boolean }
 interface Envelope<T> { success: boolean; data: T }
 interface Meals { breakfast: unknown[]; lunch: unknown[]; dinner: unknown[]; snacks: unknown[] }
 
 const CHECKLIST_CATALOG: CatalogItem[] = [
-  { key: 'take_insulin', label: 'Take Insulin' },
-  { key: 'eat_breakfast', label: 'Eat Breakfast' },
-  { key: 'exercise_30min', label: '30 Minutes of Exercise' },
-  { key: 'drink_water', label: 'Drink 8 Glasses of Water' },
-  { key: 'check_glucose', label: 'Check Blood Glucose' },
-  { key: 'track_carbs', label: 'Track Carbohydrate Intake' },
-  { key: 'log_weight', label: 'Log Weight' },
+  { key: 'take_insulin', labelKey: 'checklistTakeInsulin' },
+  { key: 'eat_breakfast', labelKey: 'checklistEatBreakfast' },
+  { key: 'exercise_30min', labelKey: 'checklistExercise30' },
+  { key: 'drink_water', labelKey: 'checklistDrinkWater' },
+  { key: 'check_glucose', labelKey: 'checklistCheckGlucose' },
+  { key: 'track_carbs', labelKey: 'checklistTrackCarbs' },
+  { key: 'log_weight', labelKey: 'checklistLogWeight' },
 ];
 const FOOD_LOG_DERIVED_KEYS = new Set(['eat_breakfast', 'track_carbs']);
 
 const SUBGOAL_CATALOG: CatalogItem[] = [
-  { key: 'subgoal_water', label: 'Drink 8 cups of water' },
-  { key: 'subgoal_steps', label: 'Walk an extra 1,000 steps' },
-  { key: 'subgoal_wind_down', label: 'Wind down 30 minutes earlier' },
-  { key: 'subgoal_swap_meal', label: 'Swap one processed meal for a whole food option' },
+  { key: 'subgoal_water', labelKey: 'subgoalWater' },
+  { key: 'subgoal_steps', labelKey: 'subgoalSteps' },
+  { key: 'subgoal_wind_down', labelKey: 'subgoalWindDown' },
+  { key: 'subgoal_swap_meal', labelKey: 'subgoalSwapMeal' },
 ];
 
 function dateString(d: Date): string {
@@ -65,16 +66,17 @@ function dateString(d: Date): string {
 function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString();
 }
-function dateLabel(d: Date): { top: string; num: string } {
+function dateLabel(d: Date, t: (key: string) => string, locale: string): { top: string; num: string } {
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
-  const top = sameDay(d, today) ? 'Today' : sameDay(d, yesterday) ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'short' });
+  const top = sameDay(d, today) ? t('dpToday') : sameDay(d, yesterday) ? t('dpYesterday') : d.toLocaleDateString(locale, { weekday: 'short' });
   return { top, num: String(d.getDate()) };
 }
 
 export default function DailyProgressScreen() {
   const { colors } = useAppTheme();
+  const { t, language } = useTranslation();
 
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [completedMap, setCompletedMap] = useState<Record<string, boolean>>({});
@@ -198,7 +200,7 @@ export default function DailyProgressScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateStrip}>
             {dateRange.map((d, i) => {
               const active = sameDay(d, selectedDate);
-              const { top, num } = dateLabel(d);
+              const { top, num } = dateLabel(d, t, localeForLanguage(language));
               return (
                 <AnimatedPressable
                   key={i}
@@ -245,7 +247,7 @@ export default function DailyProgressScreen() {
                 percentage, a real heading, not just a thin strip. */}
             <View style={[styles.progressCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.progressCardHeader}>
-                <Text style={[styles.progressLabel, { color: colors.text }]}>Progress Toward Goals</Text>
+                <Text style={[styles.progressLabel, { color: colors.text }]}>{t('dpProgressToward')}</Text>
                 <Text style={[styles.progressPctBig, { color: colors.accent }]}>{checklistProgressPct}%</Text>
               </View>
               <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
@@ -254,7 +256,9 @@ export default function DailyProgressScreen() {
             </View>
 
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
-              {isViewingToday ? "Today's" : dateKey} Checklist ({completedChecklist} of {CHECKLIST_CATALOG.length})
+              {isViewingToday
+                ? t('dpTodaysChecklist', { done: String(completedChecklist), total: String(CHECKLIST_CATALOG.length) })
+                : t('dpDateChecklist', { date: dateKey, done: String(completedChecklist), total: String(CHECKLIST_CATALOG.length) })}
             </Text>
             {CHECKLIST_CATALOG.map((item) => {
               const derived = FOOD_LOG_DERIVED_KEYS.has(item.key);
@@ -280,11 +284,11 @@ export default function DailyProgressScreen() {
                   <View style={[styles.checkbox, checked && { backgroundColor: colors.accent, borderColor: colors.accent }, !checked && { borderColor: colors.accentDim, borderWidth: 2 }]}>
                     {checked && <Check size={16} color="#06161d" />}
                   </View>
-                  <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{item.label}</Text>
+                  <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{t(item.labelKey)}</Text>
                   {derived && (
                     <View style={styles.derivedTagRow}>
                       <UtensilsCrossed size={13} color={colors.textSecondary} />
-                      <Text style={[styles.derivedTag, { color: colors.textSecondary }]}>Auto, from Food Log</Text>
+                      <Text style={[styles.derivedTag, { color: colors.textSecondary }]}>{t('dpAutoFromFoodLog')}</Text>
                     </View>
                   )}
                 </AnimatedPressable>
@@ -292,7 +296,7 @@ export default function DailyProgressScreen() {
             })}
 
             <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>
-              Sub-Goals ({completedSubgoals} of {SUBGOAL_CATALOG.length})
+              {t('dpSubGoals', { done: String(completedSubgoals), total: String(SUBGOAL_CATALOG.length) })}
             </Text>
             {SUBGOAL_CATALOG.map((item) => {
               const checked = !!completedMap[item.key];
@@ -306,7 +310,7 @@ export default function DailyProgressScreen() {
                   <View style={[styles.checkbox, checked && { backgroundColor: colors.accent, borderColor: colors.accent }, !checked && { borderColor: colors.accentDim, borderWidth: 2 }]}>
                     {checked && <Check size={16} color="#06161d" />}
                   </View>
-                  <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{item.label}</Text>
+                  <Text style={[styles.itemLabel, { color: colors.text }, checked && styles.itemLabelDone]}>{t(item.labelKey)}</Text>
                 </AnimatedPressable>
               );
             })}

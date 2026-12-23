@@ -220,6 +220,26 @@ const en: TranslationMap = {
   timeMinutesAgo: '{n}m ago',
   timeHoursAgo: '{n}h ago',
   timeDaysAgo: '{n}d ago',
+
+  // Daily Progress
+  dpToday: 'Today',
+  dpYesterday: 'Yesterday',
+  dpProgressToward: 'Progress Toward Goals',
+  dpTodaysChecklist: "Today's Checklist ({done} of {total})",
+  dpDateChecklist: '{date} Checklist ({done} of {total})',
+  dpSubGoals: 'Sub-Goals ({done} of {total})',
+  dpAutoFromFoodLog: 'Auto, from Food Log',
+  checklistTakeInsulin: 'Take Insulin',
+  checklistEatBreakfast: 'Eat Breakfast',
+  checklistExercise30: '30 Minutes of Exercise',
+  checklistDrinkWater: 'Drink 8 Glasses of Water',
+  checklistCheckGlucose: 'Check Blood Glucose',
+  checklistTrackCarbs: 'Track Carbohydrate Intake',
+  checklistLogWeight: 'Log Weight',
+  subgoalWater: 'Drink 8 cups of water',
+  subgoalSteps: 'Walk an extra 1,000 steps',
+  subgoalWindDown: 'Wind down 30 minutes earlier',
+  subgoalSwapMeal: 'Swap one processed meal for a whole food option',
 };
 
 const es: TranslationMap = {
@@ -408,6 +428,26 @@ const es: TranslationMap = {
   timeMinutesAgo: 'hace {n}m',
   timeHoursAgo: 'hace {n}h',
   timeDaysAgo: 'hace {n}d',
+
+  // Daily Progress
+  dpToday: 'Hoy',
+  dpYesterday: 'Ayer',
+  dpProgressToward: 'Progreso Hacia las Metas',
+  dpTodaysChecklist: 'Lista de Hoy ({done} de {total})',
+  dpDateChecklist: 'Lista de {date} ({done} de {total})',
+  dpSubGoals: 'Submetas ({done} de {total})',
+  dpAutoFromFoodLog: 'Automático, del Registro de Comidas',
+  checklistTakeInsulin: 'Tomar Insulina',
+  checklistEatBreakfast: 'Desayunar',
+  checklistExercise30: '30 Minutos de Ejercicio',
+  checklistDrinkWater: 'Beber 8 Vasos de Agua',
+  checklistCheckGlucose: 'Revisar Glucosa en Sangre',
+  checklistTrackCarbs: 'Registrar Carbohidratos',
+  checklistLogWeight: 'Registrar Peso',
+  subgoalWater: 'Beber 8 tazas de agua',
+  subgoalSteps: 'Caminar 1,000 pasos adicionales',
+  subgoalWindDown: 'Relajarte 30 minutos antes',
+  subgoalSwapMeal: 'Cambiar una comida procesada por una opción integral',
 };
 
 export const translations: Record<Language, TranslationMap> = { en, es };
