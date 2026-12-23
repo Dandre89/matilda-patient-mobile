@@ -64,6 +64,7 @@ import { Spacing, CardShadow, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { Text } from './scaled-text';
 import TrendLineChart from './trend-line-chart';
+import { useTranslation, localeForLanguage } from '../context/LanguageContext';
 
 interface GlucoseReading { value: number; date: string; time: string; type?: 'fasting' | 'postMeal' }
 interface LatestWeight { weight: number; change: number | null }
@@ -73,12 +74,12 @@ interface DaySummary { avg: number | null; latest: number | null; hasReadings: b
 // duplicated here rather than shared, same as that screen's own
 // "ported verbatim" convention, so the BP card's category text
 // matches web's classifyBloodPressure exactly.
-function classifyBp(systolic: number, diastolic: number) {
-  if (systolic > 180 || diastolic > 120) return { label: 'Hypertensive Crisis', color: '#f44336' };
-  if (systolic >= 140 || diastolic >= 90) return { label: 'High (Stage 2)', color: '#f44336' };
-  if (systolic >= 130 || diastolic >= 80) return { label: 'High (Stage 1)', color: '#ff9800' };
-  if (systolic >= 120) return { label: 'Elevated', color: '#ff9800' };
-  return { label: 'Normal', color: '#4caf50' };
+function classifyBp(systolic: number, diastolic: number, t: (key: string) => string) {
+  if (systolic > 180 || diastolic > 120) return { label: t('bpCrisis'), color: '#f44336' };
+  if (systolic >= 140 || diastolic >= 90) return { label: t('bpHighStage2'), color: '#f44336' };
+  if (systolic >= 130 || diastolic >= 80) return { label: t('bpHighStage1'), color: '#ff9800' };
+  if (systolic >= 120) return { label: t('bpElevated'), color: '#ff9800' };
+  return { label: t('bpNormal'), color: '#4caf50' };
 }
 interface WeightLog { id: number; date: string; weight: number }
 interface A1cLog { id: number; date: string; value: number }
@@ -87,13 +88,13 @@ interface BpLog { id: number; measured_at: string; systolic: number; diastolic: 
 interface DayAvg { date: string; avg: number; min: number; max: number }
 interface Envelope<T> { success: boolean; data: T }
 
-const RANGES: { id: 7 | 30 | 90; label: string }[] = [
-  { id: 7, label: 'Week' },
-  { id: 30, label: 'Month' },
-  { id: 90, label: 'Quarter' },
+const RANGES: { id: 7 | 30 | 90; labelKey: string }[] = [
+  { id: 7, labelKey: 'chartsWeek' },
+  { id: 30, labelKey: 'chartsMonth' },
+  { id: 90, labelKey: 'chartsQuarter' },
 ];
 
-function shortDate(dateStr: string): string {
+function shortDate(dateStr: string, locale: string): string {
   // FIXED 2026-12-16 (Darren's live report: "Invalid Date" under the
   // Sleep and Weight trend charts, same screen this function backs for
   // ALL 7 metrics -- glucose/weight/A1C/sleep/heart-rate/SpO2/stress all
@@ -108,7 +109,7 @@ function shortDate(dateStr: string): string {
   // handles both shapes: only appends the time component for a genuine
   // bare date, parses an already-complete ISO string directly.
   const d = dateStr.includes('T') ? new Date(dateStr) : new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 function todayDateString(): string {
   const now = new Date();
@@ -118,6 +119,8 @@ function todayDateString(): string {
 export default function ChartsScreen() {
   const { colors } = useAppTheme();
   const navigation = useNavigation<any>();
+  const { t, language } = useTranslation();
+  const locale = localeForLanguage(language);
 
   const [days, setDays] = useState<7 | 30 | 90>(7);
   const [glucose, setGlucose] = useState<GlucoseReading[]>([]);
@@ -302,16 +305,16 @@ export default function ChartsScreen() {
     }
   };
 
-  const glucosePoints = useMemo(() => glucose.map((r) => ({ label: shortDate(r.date), value: r.value })), [glucose]);
-  const weightPoints = useMemo(() => weight.map((w) => ({ label: shortDate(w.date), value: w.weight })), [weight]);
-  const a1cPoints = useMemo(() => a1c.map((r) => ({ label: shortDate(r.date), value: r.value })), [a1c]);
+  const glucosePoints = useMemo(() => glucose.map((r) => ({ label: shortDate(r.date, locale), value: r.value })), [glucose, locale]);
+  const weightPoints = useMemo(() => weight.map((w) => ({ label: shortDate(w.date, locale), value: w.weight })), [weight, locale]);
+  const a1cPoints = useMemo(() => a1c.map((r) => ({ label: shortDate(r.date, locale), value: r.value })), [a1c, locale]);
   const sleepPoints = useMemo(
-    () => sleep.map((s) => ({ label: shortDate(s.date), value: Number(((s.deep + s.light + s.rem) / 60).toFixed(1)) })),
-    [sleep],
+    () => sleep.map((s) => ({ label: shortDate(s.date, locale), value: Number(((s.deep + s.light + s.rem) / 60).toFixed(1)) })),
+    [sleep, locale],
   );
-  const hrPoints = useMemo(() => heartRate.map((r) => ({ label: shortDate(r.date), value: r.avg })), [heartRate]);
-  const spo2Points = useMemo(() => spo2.map((r) => ({ label: shortDate(r.date), value: r.avg })), [spo2]);
-  const stressPoints = useMemo(() => stress.map((r) => ({ label: shortDate(r.date), value: r.avg })), [stress]);
+  const hrPoints = useMemo(() => heartRate.map((r) => ({ label: shortDate(r.date, locale), value: r.avg })), [heartRate, locale]);
+  const spo2Points = useMemo(() => spo2.map((r) => ({ label: shortDate(r.date, locale), value: r.avg })), [spo2, locale]);
+  const stressPoints = useMemo(() => stress.map((r) => ({ label: shortDate(r.date, locale), value: r.avg })), [stress, locale]);
 
   const latestBp = bp[0];
 
@@ -331,7 +334,7 @@ export default function ChartsScreen() {
     ? loggedSleepHours.reduce((s, p) => s + p.value, 0) / loggedSleepHours.length
     : null;
   const latestHeartRate = heartRate.length > 0 ? heartRate[heartRate.length - 1].avg : null;
-  const bpCategory = latestBp ? classifyBp(latestBp.systolic, latestBp.diastolic) : null;
+  const bpCategory = latestBp ? classifyBp(latestBp.systolic, latestBp.diastolic, t) : null;
 
   // Daily fasting/post-meal averages + a 130 target, backing the real
   // grouped-bar Blood Glucose chart below -- same shape as web's own
@@ -354,8 +357,8 @@ export default function ChartsScreen() {
     return Array.from(byDate.entries())
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .slice(-14)
-      .map(([date, v]) => ({ label: shortDate(date), fasting: avg(v.fasting), postMeal: avg(v.postMeal) }));
-  }, [glucose]);
+      .map(([date, v]) => ({ label: shortDate(date, locale), fasting: avg(v.fasting), postMeal: avg(v.postMeal) }));
+  }, [glucose, locale]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -367,7 +370,7 @@ export default function ChartsScreen() {
               style={[styles.rangeChip, { backgroundColor: days === r.id ? colors.accent : colors.backgroundElement }]}
               onPress={() => setDays(r.id)}
             >
-              <Text style={{ color: days === r.id ? '#06161d' : colors.text, fontSize: 13, fontWeight: '600' }}>{r.label}</Text>
+              <Text style={{ color: days === r.id ? '#06161d' : colors.text, fontSize: 13, fontWeight: '600' }}>{t(r.labelKey)}</Text>
             </Pressable>
           ))}
         </View>
@@ -379,11 +382,11 @@ export default function ChartsScreen() {
             <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.cardHeaderRow}>
                 <View style={[styles.cardIconBadge, { backgroundColor: 'rgba(244,67,54,0.12)' }]}><Droplet size={20} color="#f44336" /></View>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>Blood Glucose</Text>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>{t('chartsBloodGlucose')}</Text>
               </View>
               <Text style={[styles.headlineValue, { color: colors.text }]}>
                 {avgGlucoseToday != null ? `${avgGlucoseToday} mg/dL` : '--'}
-                <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {avgGlucoseToday != null ? "today's avg" : 'No readings today'}</Text>
+                <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {avgGlucoseToday != null ? t('chartsTodaysAvg') : t('chartsNoReadingsToday')}</Text>
               </Text>
               <View style={styles.quickLogRow}>
                 <TextInput
@@ -396,31 +399,31 @@ export default function ChartsScreen() {
                 />
                 <Pressable
                   style={[styles.typeToggle, { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected }]}
-                  onPress={() => setGlucoseType((t) => (t === 'fasting' ? 'postMeal' : 'fasting'))}
+                  onPress={() => setGlucoseType((gt) => (gt === 'fasting' ? 'postMeal' : 'fasting'))}
                 >
-                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{glucoseType === 'fasting' ? 'Fasting' : 'Post-Meal'}</Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{glucoseType === 'fasting' ? t('chartsFasting') : t('chartsPostMeal')}</Text>
                 </Pressable>
                 <SaveButton colors={colors} saving={saving === 'glucose'} disabled={!glucoseInput} onPress={logGlucose} />
               </View>
               {glucoseDaily.length > 0 ? (
                 <GlucoseBarChart data={glucoseDaily} colors={colors} />
               ) : (
-                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No glucose readings in this range.</Text>
+                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('chartsNoGlucoseRange')}</Text>
               )}
             </View>
 
             <MetricBlock
               colors={colors}
               icon={<Activity size={20} color="#9c27b0" />}
-              title="A1C"
+              title={t('chartsA1C')}
               color="#9c27b0"
               points={a1cPoints}
               unit="%"
-              emptyText="No A1C logged yet."
+              emptyText={t('chartsNoA1cLogged')}
               headline={
                 <Text style={[styles.headlineValue, { color: colors.text }]}>
                   {latestA1c != null ? `${latestA1c.toFixed(1)}%` : '--'}
-                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {latestA1c != null ? 'latest' : 'No A1C logged yet'}</Text>
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {latestA1c != null ? t('chartsLatest') : t('chartsNoA1cLogged')}</Text>
                 </Text>
               }
               quickLog={
@@ -443,7 +446,7 @@ export default function ChartsScreen() {
                 <View style={[styles.cardIconBadge, { backgroundColor: 'rgba(233, 30, 99, 0.12)' }]}>
                   <Heart size={20} color="#e91e63" />
                 </View>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>Blood Pressure</Text>
+                <Text style={[styles.cardTitle, { color: colors.text }]}>{t('chartsBloodPressure')}</Text>
               </View>
               {latestBp && bpCategory ? (
                 <>
@@ -453,10 +456,10 @@ export default function ChartsScreen() {
                   <Text style={[styles.headlineSub, { color: bpCategory.color }]}>{bpCategory.label}</Text>
                 </>
               ) : (
-                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No blood pressure logged yet.</Text>
+                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('chartsNoBpLogged')}</Text>
               )}
               <Pressable style={styles.bpLink} onPress={() => navigation.navigate('BloodPressure')}>
-                <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>View full history & log a reading</Text>
+                <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>{t('chartsViewFullHistory')}</Text>
                 <ChevronRight size={17} color={colors.accent} />
               </Pressable>
             </View>
@@ -464,22 +467,22 @@ export default function ChartsScreen() {
             <MetricBlock
               colors={colors}
               icon={<Moon size={20} color="#00bcd4" />}
-              title="Sleep"
+              title={t('chartsSleep')}
               color="#00bcd4"
               points={sleepPoints}
               unit="h"
-              emptyText="No sleep logged in this range."
+              emptyText={t('chartsNoSleepRange')}
               headline={
                 <Text style={[styles.headlineValue, { color: colors.text }]}>
                   {avgSleepHours != null ? `${Math.floor(avgSleepHours)}h ${Math.round((avgSleepHours % 1) * 60)}m` : '--'}
-                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {avgSleepHours != null ? 'avg over range' : 'No sleep logged yet'}</Text>
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {avgSleepHours != null ? t('chartsAvgOverRange') : t('chartsNoSleepLogged')}</Text>
                 </Text>
               }
               quickLog={
                 <View style={styles.quickLogRow}>
                   <TextInput
                     style={[styles.quickLogInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
-                    placeholder="Hours slept"
+                    placeholder={t('chartsHoursSlept')}
                     placeholderTextColor={colors.textSecondary}
                     keyboardType="decimal-pad"
                     value={sleepInput}
@@ -493,19 +496,19 @@ export default function ChartsScreen() {
             <MetricBlock
               colors={colors}
               icon={<Scale size={20} color="#ff9800" />}
-              title="Weight"
+              title={t('chartsWeight')}
               color="#ff9800"
               points={weightPoints}
               unit="lbs"
-              emptyText="No weight logged in this range."
+              emptyText={t('chartsNoWeightRange')}
               headline={
                 <Text style={[styles.headlineValue, { color: colors.text }]}>
                   {latestWeightData ? `${latestWeightData.weight} lbs` : '--'}
                   <Text style={[styles.headlineSub, { color: colors.textSecondary }]}>
                     {' '}
                     {latestWeightData?.change != null
-                      ? `${latestWeightData.change > 0 ? '+' : ''}${latestWeightData.change} lbs since last entry`
-                      : latestWeightData ? 'First entry logged' : 'No weight logged yet'}
+                      ? t('chartsLbsSinceLast', { change: `${latestWeightData.change > 0 ? '+' : ''}${latestWeightData.change}` })
+                      : latestWeightData ? t('chartsFirstEntryLogged') : t('chartsNoWeightLogged')}
                   </Text>
                 </Text>
               }
@@ -527,15 +530,15 @@ export default function ChartsScreen() {
             <MetricBlock
               colors={colors}
               icon={<Heart size={20} color="#e91e63" />}
-              title="Heart Rate"
+              title={t('chartsHeartRate')}
               color="#e91e63"
               points={hrPoints}
               unit="bpm"
-              emptyText="No heart rate data in this range."
+              emptyText={t('chartsNoHrRange')}
               headline={
                 <Text style={[styles.headlineValue, { color: colors.text }]}>
                   {latestHeartRate != null ? `${latestHeartRate} bpm` : '--'}
-                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {latestHeartRate != null ? 'avg over range' : 'No heart rate logged yet'}</Text>
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {latestHeartRate != null ? t('chartsAvgOverRange') : t('chartsNoHrLogged')}</Text>
                 </Text>
               }
               quickLog={
@@ -556,15 +559,15 @@ export default function ChartsScreen() {
             <MetricBlock
               colors={colors}
               icon={<Wind size={20} color="#00bcd4" />}
-              title="SpO2 (Blood Oxygen)"
+              title={t('chartsSpo2')}
               color="#00bcd4"
               points={spo2Points}
               unit="%"
-              emptyText="No SpO2 data in this range."
+              emptyText={t('chartsNoSpo2Range')}
               headline={
                 <Text style={[styles.headlineValue, { color: colors.text }]}>
                   {spo2Today?.hasReadings ? `${spo2Today.latest}%` : '--'}
-                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {spo2Today?.hasReadings ? "today's latest" : 'No SpO2 logged yet'}</Text>
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {spo2Today?.hasReadings ? t('chartsTodaysLatest') : t('chartsNoSpo2Logged')}</Text>
                 </Text>
               }
               quickLog={
@@ -585,14 +588,14 @@ export default function ChartsScreen() {
             <MetricBlock
               colors={colors}
               icon={<Brain size={20} color="#795548" />}
-              title="Stress"
+              title={t('chartsStress')}
               color="#795548"
               points={stressPoints}
-              emptyText="No stress data in this range."
+              emptyText={t('chartsNoStressRange')}
               headline={
                 <Text style={[styles.headlineValue, { color: colors.text }]}>
                   {stressToday?.hasReadings ? String(stressToday.latest) : '--'}
-                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {stressToday?.hasReadings ? "today's latest" : 'No stress logged yet'}</Text>
+                  <Text style={[styles.headlineSub, { color: colors.textSecondary }]}> {stressToday?.hasReadings ? t('chartsTodaysLatest') : t('chartsNoStressLogged')}</Text>
                 </Text>
               }
               quickLog={
@@ -617,9 +620,10 @@ export default function ChartsScreen() {
 }
 
 function SaveButton({ colors, saving, disabled, onPress }: { colors: ThemePalette; saving: boolean; disabled: boolean; onPress: () => void }) {
+  const { t } = useTranslation();
   return (
     <Pressable style={[styles.saveChip, { backgroundColor: colors.accent }, disabled && styles.saveChipDisabled]} onPress={onPress} disabled={disabled || saving}>
-      {saving ? <ActivityIndicator size="small" color="#06161d" /> : <Text style={styles.saveChipText}>Save</Text>}
+      {saving ? <ActivityIndicator size="small" color="#06161d" /> : <Text style={styles.saveChipText}>{t('chartsSave')}</Text>}
     </Pressable>
   );
 }
@@ -683,6 +687,7 @@ function GlucoseBarChart({
   data: { label: string; fasting: number; postMeal: number }[];
   colors: ThemePalette;
 }) {
+  const { t } = useTranslation();
   if (data.length === 0) return null;
   const width = 320;
   const height = 150;
@@ -701,7 +706,7 @@ function GlucoseBarChart({
     <View>
       <Svg width="100%" height={height + 16} viewBox={`0 0 ${width} ${height + 16}`}>
         <SvgLine x1={0} y1={targetY} x2={width} y2={targetY} stroke="#10b981" strokeWidth={1} strokeDasharray="4,3" />
-        <SvgText x={width - 2} y={targetY - 4} fontSize="8" fill="#10b981" textAnchor="end">Target 130</SvgText>
+        <SvgText x={width - 2} y={targetY - 4} fontSize="8" fill="#10b981" textAnchor="end">{t('chartsTarget130')}</SvgText>
         {data.map((d, i) => {
           const cx = i * colWidth + colWidth / 2;
           return (
@@ -720,9 +725,9 @@ function GlucoseBarChart({
         })}
       </Svg>
       <View style={styles.glucoseLegend}>
-        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#f44336' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>Fasting</Text></View>
-        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#00bcd4' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>Post-Meal</Text></View>
-        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#10b981' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>Target</Text></View>
+        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#f44336' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>{t('chartsFasting')}</Text></View>
+        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#00bcd4' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>{t('chartsPostMeal')}</Text></View>
+        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#10b981' }]} /><Text style={[styles.legendText, { color: colors.textSecondary }]}>{t('chartsTarget')}</Text></View>
       </View>
     </View>
   );
