@@ -109,6 +109,7 @@ import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 import { FOOD_DATABASE, searchFoods, FoodItem as DbFoodItem } from '../data/foodDatabase';
 
@@ -141,11 +142,11 @@ interface CustomFood {
   fiber?: number;
 }
 
-const MEALS: { id: MealType; label: string; emoji: string }[] = [
-  { id: 'breakfast', label: 'Breakfast', emoji: '🍳' },
-  { id: 'lunch', label: 'Lunch', emoji: '🥗' },
-  { id: 'dinner', label: 'Dinner', emoji: '🍽️' },
-  { id: 'snacks', label: 'Snacks', emoji: '🍎' },
+const MEALS: { id: MealType; labelKey: string; emoji: string }[] = [
+  { id: 'breakfast', labelKey: 'mealBreakfast', emoji: '🍳' },
+  { id: 'lunch', labelKey: 'mealLunch', emoji: '🥗' },
+  { id: 'dinner', labelKey: 'mealDinner', emoji: '🍽️' },
+  { id: 'snacks', labelKey: 'mealSnacks', emoji: '🍎' },
 ];
 
 const DAILY_TARGETS = { calories: 2000, carbs: 250, protein: 150, fat: 65, fiber: 30 };
@@ -184,6 +185,7 @@ function buildArc(start: number, end: number): string {
 
 export default function FoodLogScreen() {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
 
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const today = formatDateStr(currentDate);
@@ -296,7 +298,7 @@ export default function FoodLogScreen() {
         // -- previously silent here, so a failed save left the UI
         // showing an entry that was never actually persisted.
         setMeals(previous);
-        setSaveError("Couldn't save your food log. Check your connection and try again.");
+        setSaveError(t('flCouldNotSave'));
       } finally {
         setIsSaving(false);
       }
@@ -474,7 +476,7 @@ export default function FoodLogScreen() {
     );
   }
 
-  const mealLabel = activeMeal ? MEALS.find((m) => m.id === activeMeal)?.label : '';
+  const mealLabel = activeMeal ? t(MEALS.find((m) => m.id === activeMeal)?.labelKey ?? 'mealBreakfast') : '';
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -487,7 +489,7 @@ export default function FoodLogScreen() {
               <ChevronLeft size={22} color={colors.text} />
             </AnimatedPressable>
             <Text style={[styles.dateLabel, { color: colors.text }]}>
-              {isToday ? 'Today, ' : ''}
+              {isToday ? t('alTodayPrefix') : ''}
               {currentDate.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
             </Text>
             <AnimatedPressable scaleTo={0.9} onPress={() => changeDate(1)} hitSlop={8} disabled={isToday} style={[styles.navArrow, isToday && { opacity: 0.3 }]}>
@@ -507,15 +509,15 @@ export default function FoodLogScreen() {
 
           <View style={[styles.totalsCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <View style={styles.calorieRow}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Daily Summary</Text>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('flDailySummary')}</Text>
               <Text style={[styles.calorieBadge, { color: colors.accent, backgroundColor: `${colors.accent}1a` }]}>
-                {Math.round(totals.calories)} / {DAILY_TARGETS.calories} kcal
+                {t('flKcalBadge', { used: String(Math.round(totals.calories)), target: String(DAILY_TARGETS.calories) })}
               </Text>
             </View>
-            <MacroBar label="Protein" color="#60a5fa" value={totals.protein} target={DAILY_TARGETS.protein} colors={colors} />
-            <MacroBar label="Carbs" color="#34d399" value={totals.carbs} target={DAILY_TARGETS.carbs} colors={colors} />
-            <MacroBar label="Fat" color="#fbbf24" value={totals.fat} target={DAILY_TARGETS.fat} colors={colors} />
-            <MacroBar label="Fiber" color="#a78bfa" value={totals.fiber} target={DAILY_TARGETS.fiber} colors={colors} />
+            <MacroBar label={t('macroProtein')} color="#60a5fa" value={totals.protein} target={DAILY_TARGETS.protein} colors={colors} />
+            <MacroBar label={t('macroCarbs')} color="#34d399" value={totals.carbs} target={DAILY_TARGETS.carbs} colors={colors} />
+            <MacroBar label={t('macroFat')} color="#fbbf24" value={totals.fat} target={DAILY_TARGETS.fat} colors={colors} />
+            <MacroBar label={t('macroFiber')} color="#a78bfa" value={totals.fiber} target={DAILY_TARGETS.fiber} colors={colors} />
 
             {/* Macro pie, ported from web's own SVG donut -- same
                 buildArc math, same protein/carbs/fat split. */}
@@ -532,13 +534,13 @@ export default function FoodLogScreen() {
                   </>
                 )}
                 <SvgText x="50" y="51" textAnchor="middle" fill={colors.text} fontSize="9" fontWeight="600">
-                  {macroTotal > 0 ? `${Math.round(macroTotal)} cal` : 'No data'}
+                  {macroTotal > 0 ? `${Math.round(macroTotal)} cal` : t('flNoData')}
                 </SvgText>
               </Svg>
               <View style={styles.pieLegend}>
-                <LegendRow color="#60a5fa" label={`Protein ${Math.round(pPct * 100)}%`} colors={colors} />
-                <LegendRow color="#34d399" label={`Carbs ${Math.round(cPct * 100)}%`} colors={colors} />
-                <LegendRow color="#fbbf24" label={`Fat ${Math.round(fPct * 100)}%`} colors={colors} />
+                <LegendRow color="#60a5fa" label={t('flPctLabel', { label: t('macroProtein'), pct: String(Math.round(pPct * 100)) })} colors={colors} />
+                <LegendRow color="#34d399" label={t('flPctLabel', { label: t('macroCarbs'), pct: String(Math.round(cPct * 100)) })} colors={colors} />
+                <LegendRow color="#fbbf24" label={t('flPctLabel', { label: t('macroFat'), pct: String(Math.round(fPct * 100)) })} colors={colors} />
               </View>
             </View>
           </View>
@@ -554,10 +556,10 @@ export default function FoodLogScreen() {
                 >
                   <View style={styles.mealTitleGroup}>
                     <Text style={[styles.mealTitle, { color: colors.text }]}>
-                      {meal.emoji} {meal.label}
+                      {meal.emoji} {t(meal.labelKey)}
                     </Text>
                     <Text style={[styles.mealBadge, { color: colors.textSecondary }]}>
-                      {mt.calories} kcal · {mt.protein}g protein
+                      {t('flMealBadge', { cal: String(mt.calories), protein: String(mt.protein) })}
                     </Text>
                   </View>
                   <View style={styles.mealActions}>
@@ -570,7 +572,7 @@ export default function FoodLogScreen() {
 
                 {isExpanded && (
                   meals[meal.id].length === 0 ? (
-                    <Text style={[styles.emptyMealText, { color: colors.textSecondary }]}>Nothing logged yet</Text>
+                    <Text style={[styles.emptyMealText, { color: colors.textSecondary }]}>{t('flNothingLoggedYet')}</Text>
                   ) : (
                     meals[meal.id].map((item, index) => (
                       <View key={item.id ?? index} style={[styles.foodRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
@@ -584,7 +586,7 @@ export default function FoodLogScreen() {
                             )}
                           </View>
                           <Text style={[styles.foodMacros, { color: colors.textSecondary }]}>
-                            {item.calories} cal · {item.carbs}g carbs · {item.protein}g protein · {item.fat}g fat
+                            {t('flCalMacros', { cal: String(item.calories), carbs: String(item.carbs), protein: String(item.protein), fat: String(item.fat) })}
                           </Text>
                         </View>
                         <View style={styles.foodRowActions}>
@@ -618,7 +620,7 @@ export default function FoodLogScreen() {
             {pickerView === 'search' && (
               <>
                 <View style={styles.modalHeader}>
-                  <Text style={[styles.modalTitle, { color: colors.text }]}>Add to {mealLabel}</Text>
+                  <Text style={[styles.modalTitle, { color: colors.text }]}>{t('flAddTo', { meal: mealLabel })}</Text>
                   <AnimatedPressable onPress={closePicker} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
                     <X size={22} color={colors.text} strokeWidth={2.5} />
                   </AnimatedPressable>
@@ -628,7 +630,7 @@ export default function FoodLogScreen() {
                   <TextInput
                     ref={searchInputRef}
                     style={[styles.searchInput, { color: colors.text }]}
-                    placeholder="Search foods..."
+                    placeholder={t('flSearchFoods')}
                     placeholderTextColor={colors.textSecondary}
                     value={query}
                     onChangeText={setQuery}
@@ -654,13 +656,13 @@ export default function FoodLogScreen() {
 
                 <Pressable style={[styles.customFoodRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]} onPress={openCustomForm}>
                   <Plus size={17} color={colors.accent} />
-                  <Text style={[styles.customFoodRowText, { color: colors.accent }]}>Custom Food</Text>
+                  <Text style={[styles.customFoodRowText, { color: colors.accent }]}>{t('flCustomFood')}</Text>
                 </Pressable>
 
                 <ScrollView showsVerticalScrollIndicator={false} style={styles.pickerResults} keyboardShouldPersistTaps="handled">
                   {myFoodsResults.length > 0 && (
                     <>
-                      <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>MY FOODS</Text>
+                      <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>{t('flMyFoods')}</Text>
                       {myFoodsResults.map((f) => (
                         <View key={`cf-${f.id}`} style={[styles.resultRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                           <Pressable style={styles.resultRowMain} onPress={() => openServingConfirm({ kind: 'custom', item: f })}>
@@ -668,7 +670,7 @@ export default function FoodLogScreen() {
                             <View style={styles.resultInfo}>
                               <Text style={[styles.resultName, { color: colors.text }]}>{f.name}</Text>
                               <Text style={[styles.resultMeta, { color: colors.textSecondary }]}>
-                                {f.calories} cal · P {f.protein}g · C {f.carbs}g · F {f.fat}g
+                                {t('flResultMeta', { cal: String(f.calories), protein: String(f.protein), carbs: String(f.carbs), fat: String(f.fat) })}
                               </Text>
                             </View>
                           </Pressable>
@@ -679,21 +681,21 @@ export default function FoodLogScreen() {
                       ))}
                     </>
                   )}
-                  <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>FOOD DATABASE</Text>
+                  <Text style={[styles.resultsGroupLabel, { color: colors.textSecondary }]}>{t('flFoodDatabase')}</Text>
                   {dbResults.map((f) => (
                     <Pressable key={f.id} style={[styles.resultRow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]} onPress={() => openServingConfirm({ kind: 'db', item: f })}>
                       <View style={styles.resultRowMain}>
                         <View style={styles.resultInfo}>
                           <Text style={[styles.resultName, { color: colors.text }]}>{f.name}</Text>
                           <Text style={[styles.resultMeta, { color: colors.textSecondary }]}>
-                            {f.calories} cal ({f.servingSize}{f.servingUnit}) · P {f.protein}g · C {f.carbs}g · F {f.fat}g
+                            {t('flResultMetaServing', { cal: String(f.calories), size: String(f.servingSize), unit: f.servingUnit, protein: String(f.protein), carbs: String(f.carbs), fat: String(f.fat) })}
                           </Text>
                         </View>
                       </View>
                     </Pressable>
                   ))}
                   {dbResults.length === 0 && myFoodsResults.length === 0 && (
-                    <Text style={[styles.emptyMealText, { color: colors.textSecondary, marginTop: Spacing.two }]}>No matches -- try "Custom Food" above.</Text>
+                    <Text style={[styles.emptyMealText, { color: colors.textSecondary, marginTop: Spacing.two }]}>{t('flNoMatches')}</Text>
                   )}
                 </ScrollView>
               </>
@@ -713,7 +715,7 @@ export default function FoodLogScreen() {
                 </View>
                 <TextInput
                   style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                  placeholder="Servings"
+                  placeholder={t('flServingsPlaceholder')}
                   placeholderTextColor={colors.textSecondary}
                   keyboardType="numeric"
                   value={servings}
@@ -725,9 +727,11 @@ export default function FoodLogScreen() {
                     {Math.round(servingSource.item.calories * (Number(servings) || 0))} cal
                   </Text>
                   <Text style={[styles.previewMacros, { color: colors.textSecondary }]}>
-                    {Math.round(servingSource.item.carbs * (Number(servings) || 0) * 10) / 10}g carbs ·{' '}
-                    {Math.round(servingSource.item.protein * (Number(servings) || 0) * 10) / 10}g protein ·{' '}
-                    {Math.round(servingSource.item.fat * (Number(servings) || 0) * 10) / 10}g fat
+                    {t('flPreviewMacros', {
+                      carbs: String(Math.round(servingSource.item.carbs * (Number(servings) || 0) * 10) / 10),
+                      protein: String(Math.round(servingSource.item.protein * (Number(servings) || 0) * 10) / 10),
+                      fat: String(Math.round(servingSource.item.fat * (Number(servings) || 0) * 10) / 10),
+                    })}
                   </Text>
                 </View>
                 <Pressable
@@ -735,7 +739,7 @@ export default function FoodLogScreen() {
                   onPress={confirmServing}
                   disabled={!Number(servings)}
                 >
-                  <Text style={styles.saveButtonText}>Add</Text>
+                  <Text style={styles.saveButtonText}>{t('alAdd')}</Text>
                 </Pressable>
               </>
             )}
@@ -746,7 +750,7 @@ export default function FoodLogScreen() {
                 <View style={styles.modalHeader}>
                   <Pressable onPress={() => (editingEntry ? closePicker() : setPickerView('search'))} hitSlop={8} style={styles.backRow}>
                     <ChevronLeft size={20} color={colors.textSecondary} />
-                    <Text style={[styles.modalTitle, { color: colors.text }]}>{editingEntry ? 'Edit Food' : 'Custom Food'}</Text>
+                    <Text style={[styles.modalTitle, { color: colors.text }]}>{editingEntry ? t('flEditFood') : t('flCustomFood')}</Text>
                   </Pressable>
                   <AnimatedPressable onPress={closePicker} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
                     <X size={22} color={colors.text} strokeWidth={2.5} />
@@ -754,7 +758,7 @@ export default function FoodLogScreen() {
                 </View>
                 <TextInput
                   style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                  placeholder="Food name"
+                  placeholder={t('flFoodName')}
                   placeholderTextColor={colors.textSecondary}
                   value={form.name}
                   onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
@@ -762,7 +766,7 @@ export default function FoodLogScreen() {
                 <View style={styles.formRow}>
                   <TextInput
                     style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                    placeholder="Calories"
+                    placeholder={t('flCaloriesPlaceholder')}
                     placeholderTextColor={colors.textSecondary}
                     keyboardType="numeric"
                     value={form.calories}
@@ -770,7 +774,7 @@ export default function FoodLogScreen() {
                   />
                   <TextInput
                     style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                    placeholder="Carbs (g)"
+                    placeholder={t('flCarbsG')}
                     placeholderTextColor={colors.textSecondary}
                     keyboardType="numeric"
                     value={form.carbs}
@@ -780,7 +784,7 @@ export default function FoodLogScreen() {
                 <View style={styles.formRow}>
                   <TextInput
                     style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                    placeholder="Protein (g)"
+                    placeholder={t('flProteinG')}
                     placeholderTextColor={colors.textSecondary}
                     keyboardType="numeric"
                     value={form.protein}
@@ -788,7 +792,7 @@ export default function FoodLogScreen() {
                   />
                   <TextInput
                     style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                    placeholder="Fat (g)"
+                    placeholder={t('flFatG')}
                     placeholderTextColor={colors.textSecondary}
                     keyboardType="numeric"
                     value={form.fat}
@@ -797,7 +801,7 @@ export default function FoodLogScreen() {
                 </View>
                 <TextInput
                   style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                  placeholder="Fiber (g, optional)"
+                  placeholder={t('flFiberGOptional')}
                   placeholderTextColor={colors.textSecondary}
                   keyboardType="numeric"
                   value={form.fiber}
@@ -806,7 +810,7 @@ export default function FoodLogScreen() {
 
                 <Pressable style={styles.checkboxRow} onPress={() => setSaveToMyFoods((v) => !v)}>
                   <View style={[styles.checkbox, { borderColor: colors.accent }, saveToMyFoods && { backgroundColor: colors.accent }]} />
-                  <Text style={[styles.checkboxLabel, { color: colors.textSecondary }]}>Save to My Foods for next time</Text>
+                  <Text style={[styles.checkboxLabel, { color: colors.textSecondary }]}>{t('flSaveToMyFoods')}</Text>
                 </Pressable>
 
                 <Pressable
@@ -814,7 +818,7 @@ export default function FoodLogScreen() {
                   onPress={submitCustomForm}
                   disabled={!form.name.trim()}
                 >
-                  <Text style={styles.saveButtonText}>{editingEntry ? 'Save Changes' : 'Add'}</Text>
+                  <Text style={styles.saveButtonText}>{editingEntry ? t('slSaveChanges') : t('alAdd')}</Text>
                 </Pressable>
               </>
             )}
