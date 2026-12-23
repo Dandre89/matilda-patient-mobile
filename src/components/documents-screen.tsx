@@ -75,6 +75,7 @@ import { getAccessToken } from '../api/auth';
 import { Spacing, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { Text } from './scaled-text';
+import { useTranslation, localeForLanguage } from '../context/LanguageContext';
 
 interface HealthRecord {
   id: number;
@@ -88,12 +89,12 @@ interface HealthRecord {
 }
 interface Envelope<T> { success: boolean; data: T }
 
-const CATEGORIES: { id: HealthRecord['recordType'] | 'all'; label: string; icon: any }[] = [
-  { id: 'all', label: 'All Records', icon: FileText },
-  { id: 'bloodwork', label: 'Bloodwork', icon: Activity },
-  { id: 'referral', label: 'Referrals', icon: HeartPulse },
-  { id: 'prescription', label: 'Prescriptions', icon: Pill },
-  { id: 'report', label: 'Reports', icon: ClipboardList },
+const CATEGORIES: { id: HealthRecord['recordType'] | 'all'; labelKey: string; icon: any }[] = [
+  { id: 'all', labelKey: 'docsAllRecords', icon: FileText },
+  { id: 'bloodwork', labelKey: 'docsBloodwork', icon: Activity },
+  { id: 'referral', labelKey: 'docsReferrals', icon: HeartPulse },
+  { id: 'prescription', labelKey: 'docsPrescriptions', icon: Pill },
+  { id: 'report', labelKey: 'docsReports', icon: ClipboardList },
 ];
 
 // Exact match to web's MyDocuments.css .doc-type-icon.<type> rules --
@@ -109,17 +110,17 @@ const TYPE_COLORS: Record<HealthRecord['recordType'], string> = {
 
 // Ported verbatim from web's own AVAILABLE_MARKERS / buildMarkerSummary
 // -- same ids/labels/units, backing the "Log Biomarkers" section below.
-const AVAILABLE_MARKERS: { id: string; label: string; unit: string }[] = [
-  { id: 'glucose', label: 'Fasting Glucose', unit: 'mg/dL' },
-  { id: 'a1c', label: 'HbA1c', unit: '%' },
-  { id: 'totalCholesterol', label: 'Total Cholesterol', unit: 'mg/dL' },
-  { id: 'ldl', label: 'LDL Cholesterol', unit: 'mg/dL' },
-  { id: 'hdl', label: 'HDL Cholesterol', unit: 'mg/dL' },
-  { id: 'triglycerides', label: 'Triglycerides', unit: 'mg/dL' },
-  { id: 'bloodPressure', label: 'Blood Pressure', unit: 'mmHg' },
-  { id: 'weight', label: 'Weight', unit: '' },
-  { id: 'bmi', label: 'BMI', unit: '' },
-  { id: 'sleep', label: 'Sleep Duration', unit: 'hours' },
+const AVAILABLE_MARKERS: { id: string; label: string; labelKey: string; unit: string }[] = [
+  { id: 'glucose', label: 'Fasting Glucose', labelKey: 'markerGlucose', unit: 'mg/dL' },
+  { id: 'a1c', label: 'HbA1c', labelKey: 'markerA1c', unit: '%' },
+  { id: 'totalCholesterol', label: 'Total Cholesterol', labelKey: 'markerTotalChol', unit: 'mg/dL' },
+  { id: 'ldl', label: 'LDL Cholesterol', labelKey: 'markerLdl', unit: 'mg/dL' },
+  { id: 'hdl', label: 'HDL Cholesterol', labelKey: 'markerHdl', unit: 'mg/dL' },
+  { id: 'triglycerides', label: 'Triglycerides', labelKey: 'markerTriglycerides', unit: 'mg/dL' },
+  { id: 'bloodPressure', label: 'Blood Pressure', labelKey: 'markerBp', unit: 'mmHg' },
+  { id: 'weight', label: 'Weight', labelKey: 'markerWeight', unit: '' },
+  { id: 'bmi', label: 'BMI', labelKey: 'markerBmi', unit: '' },
+  { id: 'sleep', label: 'Sleep Duration', labelKey: 'markerSleep', unit: 'hours' },
 ];
 
 function buildMarkerSummary(healthcareData: Record<string, any>): string | undefined {
@@ -142,6 +143,8 @@ function formatDateStr(d: Date): string {
 
 export default function DocumentsScreen() {
   const { colors } = useAppTheme();
+  const { t, language } = useTranslation();
+  const locale = localeForLanguage(language);
 
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -245,7 +248,7 @@ export default function DocumentsScreen() {
       await apiPost('/api/health-records', body);
       load();
     } catch {
-      Alert.alert('Upload failed', 'Could not upload that file. Please try again.');
+      Alert.alert(t('docsUploadFailedTitle'), t('docsUploadFailedBody'));
     } finally {
       setIsUploading(false);
     }
@@ -347,7 +350,7 @@ export default function DocumentsScreen() {
       });
       await Share.share({ url: file.uri, title: r.fileName || r.title });
     } catch {
-      Alert.alert('Download failed', 'This record may have no file attached, or the download could not complete.');
+      Alert.alert(t('docsDownloadFailedTitle'), t('docsDownloadFailedBody'));
     } finally {
       setDownloadingId(null);
     }
@@ -381,7 +384,7 @@ export default function DocumentsScreen() {
                 ]}
               >
                 <Icon size={16} color={active ? '#06161d' : colors.textSecondary} />
-                <Text style={[styles.categoryLabel, { color: active ? '#06161d' : colors.text }]}>{cat.label}</Text>
+                <Text style={[styles.categoryLabel, { color: active ? '#06161d' : colors.text }]}>{t(cat.labelKey)}</Text>
                 <Text style={[styles.categoryCount, { color: active ? '#06161d' : colors.textSecondary }]}>{count}</Text>
               </Pressable>
             );
@@ -391,7 +394,9 @@ export default function DocumentsScreen() {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
-              {filtered.length} record{filtered.length === 1 ? '' : 's'}
+              {filtered.length === 1
+                ? t('docsRecordSingular', { count: String(filtered.length) })
+                : t('docsRecordsPlural', { count: String(filtered.length) })}
             </Text>
             <View style={styles.headerButtonRow}>
               <AnimatedPressable
@@ -409,7 +414,7 @@ export default function DocumentsScreen() {
           </View>
 
           {filtered.length === 0 && (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No records in this category yet.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('docsNoRecordsYet')}</Text>
           )}
 
           {filtered.map((r) => (
@@ -418,7 +423,7 @@ export default function DocumentsScreen() {
                 <View style={styles.entryInfo}>
                   <Text style={[styles.entryTitle, { color: colors.text }]}>{r.title}</Text>
                   <Text style={[styles.entryMeta, { color: colors.textSecondary }]}>
-                    {new Date(r.recordDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    {new Date(r.recordDate).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })}
                     {r.provider ? ` · ${r.provider}` : ''}
                   </Text>
                 </View>
@@ -446,14 +451,14 @@ export default function DocumentsScreen() {
               {r.summary ? <Text style={[styles.entrySummary, { color: colors.textSecondary }]}>{r.summary}</Text> : null}
               {movingId === r.id && (
                 <View style={styles.moveRow}>
-                  <Text style={[styles.moveLabel, { color: colors.textSecondary }]}>Move to:</Text>
+                  <Text style={[styles.moveLabel, { color: colors.textSecondary }]}>{t('docsMoveTo')}</Text>
                   {CATEGORIES.filter((c) => c.id !== 'all' && c.id !== r.recordType).map((c) => (
                     <Pressable
                       key={c.id}
                       style={[styles.moveChip, { backgroundColor: colors.backgroundSelected }]}
                       onPress={() => moveCategory(r.id, c.id as HealthRecord['recordType'])}
                     >
-                      <Text style={[styles.moveChipText, { color: colors.text }]}>{c.label}</Text>
+                      <Text style={[styles.moveChipText, { color: colors.text }]}>{t(c.labelKey)}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -470,14 +475,14 @@ export default function DocumentsScreen() {
         >
           <ScrollView showsVerticalScrollIndicator={false} style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>{editingId ? 'Edit Record' : 'New Record'}</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{editingId ? t('docsEditRecord') : t('docsNewRecord')}</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
                 <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
             </View>
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Title"
+              placeholder={t('docsTitlePlaceholder')}
               placeholderTextColor={colors.textSecondary}
               value={form.title}
               onChangeText={(v) => setForm((f) => ({ ...f, title: v }))}
@@ -494,28 +499,28 @@ export default function DocumentsScreen() {
                       { backgroundColor: active ? colors.accent : colors.backgroundElement, borderColor: active ? colors.accent : colors.backgroundSelected },
                     ]}
                   >
-                    <Text style={[styles.typeChipLabel, { color: active ? '#06161d' : colors.text }]}>{cat.label}</Text>
+                    <Text style={[styles.typeChipLabel, { color: active ? '#06161d' : colors.text }]}>{t(cat.labelKey)}</Text>
                   </Pressable>
                 );
               })}
             </ScrollView>
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Date (YYYY-MM-DD)"
+              placeholder={t('docsDatePlaceholder')}
               placeholderTextColor={colors.textSecondary}
               value={form.recordDate}
               onChangeText={(v) => setForm((f) => ({ ...f, recordDate: v }))}
             />
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Provider (optional)"
+              placeholder={t('docsProviderPlaceholder')}
               placeholderTextColor={colors.textSecondary}
               value={form.provider}
               onChangeText={(v) => setForm((f) => ({ ...f, provider: v }))}
             />
             <TextInput
               style={[styles.input, styles.inputMultiline, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Summary (optional -- auto-filled from markers below if any are added)"
+              placeholder={t('docsSummaryPlaceholder')}
               placeholderTextColor={colors.textSecondary}
               value={form.summary}
               onChangeText={(v) => setForm((f) => ({ ...f, summary: v }))}
@@ -526,7 +531,7 @@ export default function DocumentsScreen() {
                 section. Picking Glucose or A1c here also writes a real
                 reading, not just document metadata -- see submit(). */}
             <View style={[styles.markerSection, { borderColor: colors.cardBorder }]}>
-              <Text style={[styles.markerSectionLabel, { color: colors.accent }]}>Log Biomarkers</Text>
+              <Text style={[styles.markerSectionLabel, { color: colors.accent }]}>{t('docsLogBiomarkers')}</Text>
               {AVAILABLE_MARKERS.filter((m) => !selectedMarkerIds.includes(m.id)).length > 0 && (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.markerAddRow}>
                   {AVAILABLE_MARKERS.filter((m) => !selectedMarkerIds.includes(m.id)).map((m) => (
@@ -536,7 +541,7 @@ export default function DocumentsScreen() {
                       onPress={() => setSelectedMarkerIds((prev) => [...prev, m.id])}
                     >
                       <Plus size={13} color={colors.accent} />
-                      <Text style={[styles.markerAddChipText, { color: colors.text }]}>{m.label}</Text>
+                      <Text style={[styles.markerAddChipText, { color: colors.text }]}>{t(m.labelKey)}</Text>
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -546,7 +551,7 @@ export default function DocumentsScreen() {
                 return (
                   <View key={id} style={styles.markerValueRow}>
                     <Text style={[styles.markerValueLabel, { color: colors.textSecondary }]}>
-                      {markerDef.label}{id !== 'weight' && markerDef.unit ? ` (${markerDef.unit})` : ''}
+                      {t(markerDef.labelKey)}{id !== 'weight' && markerDef.unit ? ` (${markerDef.unit})` : ''}
                     </Text>
                     <View style={styles.markerValueInputRow}>
                       <TextInput
@@ -589,7 +594,7 @@ export default function DocumentsScreen() {
               onPress={submit}
               disabled={!form.title.trim()}
             >
-              <Text style={styles.saveButtonText}>{editingId ? 'Save Changes' : 'Add Record'}</Text>
+              <Text style={styles.saveButtonText}>{editingId ? t('slSaveChanges') : t('docsAddRecord')}</Text>
             </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
