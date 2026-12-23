@@ -23,12 +23,14 @@ import { Trash2, AlertTriangle } from 'lucide-react-native';
 import { apiPost, ApiError } from '../api/client';
 import { Spacing, CardShadow } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
 type Step = 'closed' | 'warning' | 'password' | 'confirm';
 
 export default function DeleteAccountSection({ email, onDeleted }: { email?: string; onDeleted: () => void }) {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
 
   const [step, setStep] = useState<Step>('closed');
   const [password, setPassword] = useState('');
@@ -51,22 +53,22 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
   const submitPassword = async () => {
     setError('');
     if (!password) {
-      setError('Enter your current password.');
+      setError(t('delEnterCurrentPassword'));
       return;
     }
     setSubmitting(true);
     try {
       const res = await apiPost<{ success: boolean; message?: string }>('/api/account/deletion/request', { password });
-      setNoticeEmail(res?.message || `A verification code was sent to ${email || 'your email'}.`);
+      setNoticeEmail(res?.message || t('delCodeSentTo', { email: email || t('delYourEmailFallback') }));
       setPassword('');
       setStep('confirm');
     } catch (err: any) {
       if (err instanceof ApiError && err.status === 401) {
-        setError('Incorrect password.');
+        setError(t('delIncorrectPassword'));
       } else if (err instanceof ApiError && err.status === 429) {
-        setError('Too many attempts. Please wait a few minutes and try again.');
+        setError(t('delTooManyAttempts'));
       } else {
-        setError(err?.message || 'Could not send a verification code. Please try again.');
+        setError(err?.message || t('delCouldNotSendCode'));
       }
     } finally {
       setSubmitting(false);
@@ -76,15 +78,15 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
   const submitConfirm = async () => {
     setError('');
     if (!code.trim()) {
-      setError('Enter the 6-digit code we emailed you.');
+      setError(t('delEnterSixDigitCode'));
       return;
     }
     if (confirmEmail.trim().toLowerCase() !== (email || '').trim().toLowerCase()) {
-      setError('That email does not match your account email.');
+      setError(t('delEmailDoesNotMatch'));
       return;
     }
     if (!acknowledged) {
-      setError('Please confirm you understand this is permanent.');
+      setError(t('delPleaseAcknowledge'));
       return;
     }
     setSubmitting(true);
@@ -93,7 +95,7 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
       close();
       onDeleted();
     } catch (err: any) {
-      setError(err?.message || 'That code could not be confirmed. Please check it and try again.');
+      setError(err?.message || t('delCodeNotConfirmed'));
     } finally {
       setSubmitting(false);
     }
@@ -102,12 +104,11 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
   return (
     <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
       <Text style={[styles.description, { color: colors.textSecondary }]}>
-        Permanently delete your MATILDA sign-in. This can't be undone -- your logged health data and any
-        clinician\'s existing access to it are retained per MATILDA\'s data retention policy.
+        {t('delDescription')}
       </Text>
       <Pressable style={styles.deleteButton} onPress={() => setStep('warning')}>
         <Trash2 size={18} color="#f44336" />
-        <Text style={styles.deleteButtonText}>Delete My Account</Text>
+        <Text style={styles.deleteButtonText}>{t('delDeleteMyAccount')}</Text>
       </Pressable>
 
       <Modal visible={step !== 'closed'} transparent animationType="fade" onRequestClose={close}>
@@ -118,20 +119,17 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
                 <>
                   <View style={styles.warningHeader}>
                     <AlertTriangle size={22} color="#f44336" />
-                    <Text style={[styles.title, { color: colors.text }]}>Delete your account?</Text>
+                    <Text style={[styles.title, { color: colors.text }]}>{t('delDeleteAccountQ')}</Text>
                   </View>
                   <Text style={[styles.description, { color: colors.textSecondary, marginTop: 2 }]}>
-                    This permanently removes your MATILDA sign-in -- you will no longer be able to log back in.
-                    Your logged health data stays on record under MATILDA\'s data retention policy, and any
-                    clinician you\'ve already connected with keeps the access they already had; this only removes
-                    your own ability to sign in. There is no way to undo this once it's confirmed.
+                    {t('delWarningBody')}
                   </Text>
                   <View style={styles.row}>
                     <Pressable style={styles.cancelButton} onPress={close}>
-                      <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>{t('commonCancel')}</Text>
                     </Pressable>
                     <Pressable style={[styles.actionButton, styles.flex, styles.dangerButton]} onPress={() => setStep('password')}>
-                      <Text style={styles.dangerButtonText}>Continue</Text>
+                      <Text style={styles.dangerButtonText}>{t('delContinue')}</Text>
                     </Pressable>
                   </View>
                 </>
@@ -139,13 +137,13 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
 
               {step === 'password' && (
                 <>
-                  <Text style={[styles.title, { color: colors.text }]}>Confirm your password</Text>
+                  <Text style={[styles.title, { color: colors.text }]}>{t('delConfirmPassword')}</Text>
                   <Text style={[styles.description, { color: colors.textSecondary }]}>
-                    We'll send a one-time verification code to your email before anything is deleted.
+                    {t('delWillEmailCode')}
                   </Text>
                   <TextInput
                     style={[styles.input, { backgroundColor: colors.background, borderColor: colors.backgroundSelected, color: colors.text }]}
-                    placeholder="Password"
+                    placeholder={t('acctPasswordTitle')}
                     placeholderTextColor={colors.textSecondary}
                     secureTextEntry
                     value={password}
@@ -157,14 +155,14 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
                   {!!error && <Text style={styles.error}>{error}</Text>}
                   <View style={styles.row}>
                     <Pressable style={styles.cancelButton} onPress={close} disabled={submitting}>
-                      <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>{t('commonCancel')}</Text>
                     </Pressable>
                     <Pressable
                       style={[styles.actionButton, styles.flex, styles.dangerButton, !password && styles.disabled]}
                       onPress={submitPassword}
                       disabled={submitting || !password}
                     >
-                      {submitting ? <ActivityIndicator color="#f44336" /> : <Text style={styles.dangerButtonText}>Send Code</Text>}
+                      {submitting ? <ActivityIndicator color="#f44336" /> : <Text style={styles.dangerButtonText}>{t('delSendCode')}</Text>}
                     </Pressable>
                   </View>
                 </>
@@ -172,7 +170,7 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
 
               {step === 'confirm' && (
                 <>
-                  <Text style={[styles.title, { color: colors.text }]}>Enter your verification code</Text>
+                  <Text style={[styles.title, { color: colors.text }]}>{t('delEnterVerificationCode')}</Text>
                   <Text style={[styles.description, { color: colors.textSecondary }]}>{noticeEmail}</Text>
                   <TextInput
                     style={[styles.input, { backgroundColor: colors.background, borderColor: colors.backgroundSelected, color: colors.text, textAlign: 'center', letterSpacing: 4, fontSize: 18 }]}
@@ -185,7 +183,7 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
                     editable={!submitting}
                     autoFocus
                   />
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Type your email to confirm ({email})</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{t('delTypeEmailToConfirm', { email: email || '' })}</Text>
                   <TextInput
                     style={[styles.input, { backgroundColor: colors.background, borderColor: colors.backgroundSelected, color: colors.text }]}
                     placeholder="you@example.com"
@@ -199,21 +197,20 @@ export default function DeleteAccountSection({ email, onDeleted }: { email?: str
                   <Pressable style={styles.checkRow} onPress={() => setAcknowledged((v) => !v)} disabled={submitting}>
                     <View style={[styles.checkbox, { borderColor: colors.cardBorder }, acknowledged && { backgroundColor: colors.accent, borderColor: colors.accent }]} />
                     <Text style={[styles.checkLabel, { color: colors.textSecondary }]}>
-                      I understand this permanently deletes my MATILDA sign-in (my logged health data and any
-                      clinician\'s existing access to it are retained), and cannot be undone.
+                      {t('delAcknowledgeText')}
                     </Text>
                   </Pressable>
                   {!!error && <Text style={styles.error}>{error}</Text>}
                   <View style={styles.row}>
                     <Pressable style={styles.cancelButton} onPress={close} disabled={submitting}>
-                      <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>{t('commonCancel')}</Text>
                     </Pressable>
                     <Pressable
                       style={[styles.actionButton, styles.flex, styles.dangerButton, (!code.trim() || !confirmEmail.trim() || !acknowledged) && styles.disabled]}
                       onPress={submitConfirm}
                       disabled={submitting || !code.trim() || !confirmEmail.trim() || !acknowledged}
                     >
-                      {submitting ? <ActivityIndicator color="#f44336" /> : <Text style={styles.dangerButtonText}>Permanently Delete</Text>}
+                      {submitting ? <ActivityIndicator color="#f44336" /> : <Text style={styles.dangerButtonText}>{t('delPermanentlyDelete')}</Text>}
                     </Pressable>
                   </View>
                 </>

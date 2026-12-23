@@ -20,10 +20,12 @@ import { KeyRound } from 'lucide-react-native';
 import { changePassword, getAccessToken } from '../api/auth';
 import { Spacing, CardShadow } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
 export default function ChangePasswordSection() {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
 
   const [open, setOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -44,26 +46,26 @@ export default function ChangePasswordSection() {
   const submit = async () => {
     setError('');
     if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters.');
+      setError(t('cpMinLength'));
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      setError("New passwords don't match.");
+      setError(t('cpPasswordsDontMatch'));
       return;
     }
     setSubmitting(true);
     try {
       const token = await getAccessToken();
-      if (!token) throw new Error('Not signed in.');
+      if (!token) throw new Error(t('cpNotSignedIn'));
       const result = await changePassword(token, currentPassword, newPassword);
       if (!result.ok) {
-        setError(result.error || 'Something went wrong. Please try again.');
+        setError(result.error || t('cpSomethingWentWrong'));
         return;
       }
       setSuccess(true);
       reset();
     } catch (err: any) {
-      setError(err?.message || 'Something went wrong. Please try again.');
+      setError(err?.message || t('cpSomethingWentWrong'));
     } finally {
       setSubmitting(false);
     }
@@ -74,21 +76,21 @@ export default function ChangePasswordSection() {
       {!open ? (
         <>
           <Text style={[styles.description, { color: colors.textSecondary }]}>
-            {success ? 'Your password was updated.' : 'Change the password you use to sign in.'}
+            {success ? t('cpPasswordUpdated') : t('cpChangeDescription')}
           </Text>
           <Pressable
             style={[styles.actionButton, { backgroundColor: colors.accent }]}
             onPress={() => { setSuccess(false); setOpen(true); }}
           >
             <KeyRound size={18} color="#06161d" />
-            <Text style={styles.actionButtonText}>Change Password</Text>
+            <Text style={styles.actionButtonText}>{t('cpChangePassword')}</Text>
           </Pressable>
         </>
       ) : (
         <>
           <TextInput
             style={[styles.input, { backgroundColor: colors.background, borderColor: colors.backgroundSelected, color: colors.text }]}
-            placeholder="Current password"
+            placeholder={t('cpCurrentPassword')}
             placeholderTextColor={colors.textSecondary}
             secureTextEntry
             value={currentPassword}
@@ -98,7 +100,7 @@ export default function ChangePasswordSection() {
           />
           <TextInput
             style={[styles.input, { backgroundColor: colors.background, borderColor: colors.backgroundSelected, color: colors.text }]}
-            placeholder="New password"
+            placeholder={t('cpNewPassword')}
             placeholderTextColor={colors.textSecondary}
             secureTextEntry
             value={newPassword}
@@ -107,7 +109,7 @@ export default function ChangePasswordSection() {
           />
           <TextInput
             style={[styles.input, { backgroundColor: colors.background, borderColor: colors.backgroundSelected, color: colors.text }]}
-            placeholder="Confirm new password"
+            placeholder={t('cpConfirmNewPassword')}
             placeholderTextColor={colors.textSecondary}
             secureTextEntry
             value={confirmNewPassword}
@@ -127,10 +129,10 @@ export default function ChangePasswordSection() {
               onPress={submit}
               disabled={submitting || !currentPassword || !newPassword || !confirmNewPassword}
             >
-              {submitting ? <ActivityIndicator color="#06161d" /> : <Text style={styles.actionButtonText}>Update Password</Text>}
+              {submitting ? <ActivityIndicator color="#06161d" /> : <Text style={styles.actionButtonText}>{t('cpUpdatePassword')}</Text>}
             </Pressable>
             <Pressable style={styles.cancelButton} onPress={reset} disabled={submitting}>
-              <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>{t('commonCancel')}</Text>
             </Pressable>
           </View>
         </>
