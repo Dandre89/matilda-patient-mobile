@@ -58,6 +58,7 @@ import { Text } from './scaled-text';
 import { useVoiceChat } from '../hooks/useVoiceChat';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import AnimatedPressable from './animated-pressable';
+import { useTranslation } from '../context/LanguageContext';
 
 interface ChatMessage {
   id: string;
@@ -73,18 +74,17 @@ interface UsageResponse {
   cap: number;
 }
 
-const WELCOME: ChatMessage = {
-  id: 'welcome',
-  role: 'assistant',
-  content: "Hello, I'm Iris, your health coach. How can I help you today?",
-};
+function welcomeMessage(t: (key: string) => string): ChatMessage {
+  return { id: 'welcome', role: 'assistant', content: t('irisWelcome') };
+}
 
-/** Builds a personalized version of WELCOME once the patient's real first name is known. */
-function welcomeMessageFor(firstName: string | null | undefined): ChatMessage {
-  if (!firstName) return WELCOME;
+/** Builds a personalized version of the welcome message once the patient's real first name is known. */
+function welcomeMessageFor(firstName: string | null | undefined, t: (key: string, params?: Record<string, string>) => string): ChatMessage {
+  if (!firstName) return welcomeMessage(t);
   return {
-    ...WELCOME,
-    content: `Hello, I'm Iris, your health coach. How can I help you today, ${firstName}?`,
+    id: 'welcome',
+    role: 'assistant',
+    content: t('irisWelcomeNamed', { name: firstName }),
   };
 }
 
@@ -263,9 +263,10 @@ interface CoachChatPanelProps {
 
 export default function CoachChatPanel({ navigation, compact = false, onClose }: CoachChatPanelProps) {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [welcomeMessage(t)]);
   // 2026-12-17, Darren: "maybe even change its permanent stamped
   // greeting... I'm sure it's just placeholder text." Confirmed it was
   // -- the welcome message is a fixed string with no personalization at
@@ -281,7 +282,7 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
     apiGet<{ firstName?: string }>('/api/user/active')
       .then((user) => {
         if (!user?.firstName) return;
-        setMessages((prev) => (prev.length === 1 && prev[0].id === 'welcome' ? [welcomeMessageFor(user.firstName)] : prev));
+        setMessages((prev) => (prev.length === 1 && prev[0].id === 'welcome' ? [welcomeMessageFor(user.firstName, t)] : prev));
       })
       .catch(() => {
         // Best-effort -- the generic greeting stands if this fails.
@@ -355,7 +356,7 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
       // coachDailyCapReachedMessage.
       const liveUsage = usageRef.current;
       if (liveUsage && liveUsage.used >= liveUsage.cap) {
-        const capText = `You've used all ${liveUsage.cap} of today's chats with me. I'll be ready to help again once your count resets at midnight -- feel free to come back tomorrow!`;
+        const capText = t('irisCapReached', { cap: String(liveUsage.cap) });
         setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: capText }]);
         scrollToEnd();
         return capText;
@@ -384,19 +385,19 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
           messages: payload,
           language: languageRef.current,
         });
-        const replyText = response?.message?.content || "I didn't get a response. Please try again.";
+        const replyText = response?.message?.content || t('irisNoResponse');
         setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: replyText }]);
         apiGet<UsageResponse>('/api/chatbot/usage-today').then(setUsage).catch(() => {});
         scrollToEnd();
         return replyText;
       } catch (err: any) {
-        const errorText = err?.message || "I'm having trouble connecting right now.";
+        const errorText = err?.message || t('irisConnectionTrouble');
         setMessages((prev) => [...prev, { id: nextId(), role: 'assistant', content: errorText, isError: true }]);
         scrollToEnd();
         return errorText;
       }
     },
-    [scrollToEnd],
+    [scrollToEnd, t],
   );
 
   const handleSend = useCallback(async () => {
@@ -555,13 +556,13 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
   };
 
   const voiceChatLabel =
-    voiceChat.phase === 'listening' ? 'Listening...' : voiceChat.phase === 'thinking' ? 'Thinking...' : voiceChat.phase === 'speaking' ? 'Iris speaking...' : 'Voice Chat';
+    voiceChat.phase === 'listening' ? t('irisListening') : voiceChat.phase === 'thinking' ? t('irisThinking') : voiceChat.phase === 'speaking' ? t('irisSpeaking') : t('irisVoiceChat');
 
   const content = (
     <View style={[styles.flex, { backgroundColor: colors.background }]}>
       {compact && (
         <View style={[styles.compactHeader, { borderBottomColor: colors.backgroundSelected }]}>
-          <Text style={[styles.compactTitle, { color: colors.text }]}>Ask Iris</Text>
+          <Text style={[styles.compactTitle, { color: colors.text }]}>{t('navAskIris')}</Text>
           {/* FIXED 2026-12-16 (Darren: "feels like those tiny X's someone
               uses to close a pop-up ad... make these slightly larger,
               maybe a little bit more bold"). A bare 18px icon with no
@@ -616,10 +617,10 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
               safety net so a tight fit ellipsizes instead of wrapping
               to a second line and breaking the pill's layout. */}
           <Text numberOfLines={1} style={[styles.listenModeOption, compact && styles.listenModeOptionCompact, { color: voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: voiceChat.keepListening ? '700' : '500' }]}>
-            {compact ? 'Keep On' : 'Keep Listening'}
+            {compact ? t('irisKeepOn') : t('irisKeepListening')}
           </Text>
           <Text numberOfLines={1} style={[styles.listenModeOption, compact && styles.listenModeOptionCompact, { color: !voiceChat.keepListening ? colors.accent : colors.textSecondary, fontWeight: !voiceChat.keepListening ? '700' : '500' }]}>
-            {compact ? 'One Reply' : 'Listen Once'}
+            {compact ? t('irisOneReply') : t('irisListenOnce')}
           </Text>
         </AnimatedPressable>
       </View>
@@ -634,7 +635,7 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
         ListHeaderComponent={
           usage ? (
             <Text style={[styles.usageText, { color: colors.textSecondary }]}>
-              {usage.used} of {usage.cap} messages today
+              {t('irisUsageToday', { used: String(usage.used), cap: String(usage.cap) })}
             </Text>
           ) : undefined
         }
@@ -658,10 +659,10 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
           style={[styles.input, compact && styles.inputCompact, { backgroundColor: colors.backgroundElement, color: colors.text }]}
           placeholder={
             voiceChat.voiceChatActive
-              ? 'Voice Chat is listening -- just talk'
+              ? t('irisVoiceChatListening')
               : isDictating
-              ? 'Listening -- speak now...'
-              : 'Ask Iris anything...'
+              ? t('irisDictationListening')
+              : t('irisAskAnything')
           }
           placeholderTextColor={colors.textSecondary}
           value={inputValue}
@@ -697,7 +698,7 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
 
       {!compact && (
         <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
-          Iris is an AI coach, not a medical professional. Always confirm with your doctor before making health decisions.
+          {t('irisDisclaimer')}
         </Text>
       )}
     </View>

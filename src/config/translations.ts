@@ -648,6 +648,26 @@ const en: TranslationMap = {
   markerBmi: 'BMI',
   markerSleep: 'Sleep Duration',
 
+  // Ask Iris chat panel
+  irisWelcome: "Hello, I'm Iris, your health coach. How can I help you today?",
+  irisWelcomeNamed: "Hello, I'm Iris, your health coach. How can I help you today, {name}?",
+  irisCapReached: "You've used all {cap} of today's chats with me. I'll be ready to help again once your count resets at midnight -- feel free to come back tomorrow!",
+  irisNoResponse: "I didn't get a response. Please try again.",
+  irisConnectionTrouble: "I'm having trouble connecting right now.",
+  irisListening: 'Listening...',
+  irisThinking: 'Thinking...',
+  irisSpeaking: 'Iris speaking...',
+  irisVoiceChat: 'Voice Chat',
+  irisKeepOn: 'Keep On',
+  irisKeepListening: 'Keep Listening',
+  irisOneReply: 'One Reply',
+  irisListenOnce: 'Listen Once',
+  irisUsageToday: '{used} of {cap} messages today',
+  irisVoiceChatListening: 'Voice Chat is listening -- just talk',
+  irisDictationListening: 'Listening -- speak now...',
+  irisAskAnything: 'Ask Iris anything...',
+  irisDisclaimer: 'Iris is an AI coach, not a medical professional. Always confirm with your doctor before making health decisions.',
+
 };
 
 const es: TranslationMap = {
@@ -1263,6 +1283,26 @@ const es: TranslationMap = {
   markerWeight: 'Peso',
   markerBmi: 'IMC',
   markerSleep: 'Duración del Sueño',
+
+  // Ask Iris chat panel
+  irisWelcome: 'Hola, soy Iris, tu entrenadora de salud. ¿Cómo puedo ayudarte hoy?',
+  irisWelcomeNamed: 'Hola, soy Iris, tu entrenadora de salud. ¿Cómo puedo ayudarte hoy, {name}?',
+  irisCapReached: 'Has usado los {cap} chats de hoy conmigo. Estaré lista para ayudarte de nuevo cuando tu contador se reinicie a medianoche -- ¡vuelve mañana!',
+  irisNoResponse: 'No recibí una respuesta. Por favor, inténtalo de nuevo.',
+  irisConnectionTrouble: 'Tengo problemas para conectarme en este momento.',
+  irisListening: 'Escuchando...',
+  irisThinking: 'Pensando...',
+  irisSpeaking: 'Iris está hablando...',
+  irisVoiceChat: 'Chat de Voz',
+  irisKeepOn: 'Mantener',
+  irisKeepListening: 'Seguir Escuchando',
+  irisOneReply: 'Una Vez',
+  irisListenOnce: 'Escuchar Una Vez',
+  irisUsageToday: '{used} de {cap} mensajes hoy',
+  irisVoiceChatListening: 'El Chat de Voz está escuchando -- solo habla',
+  irisDictationListening: 'Escuchando -- habla ahora...',
+  irisAskAnything: 'Pregúntale algo a Iris...',
+  irisDisclaimer: 'Iris es una entrenadora de salud con IA, no una profesional médica. Siempre confirma con tu médico antes de tomar decisiones de salud.',
 
 };
 
