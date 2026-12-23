@@ -86,6 +86,11 @@ interface HealthRecord {
   summary: string | null;
   fileName: string | null;
   hasFile?: boolean;
+  // Bidirectional Documents (2026-12-22): set only when a clinician
+  // shared this record, undefined for the patient's own -- what the
+  // badge and the edit/delete locks below both key off.
+  uploadedByClinicianId?: number;
+  uploadedByClinicianName?: string;
 }
 interface Envelope<T> { success: boolean; data: T }
 
@@ -255,6 +260,16 @@ export default function DocumentsScreen() {
   };
 
   const openEdit = (r: HealthRecord) => {
+    // Bidirectional Documents (2026-12-22): defense in depth -- the
+    // Pencil button itself is already hidden for a clinician-shared
+    // record (see the card render below), but guard the function
+    // too in case anything else ever calls it. Real enforcement is
+    // server-side (health-records.service.js's own
+    // uploaded_by_clinician_id IS NULL check).
+    if (r.uploadedByClinicianId) {
+      Alert.alert(t('docsSharedRecordLockedTitle'), t('docsCantEditShared'));
+      return;
+    }
     setEditingId(r.id);
     setForm({
       title: r.title,
@@ -317,6 +332,13 @@ export default function DocumentsScreen() {
   };
 
   const deleteRecord = async (id: number) => {
+    // Same defense-in-depth as openEdit above -- the Trash2 button is
+    // already hidden for a clinician-shared record.
+    const target = records.find((r) => r.id === id);
+    if (target?.uploadedByClinicianId) {
+      Alert.alert(t('docsSharedRecordLockedTitle'), t('docsCantDeleteShared'));
+      return;
+    }
     setRecords((prev) => prev.filter((r) => r.id !== id));
     try {
       await apiFetch(`/api/health-records/${id}`, { method: 'DELETE' });
@@ -440,14 +462,30 @@ export default function DocumentsScreen() {
                   <Pressable onPress={() => setMovingId((prev) => (prev === r.id ? null : r.id))} hitSlop={8}>
                     <FolderInput size={18} color={movingId === r.id ? colors.accent : colors.textSecondary} />
                   </Pressable>
-                  <Pressable onPress={() => openEdit(r)} hitSlop={8}>
-                    <Pencil size={18} color={colors.textSecondary} />
-                  </Pressable>
-                  <Pressable onPress={() => deleteRecord(r.id)} hitSlop={8}>
-                    <Trash2 size={18} color={colors.textSecondary} />
-                  </Pressable>
+                  {/* Bidirectional Documents (2026-12-22): Edit/Delete
+                      simply don't render for a clinician-shared record --
+                      View/Download/move-category stay available either
+                      way, see the top-of-file comment for the full
+                      reasoning. */}
+                  {!r.uploadedByClinicianId && (
+                    <Pressable onPress={() => openEdit(r)} hitSlop={8}>
+                      <Pencil size={18} color={colors.textSecondary} />
+                    </Pressable>
+                  )}
+                  {!r.uploadedByClinicianId && (
+                    <Pressable onPress={() => deleteRecord(r.id)} hitSlop={8}>
+                      <Trash2 size={18} color={colors.textSecondary} />
+                    </Pressable>
+                  )}
                 </View>
               </View>
+              {r.uploadedByClinicianId && (
+                <Text style={[styles.sharedByText, { color: colors.accent }]}>
+                  {r.uploadedByClinicianName
+                    ? t('docsSharedByClinician', { name: r.uploadedByClinicianName })
+                    : t('docsSharedByYourClinician')}
+                </Text>
+              )}
               {r.summary ? <Text style={[styles.entrySummary, { color: colors.textSecondary }]}>{r.summary}</Text> : null}
               {movingId === r.id && (
                 <View style={styles.moveRow}>
@@ -625,6 +663,7 @@ const styles = StyleSheet.create({
   entryMeta: { fontSize: 12.5, marginTop: 4 },
   entryActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   entrySummary: { fontSize: 12.5, lineHeight: 17 },
+  sharedByText: { fontSize: 11.5, fontWeight: '600', marginTop: 2 },
   moveRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   moveLabel: { fontSize: 11.5, fontWeight: '600', marginRight: 2 },
   moveChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
