@@ -11,17 +11,30 @@
 // `fontScale` mirrors web's TEXT_ZOOM percentages exactly (small 90%,
 // medium 100%, large 115%) -- see `components/scaled-text.tsx` for how
 // it actually reaches every screen's text with no per-screen rewrite.
-// A textSize change forces a full remount of everything below this
-// provider (the `key` on the wrapping View) -- the only reliable way to
-// guarantee every already-mounted Text instance picks up a new scale,
-// an acceptable cost for a setting someone changes rarely.
+//
+// 2026-12-23 fix: this used to wrap `children` in a `<View key={textSize}>`
+// to force a full remount of everything below this provider on every
+// text-size change, on the theory that this was "the only reliable way"
+// to get an already-mounted Text to pick up a new scale. That reasoning
+// turned out to be wrong, and the remount was actively harmful: `Gate`
+// (and the whole MatildaDrawer navigator inside it) sits below this
+// provider in _layout.tsx, so remounting on every text-size change reset
+// the navigator back to its default route -- exactly Darren's live
+// report ("moving the text size switcher immediately goes to the
+// dashboard"). The remount was never actually needed:
+// `scaled-text.tsx`'s own `Text` component already calls `useAppTheme()`
+// directly and reads `fontScale` on every render, so it's a normal React
+// context consumer -- the Provider's value object is recreated on every
+// render (see the JSX below), which already makes every mounted `Text`
+// instance re-render and re-scale the instant `fontScale` changes, with
+// no remount of anything required. Removed the `key`/wrapping `View`
+// entirely; `children` renders directly now.
 //
 // Both preferences persisted via SecureStore (same module already
 // linked for auth tokens and the Keep Listening preference) rather than
 // a new storage dependency.
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
-import { View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { DEFAULT_THEME_ID, THEMES, resolveThemePalette, tealGlowFor, type ThemePalette } from '../constants/theme';
 
@@ -87,9 +100,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeContext.Provider value={{ themeId, setThemeId, colors, tealGlow, textSize, setTextSize, fontScale }}>
-      <View key={textSize} style={{ flex: 1 }}>
-        {children}
-      </View>
+      {children}
     </ThemeContext.Provider>
   );
 }

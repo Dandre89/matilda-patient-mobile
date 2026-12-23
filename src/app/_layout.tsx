@@ -37,33 +37,15 @@ export default function TabLayout() {
   // DarkTheme for the same reason -- there's no "light" app state to
   // switch it to anymore.
   //
-  // AuthProvider sits OUTSIDE MatildaThemeProvider on purpose: changing
-  // the text-size preference forces a full remount of everything
-  // MatildaThemeProvider wraps (see that file's own comment for why) --
-  // keeping AuthProvider above it means that remount never tears down
-  // or re-checks the actual signed-in session, only the themed UI below
-  // it.
-  //
-  // WatchSyncProvider (2026-12-17) sits in the same outer tier, for the
-  // same reason -- its periodic auto-resync timer and BLE manager must
-  // survive a text-size remount untouched, and it needs to read
-  // AuthContext's isAuthenticated (so it never tries to auto-sync before
-  // anyone's signed in), which means it has to be INSIDE AuthProvider,
-  // not above it.
-  //
-  // AnimatedSplashOverlay moved to this same outer tier, 2026-12-22
-  // (Darren's live report: changing the text size in Settings replayed
-  // the splash animation). Real cause, confirmed by reading both files:
-  // this component's own logic decides to (re)play its sequence "once
-  // immediately on mount" -- the exact condition a text-size change
-  // triggers from here, since it used to sit INSIDE MatildaThemeProvider,
-  // which remounts its whole subtree on every textSize change (the same
-  // mechanism the comment above already documents, just never connected
-  // to this component before now). It reads only useAuth() (confirmed --
-  // no useAppTheme()/useLanguage() call anywhere in animated-icon.tsx),
-  // so nothing is lost moving it up here: it still replays correctly on
-  // a real login/logout transition, it just no longer mistakes a
-  // text-size remount for a fresh cold start.
+  // 2026-12-23 update: MatildaThemeProvider no longer forces a remount of
+  // its subtree on a text-size change at all (see ThemeContext.tsx's own
+  // comment -- that remount was unnecessary and was the real cause of a
+  // text-size change resetting the drawer navigator back to Dashboard).
+  // AuthProvider/WatchSyncProvider/AnimatedSplashOverlay are left in this
+  // same outer tier regardless, below -- there's no correctness reason to
+  // move them back inside MatildaThemeProvider now that the remount is
+  // gone, and keeping them here is still the simpler, safer structure
+  // (none of them need to re-render on a theme/text-size change anyway).
   return (
     <NavigationThemeProvider value={DarkTheme}>
       <AuthProvider>
