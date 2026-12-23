@@ -59,6 +59,7 @@ import { useAuth } from '../context/AuthContext';
 import { useWatchSync } from '../context/WatchSyncContext';
 import { Spacing, CardShadow, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation, localeForLanguage } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 import TwoFactorSection from './two-factor-section';
 import ChangePasswordSection from './change-password-section';
@@ -129,6 +130,7 @@ const LINK_STATUS_COLOR: Record<ClinicianLink['status'], string> = {
 
 export default function AccountScreen() {
   const { colors } = useAppTheme();
+  const { t, language } = useTranslation();
   const { signOut } = useAuth();
 
   const [user, setUser] = useState<ActiveUser | null>(null);
@@ -222,7 +224,7 @@ export default function AccountScreen() {
   const handleResetLearningProgress = async () => {
     setResetError('');
     if (!resetPassword) {
-      setResetError('Enter your password to confirm.');
+      setResetError(t('acctEnterPasswordConfirm'));
       return;
     }
     setResetSubmitting(true);
@@ -230,7 +232,7 @@ export default function AccountScreen() {
       const email = user?.email || '';
       const ok = await verifyPassword(email, resetPassword);
       if (!ok) {
-        setResetError('Incorrect password.');
+        setResetError(t('acctIncorrectPassword'));
         return;
       }
       const res = await apiPost<Envelope<LearningProgress>>('/api/insights/learning-progress/reset', {});
@@ -238,7 +240,7 @@ export default function AccountScreen() {
       setShowResetConfirm(false);
       setResetPassword('');
     } catch (e: any) {
-      setResetError(e?.message || 'Could not verify password. Please try again.');
+      setResetError(e?.message || t('acctCouldNotVerifyPassword'));
     } finally {
       setResetSubmitting(false);
     }
@@ -257,11 +259,11 @@ export default function AccountScreen() {
 
   const handleForgetDevice = () => {
     Alert.alert(
-      'Forget this watch?',
-      "You'll need to pair it again the next time you want to sync.",
+      t('acctForgetWatchTitle'),
+      t('acctForgetWatchBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Forget', style: 'destructive', onPress: () => watchSync.forgetDevice() },
+        { text: t('commonCancel'), style: 'cancel' },
+        { text: t('commonForget'), style: 'destructive', onPress: () => watchSync.forgetDevice() },
       ],
     );
   };
@@ -332,11 +334,11 @@ export default function AccountScreen() {
   // found while redesigning this card's layout.
   const confirmRevokeLink = (link: ClinicianLink) => {
     Alert.alert(
-      'Disconnect clinician access?',
-      `${link.practice_name || 'This clinician'} will no longer be able to see your synced health data. You can reconnect later if they invite you again.`,
+      t('acctDisconnectClinicianTitle'),
+      t('acctDisconnectClinicianBody', { practice: link.practice_name || t('acctDisconnectClinicianFallback') }),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Disconnect', style: 'destructive', onPress: () => revokeLink(link.invite_code) },
+        { text: t('commonCancel'), style: 'cancel' },
+        { text: t('acctDisconnect'), style: 'destructive', onPress: () => revokeLink(link.invite_code) },
       ],
     );
   };
@@ -356,10 +358,10 @@ export default function AccountScreen() {
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Profile</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('acctProfile')}</Text>
             <Pressable onPress={() => (isEditing ? saveProfile() : setIsEditing(true))}>
               <Text style={{ color: colors.accent, fontSize: 13.5, fontWeight: '700' }}>
-                {isEditing ? (isSaving ? 'Saving...' : 'Save') : 'Edit'}
+{isEditing ? (isSaving ? t('acctSavingEllipsis') : t('commonSave')) : t('acctEdit')}
               </Text>
             </Pressable>
           </View>
@@ -369,14 +371,14 @@ export default function AccountScreen() {
               <View style={styles.formRow}>
                 <TextInput
                   style={[styles.input, styles.inputHalf, { backgroundColor: colors.background, color: colors.text }]}
-                  placeholder="First name"
+                  placeholder={t('acctFirstName')}
                   placeholderTextColor={colors.textSecondary}
                   value={form.firstName}
                   onChangeText={(v) => setForm((f) => ({ ...f, firstName: v }))}
                 />
                 <TextInput
                   style={[styles.input, styles.inputHalf, { backgroundColor: colors.background, color: colors.text }]}
-                  placeholder="Last name"
+                  placeholder={t('acctLastName')}
                   placeholderTextColor={colors.textSecondary}
                   value={form.lastName}
                   onChangeText={(v) => setForm((f) => ({ ...f, lastName: v }))}
@@ -384,14 +386,14 @@ export default function AccountScreen() {
               </View>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
-                placeholder="Date of Birth (YYYY-MM-DD)"
+                placeholder={t('acctDobEditPlaceholder')}
                 placeholderTextColor={colors.textSecondary}
                 value={form.dateOfBirth}
                 onChangeText={(v) => setForm((f) => ({ ...f, dateOfBirth: v }))}
               />
               <TextInput
                 style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
-                placeholder="Phone"
+                placeholder={t('acctPhone')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="phone-pad"
                 value={form.phone}
@@ -399,7 +401,7 @@ export default function AccountScreen() {
               />
               <TextInput
                 style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
-                placeholder="Address"
+                placeholder={t('acctAddress')}
                 placeholderTextColor={colors.textSecondary}
                 value={form.address}
                 onChangeText={(v) => setForm((f) => ({ ...f, address: v }))}
@@ -407,28 +409,28 @@ export default function AccountScreen() {
             </View>
           ) : (
             <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-              <InfoRow label="Name" value={`${user.firstName || ''} ${user.lastName || ''}`.trim() || '-'} colors={colors} />
-              <InfoRow label="Email" value={user.email || '-'} colors={colors} />
-              <InfoRow label="Date of Birth" value={user.dateOfBirth || '-'} colors={colors} />
-              <InfoRow label="Phone" value={user.phone || '-'} colors={colors} />
-              <InfoRow label="Address" value={user.address || '-'} colors={colors} />
+              <InfoRow label={t('acctName')} value={`${user.firstName || ''} ${user.lastName || ''}`.trim() || '-'} colors={colors} />
+              <InfoRow label={t('acctEmail')} value={user.email || '-'} colors={colors} />
+              <InfoRow label={t('acctDob')} value={user.dateOfBirth || '-'} colors={colors} />
+              <InfoRow label={t('acctPhone')} value={user.phone || '-'} colors={colors} />
+              <InfoRow label={t('acctAddress')} value={user.address || '-'} colors={colors} />
             </View>
           )}
 
           {/* Existing Conditions -- same fixed, non-dynamic list web shows
               (AccountManagement.tsx) -- not real per-patient data, just
               standing informational text. */}
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Existing Conditions</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctExistingConditions')}</Text>
           <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-            <Text style={[styles.listItem, { color: colors.text }]}>• Hypertension</Text>
-            <Text style={[styles.listItem, { color: colors.text }]}>• High Cholesterol</Text>
-            <Text style={[styles.listItem, { color: colors.text }]}>• Type 2 Diabetes</Text>
+            <Text style={[styles.listItem, { color: colors.text }]}>• {t('acctCondHypertension')}</Text>
+            <Text style={[styles.listItem, { color: colors.text }]}>• {t('acctCondCholesterol')}</Text>
+            <Text style={[styles.listItem, { color: colors.text }]}>• {t('acctCondDiabetes')}</Text>
 
-            <Text style={[styles.subheading, { color: colors.text }]}>Medications</Text>
+            <Text style={[styles.subheading, { color: colors.text }]}>{t('acctMedications')}</Text>
             {medicationsLoading ? (
-              <Text style={[styles.listItem, { color: colors.textSecondary }]}>Checking medications...</Text>
+              <Text style={[styles.listItem, { color: colors.textSecondary }]}>{t('acctCheckingMeds')}</Text>
             ) : medications.filter((m) => m.status === 'active').length === 0 ? (
-              <Text style={[styles.listItem, { color: colors.textSecondary }]}>No active medications.</Text>
+              <Text style={[styles.listItem, { color: colors.textSecondary }]}>{t('acctNoActiveMeds')}</Text>
             ) : (
               medications
                 .filter((m) => m.status === 'active')
@@ -439,7 +441,7 @@ export default function AccountScreen() {
                       {(m.dosage || m.frequency) ? ` — ${[m.dosage, m.frequency].filter(Boolean).join(', ')}` : ''}
                     </Text>
                     {!!m.prescriber && (
-                      <Text style={[styles.medicationPrescriber, { color: colors.textSecondary }]}>Prescribed by {m.prescriber}</Text>
+                      <Text style={[styles.medicationPrescriber, { color: colors.textSecondary }]}>{t('acctPrescribedBy', { name: m.prescriber })}</Text>
                     )}
                   </View>
                 ))
@@ -450,7 +452,7 @@ export default function AccountScreen() {
               bar, plus the password-reverified Reset action (2026-12-16). */}
           {learningProgress && (
             <>
-              <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Matilda's Learning Progress</Text>
+              <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctLearningProgress')}</Text>
               <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                 <Text style={[styles.listItem, { color: colors.textSecondary }]}>
                   {/* 2026-12-17, Darren: "Matilda needs to be treated as an
@@ -463,8 +465,8 @@ export default function AccountScreen() {
                       this fixes the gender issue AND a real cross-platform
                       text inconsistency in one pass. */}
                   {learningProgress.complete
-                    ? 'Matilda has enough of your real logged history now -- daily AI insights about your routines (activity, sleep, food patterns) are fully active.'
-                    : `Matilda learns your routine from what you log -- any real entry counts (activity, sleep, food, glucose, steps). Once ${learningProgress.daysRequired} real days of history build up, daily AI pattern insights about your routine turn on. Everything else in the app already works normally in the meantime.`}
+                    ? t('acctLearningCompleteDesc')
+                    : t('acctLearningProgressDesc', { days: String(learningProgress.daysRequired) })}
                 </Text>
                 <View style={[styles.progressTrack, { backgroundColor: 'rgba(0, 188, 212, 0.12)' }]}>
                   <View
@@ -475,14 +477,14 @@ export default function AccountScreen() {
                   />
                 </View>
                 <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>
-                  {learningProgress.daysLogged} of {learningProgress.daysRequired} days
+                  {t('acctDaysOfDays', { logged: String(learningProgress.daysLogged), required: String(learningProgress.daysRequired) })}
                 </Text>
                 <Pressable
                   style={styles.resetLearningButton}
                   onPress={() => { setShowResetConfirm(true); setResetError(''); setResetPassword(''); }}
                 >
                   <RotateCcw size={13} color={colors.textSecondary} />
-                  <Text style={[styles.resetLearningButtonText, { color: colors.textSecondary }]}>Reset Learning Progress</Text>
+                  <Text style={[styles.resetLearningButtonText, { color: colors.textSecondary }]}>{t('acctResetLearningProgress')}</Text>
                 </Pressable>
               </View>
             </>
@@ -491,14 +493,13 @@ export default function AccountScreen() {
           <Modal visible={showResetConfirm} transparent animationType="fade" onRequestClose={() => setShowResetConfirm(false)}>
             <View style={styles.resetModalOverlay}>
               <View style={[styles.resetModalCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Reset Learning Progress?</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('acctResetLearningProgressQ')}</Text>
                 <Text style={[styles.listItem, { color: colors.textSecondary, marginTop: 4 }]}>
-                  This restarts Matilda's 30-day learning clock from zero -- she'll stop giving proactive advice until she's
-                  learned your routine again. No logged health data is deleted. Enter your password to confirm.
+                  {t('acctResetLearningBody')}
                 </Text>
                 <TextInput
                   style={[styles.input, { backgroundColor: colors.background, borderColor: colors.backgroundSelected, color: colors.text, marginTop: Spacing.two }]}
-                  placeholder="Password"
+                  placeholder={t('acctPasswordTitle')}
                   placeholderTextColor={colors.textSecondary}
                   secureTextEntry
                   value={resetPassword}
@@ -513,7 +514,7 @@ export default function AccountScreen() {
                     onPress={() => setShowResetConfirm(false)}
                     disabled={resetSubmitting}
                   >
-                    <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>{t('commonCancel')}</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.resetModalConfirm, !resetPassword && styles.disabledButton]}
@@ -523,7 +524,7 @@ export default function AccountScreen() {
                     {resetSubmitting ? <ActivityIndicator color="#f44336" /> : (
                       <>
                         <RotateCcw size={14} color="#f44336" />
-                        <Text style={styles.resetModalConfirmText}>Yes, Reset</Text>
+                        <Text style={styles.resetModalConfirmText}>{t('acctYesReset')}</Text>
                       </>
                     )}
                   </Pressable>
@@ -533,7 +534,7 @@ export default function AccountScreen() {
           </Modal>
 
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Emergency Contacts</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctEmergencyContacts')}</Text>
             {isEditing && (
               <Pressable onPress={addContact} hitSlop={8}>
                 <Plus size={20} color={colors.accent} />
@@ -543,12 +544,12 @@ export default function AccountScreen() {
 
           {isEditing ? (
             contacts.length === 0 ? (
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No emergency contacts yet -- tap + to add one.</Text>
+              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('acctNoContactsEdit')}</Text>
             ) : (
               contacts.map((contact, index) => (
                 <View key={index} style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
                   <View style={styles.contactCardHeader}>
-                    <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Contact {index + 1}</Text>
+                    <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>{t('acctContactN', { n: String(index + 1) })}</Text>
                     <Pressable onPress={() => removeContact(index)} hitSlop={8}>
                       <Trash2 size={16} color={colors.textSecondary} />
                     </Pressable>
@@ -556,14 +557,14 @@ export default function AccountScreen() {
                   <View style={styles.formRow}>
                     <TextInput
                       style={[styles.input, styles.inputHalf, { backgroundColor: colors.background, color: colors.text }]}
-                      placeholder="Name"
+                      placeholder={t('acctName')}
                       placeholderTextColor={colors.textSecondary}
                       value={contact.name}
                       onChangeText={(v) => updateContact(index, 'name', v)}
                     />
                     <TextInput
                       style={[styles.input, styles.inputHalf, { backgroundColor: colors.background, color: colors.text }]}
-                      placeholder="Relationship"
+                      placeholder={t('acctRelationship')}
                       placeholderTextColor={colors.textSecondary}
                       value={contact.relationship}
                       onChangeText={(v) => updateContact(index, 'relationship', v)}
@@ -571,7 +572,7 @@ export default function AccountScreen() {
                   </View>
                   <TextInput
                     style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
-                    placeholder="Phone"
+                    placeholder={t('acctPhone')}
                     placeholderTextColor={colors.textSecondary}
                     keyboardType="phone-pad"
                     value={contact.phone}
@@ -579,7 +580,7 @@ export default function AccountScreen() {
                   />
                   <TextInput
                     style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
-                    placeholder="Email (optional)"
+                    placeholder={t('acctEmailOptional')}
                     placeholderTextColor={colors.textSecondary}
                     keyboardType="email-address"
                     autoCapitalize="none"
@@ -588,7 +589,7 @@ export default function AccountScreen() {
                   />
                   <TextInput
                     style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
-                    placeholder="Address (optional)"
+                    placeholder={t('acctAddressOptional')}
                     placeholderTextColor={colors.textSecondary}
                     value={contact.address || ''}
                     onChangeText={(v) => updateContact(index, 'address', v)}
@@ -597,22 +598,22 @@ export default function AccountScreen() {
               ))
             )
           ) : contacts.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No emergency contacts on file.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('acctNoContactsView')}</Text>
           ) : (
             contacts.map((contact, index) => (
               <View key={index} style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-                <InfoRow label="Name" value={contact.name || '-'} colors={colors} />
-                <InfoRow label="Relationship" value={contact.relationship || '-'} colors={colors} />
-                <InfoRow label="Phone" value={contact.phone || '-'} colors={colors} />
-                {!!contact.email && <InfoRow label="Email" value={contact.email} colors={colors} />}
-                {!!contact.address && <InfoRow label="Address" value={contact.address} colors={colors} />}
+                <InfoRow label={t('acctName')} value={contact.name || '-'} colors={colors} />
+                <InfoRow label={t('acctRelationship')} value={contact.relationship || '-'} colors={colors} />
+                <InfoRow label={t('acctPhone')} value={contact.phone || '-'} colors={colors} />
+                {!!contact.email && <InfoRow label={t('acctEmail')} value={contact.email} colors={colors} />}
+                {!!contact.address && <InfoRow label={t('acctAddress')} value={contact.address} colors={colors} />}
               </View>
             ))
           )}
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Clinician Access</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctClinicianAccess')}</Text>
           {visibleLinks.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No clinician connections yet.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('acctNoClinicianConnections')}</Text>
           ) : (
             // Keyed on invite_code + index together, not invite_code alone,
             // 2026-12-15 (found via the expanded LogBox stack trace Darren
@@ -658,31 +659,31 @@ export default function AccountScreen() {
               <View key={`${link.invite_code || 'link'}-${index}`} style={[styles.linkRow, { backgroundColor: colors.backgroundElement }]}>
                 <View style={styles.linkInfo}>
                   <Text style={[styles.linkPractice, { color: colors.text }]} numberOfLines={1}>
-                    {link.practice_name || 'A clinician practice'}
+                    {link.practice_name || t('acctClinicianPracticeFallback')}
                   </Text>
                   {!!link.clinician_label && (
                     <Text style={[styles.linkClinicianLabel, { color: colors.textSecondary }]}>{link.clinician_label}</Text>
                   )}
                   <Text style={[styles.linkStatus, { color: LINK_STATUS_COLOR[link.status] }]}>
-                    {link.status === 'pending' && 'Wants to connect to your MATILDA data'}
-                    {link.status === 'accepted' && 'Connected — can view your synced health data'}
-                    {link.status === 'declined' && 'Declined'}
-                    {link.status === 'revoked' && 'Disconnected'}
+                    {link.status === 'pending' && t('acctStatusPending')}
+                    {link.status === 'accepted' && t('acctStatusAccepted')}
+                    {link.status === 'declined' && t('acctStatusDeclined')}
+                    {link.status === 'revoked' && t('acctStatusRevoked')}
                   </Text>
                 </View>
                 {link.status === 'pending' ? (
                   <View style={styles.linkActions}>
                     <Pressable style={[styles.linkButton, { backgroundColor: colors.accent }]} onPress={() => respondToInvite(link.invite_code, true)}>
-                      <Text style={styles.linkButtonText}>Accept</Text>
+                      <Text style={styles.linkButtonText}>{t('acctAccept')}</Text>
                     </Pressable>
                     <Pressable style={styles.linkButtonGhost} onPress={() => respondToInvite(link.invite_code, false)}>
-                      <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>Decline</Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>{t('acctDecline')}</Text>
                     </Pressable>
                   </View>
                 ) : link.status === 'accepted' ? (
                   <View style={styles.linkActions}>
                     <Pressable onPress={() => confirmRevokeLink(link)}>
-                      <Text style={{ color: '#f44336', fontSize: 12.5, fontWeight: '600' }}>Disconnect</Text>
+                      <Text style={{ color: '#f44336', fontSize: 12.5, fontWeight: '600' }}>{t('acctDisconnect')}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -690,11 +691,11 @@ export default function AccountScreen() {
             ))
           )}
 
-          <Text style={[styles.subheading, { color: colors.text, marginTop: Spacing.two }]}>Messages from Clinician</Text>
+          <Text style={[styles.subheading, { color: colors.text, marginTop: Spacing.two }]}>{t('acctMessagesFromClinician')}</Text>
           {clinicianMessagesLoading ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Checking messages...</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('acctCheckingMessages')}</Text>
           ) : clinicianMessages.length === 0 ? (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No messages yet.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('acctNoMessagesYet')}</Text>
           ) : (
             clinicianMessages.map((m) => (
               <View
@@ -703,11 +704,11 @@ export default function AccountScreen() {
               >
                 <View style={styles.messageMeta}>
                   <Text style={[styles.messageFrom, { color: colors.textSecondary }]}>
-                    {m.clinician_display_name || 'Your clinician'}
+                    {m.clinician_display_name || t('acctYourClinicianFallback')}
                     {m.clinician_practice_name ? ` · ${m.clinician_practice_name}` : ''}
                   </Text>
                   <Text style={[styles.messageTime, { color: colors.textSecondary }]}>
-                    {new Date(m.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                    {new Date(m.created_at).toLocaleString(localeForLanguage(language), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                   </Text>
                 </View>
                 <Text style={[styles.messageText, { color: colors.text }]}>{m.message}</Text>
@@ -715,7 +716,7 @@ export default function AccountScreen() {
             ))
           )}
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>My Devices</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctMyDevices')}</Text>
           <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             {watchSync.syncing ? (
               // 2026-12-17 fix (Darren: "nothing happened for 5-10 seconds
@@ -731,10 +732,10 @@ export default function AccountScreen() {
                 <ActivityIndicator color={colors.accent} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.infoValue, { color: colors.text }]}>
-                    {watchSync.pairedDeviceId ? 'Syncing...' : 'Connecting...'}
+                    {watchSync.pairedDeviceId ? t('acctSyncingEllipsis') : t('acctConnectingEllipsis')}
                   </Text>
                   <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12 }]} numberOfLines={2}>
-                    {watchSync.syncLog[watchSync.syncLog.length - 1] || 'Talking to your watch...'}
+                    {watchSync.syncLog[watchSync.syncLog.length - 1] || t('acctTalkingToWatch')}
                   </Text>
                 </View>
               </View>
@@ -743,18 +744,18 @@ export default function AccountScreen() {
                 <View style={styles.deviceRow}>
                   <Bluetooth size={18} color={colors.accent} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.infoValue, { color: colors.text }]}>{watchSync.pairedDeviceName || 'Paired watch'}</Text>
+                    <Text style={[styles.infoValue, { color: colors.text }]}>{watchSync.pairedDeviceName || t('acctPairedWatchFallback')}</Text>
                     {!!watchSync.status?.lastImportedAt && (
                       <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12 }]}>
-                        Last synced {new Date(watchSync.status.lastImportedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                        {watchSync.status.lastImportSource === 'mobile-bluetooth' ? ' (this app)' : watchSync.status.lastImportSource === 'browser-bluetooth' ? ' (desktop browser)' : watchSync.status.lastImportSource === 'auto' ? ' (automatic)' : ''}
+                        {t('acctLastSynced', { when: new Date(watchSync.status.lastImportedAt).toLocaleString(localeForLanguage(language), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}
+                        {watchSync.status.lastImportSource === 'mobile-bluetooth' ? t('acctSourceThisApp') : watchSync.status.lastImportSource === 'browser-bluetooth' ? t('acctSourceDesktopBrowser') : watchSync.status.lastImportSource === 'auto' ? t('acctSourceAutomatic') : ''}
                       </Text>
                     )}
                   </View>
                 </View>
                 {syncIsStale && (
                   <Text style={[styles.listItem, { color: '#ffb74d', fontSize: 12.5, marginTop: 4, fontWeight: '600' }]}>
-                    It's been a couple days since your last sync -- open MATILDA with your watch nearby soon to avoid losing data it's only holding onto temporarily.
+                    {t('acctSyncGapWarning')}
                   </Text>
                 )}
                 {/* 2026-12-17: clarifies the real behavior -- syncing is
@@ -763,35 +764,34 @@ export default function AccountScreen() {
                     WatchSyncContext.tsx), Sync Now is a manual override to
                     do it early, not the only way it ever happens. */}
                 <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12, marginTop: 2 }]}>
-                  Syncs automatically while MATILDA is open -- Sync Now just does it right now instead of waiting.
+                  {t('acctAutoSyncDesc')}
                 </Text>
                 <View style={styles.deviceActions}>
                   <Pressable
                     style={[styles.syncNowButton, { backgroundColor: colors.accent }]}
                     onPress={watchSync.syncPairedDevice}
                   >
-                    <Text style={styles.syncNowButtonText}>Sync Now</Text>
+                    <Text style={styles.syncNowButtonText}>{t('acctSyncNow')}</Text>
                   </Pressable>
                   <Pressable
                     style={[styles.forgetDeviceButton, { borderColor: colors.cardBorder }]}
                     onPress={handleForgetDevice}
                   >
-                    <Text style={[styles.forgetDeviceButtonText, { color: colors.textSecondary }]}>Forget Device</Text>
+                    <Text style={[styles.forgetDeviceButtonText, { color: colors.textSecondary }]}>{t('acctForgetDevice')}</Text>
                   </Pressable>
                 </View>
               </>
             ) : (
               <>
                 <Text style={[styles.listItem, { color: colors.textSecondary }]}>
-                  Pair your watch to sync steps, heart rate, sleep and stress data directly from this app. Once paired,
-                  it syncs automatically while MATILDA is open -- no need to come back and tap anything.
+                  {t('acctPairDeviceDesc')}
                 </Text>
                 <Pressable
                   style={[styles.pairSyncButton, { backgroundColor: colors.accent }]}
                   onPress={handleOpenDevicePicker}
                 >
                   <Bluetooth size={18} color="#06161d" />
-                  <Text style={styles.pairSyncButtonText}>Pair &amp; Sync</Text>
+                  <Text style={styles.pairSyncButtonText}>{t('acctPairAndSync')}</Text>
                 </Pressable>
               </>
             )}
@@ -803,7 +803,7 @@ export default function AccountScreen() {
                 <Pressable style={styles.syncLogToggle} onPress={() => setShowSyncLog((v) => !v)}>
                   {showSyncLog ? <ChevronUp size={14} color={colors.textSecondary} /> : <ChevronDown size={14} color={colors.textSecondary} />}
                   <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12.5 }]}>
-                    {showSyncLog ? 'Hide' : 'Show'} sync details
+                    {showSyncLog ? t('acctHideSyncDetails') : t('acctShowSyncDetails')}
                   </Text>
                 </Pressable>
                 {showSyncLog && (
@@ -825,15 +825,14 @@ export default function AccountScreen() {
           >
             <View style={styles.resetModalOverlay}>
               <View style={[styles.resetModalCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder, maxHeight: '70%' }]}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Select Your Watch</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('acctSelectYourWatch')}</Text>
                 <Text style={[styles.listItem, { color: colors.textSecondary, marginTop: 4 }]}>
-                  Most watches don't advertise their name clearly -- if you're not sure which one is yours, check the
-                  strongest signal first, or look for a name close to your watch's model.
+                  {t('acctWatchPickHint')}
                 </Text>
                 {watchSync.scanning && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: Spacing.two }}>
                     <ActivityIndicator color={colors.accent} />
-                    <Text style={[styles.listItem, { color: colors.textSecondary }]}>Scanning...</Text>
+                    <Text style={[styles.listItem, { color: colors.textSecondary }]}>{t('acctScanningEllipsis')}</Text>
                   </View>
                 )}
                 <View style={{ flexDirection: 'row', marginTop: Spacing.two }}>
@@ -846,7 +845,7 @@ export default function AccountScreen() {
                     scrollEventThrottle={32}
                   >
                     {watchSync.foundDevices.length === 0 && !watchSync.scanning && (
-                      <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No devices found yet.</Text>
+                      <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('acctNoDevicesFound')}</Text>
                     )}
                     {/* 2026-12-17, Darren: "there are still plenty of unknown
                         devices all over the place in a huge Bluetooth list."
@@ -870,7 +869,7 @@ export default function AccountScreen() {
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.infoValue, { color: colors.text }]}>{d.name}</Text>
                             {d.rssi != null && (
-                              <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 11 }]}>Signal: {d.rssi} dBm</Text>
+                              <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 11 }]}>{t('acctSignalDbm', { rssi: String(d.rssi) })}</Text>
                             )}
                           </View>
                         </Pressable>
@@ -905,30 +904,30 @@ export default function AccountScreen() {
                   style={[styles.devicePickerCancel, { borderColor: colors.cardBorder }]}
                   onPress={() => { watchSync.stopScan(); setShowDevicePicker(false); }}
                 >
-                  <Text style={[styles.devicePickerCancelText, { color: colors.text }]}>Cancel</Text>
+                  <Text style={[styles.devicePickerCancelText, { color: colors.text }]}>{t('commonCancel')}</Text>
                 </Pressable>
               </View>
             </View>
           </Modal>
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Security</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctSecurity')}</Text>
           <TwoFactorSection />
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Password</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctPasswordTitle')}</Text>
           <ChangePasswordSection />
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>Delete Account</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctDeleteAccountTitle')}</Text>
           <DeleteAccountSection
             email={user.email}
             onDeleted={() => {
-              Alert.alert('Account deleted', 'Your MATILDA account has been permanently deleted.', [
+              Alert.alert(t('acctDeletedTitle'), t('acctDeletedBody'), [
                 { text: 'OK', onPress: () => signOut() },
               ]);
             }}
           />
 
           <Pressable style={styles.signOut} onPress={signOut}>
-            <Text style={[styles.signOutText, { color: colors.textSecondary }]}>Sign out</Text>
+            <Text style={[styles.signOutText, { color: colors.textSecondary }]}>{t('dashSignOut')}</Text>
           </Pressable>
         </ScrollView>
       </SafeAreaView>
