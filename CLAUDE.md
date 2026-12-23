@@ -2,6 +2,43 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Spanish Voice Chat TTS fixed (confirmed live); BACKLOG: Settings' text-size switcher kicks you back to Dashboard (2026-12-22)
+
+Follow-up to the same-day fix for Spanish mic transcription (`48687a7`):
+Darren reported Iris was replying in Spanish text but SPEAKING it with no
+accent at all, "like somebody who doesn't speak Spanish sounding out the
+word the way they would in English." Real, confirmed cause:
+`useVoiceChat.ts`'s one TTS call site (`fetchSpeechAudioUri(s)`, inside
+the `end` handler) never passed a `language` argument, so
+`/api/chatbot/speak` always fell back to `tts.service.js`'s default
+English Polly voice (Joanna) to synthesize the reply -- regardless of
+what language the reply text itself was in. The LLM reply TEXT was
+already correctly Spanish (that's a separate request,
+`coach-chat-panel.tsx`'s own `languageRef` on `/completions`); only the
+TTS synthesis request was missing this. Fixed with a second ref
+(`ttsLanguageRef`, plain `'en'`/`'es'`, synced off `useLanguage()`) passed
+into `fetchSpeechAudioUri` so Spanish replies now synthesize with Polly's
+real Spanish voice (Lupe, es-US, already tuned with its own slower
+rate/softer volume per `tts.service.js`). **Confirmed live by Darren**:
+spoke Spanish into Voice Chat, got a correctly-accented Spanish reply,
+and separately had Iris log a weight in kilograms and correctly convert/
+explain the lb equivalent.
+
+**New real bug flagged while testing, not fixed yet, no go-ahead given --
+next big mobile push**: moving the Small/Medium/Large text-size switcher
+in Settings immediately navigates away to Dashboard instead of staying on
+the Settings screen. Given `ThemeContext.tsx`'s own documented mechanism
+(a `key={textSize}` remount of everything under `MatildaThemeProvider` to
+force every mounted `Text` to pick up the new `fontScale`, see that
+file's own comments), this is very likely the drawer navigator itself
+losing/resetting its current-screen state across that remount, rather
+than Settings' own code doing anything wrong -- worth checking whether
+`MatildaDrawer.tsx`'s navigator state (or `AuthProvider`'s position
+relative to the remounted subtree) needs to be preserved across a
+text-size change, same category of fix as the 2026-12-22 splash-overlay
+remount bug (`d2a07f4`) just above this entry's own sibling fix, not yet
+investigated.
+
 ## Personalized Ask Iris greeting (ported to web too); one more chime-routing gap closed; rest of today's asks deliberately deferred (2026-12-17)
 
 Timestamped logs showed mic warm-up is now consistently ~200-400ms
