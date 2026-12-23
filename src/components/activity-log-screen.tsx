@@ -48,6 +48,7 @@ import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
 type ActivityCategory = 'walk' | 'workout' | 'recreation';
@@ -81,12 +82,17 @@ const STEP_GOAL = 10000;
 const DAILY_MINUTE_TARGET = 45;
 const DAILY_CALORIE_TARGET = 300;
 
-const CATEGORIES: { id: ActivityCategory; label: string }[] = [
-  { id: 'walk', label: 'Walk' },
-  { id: 'workout', label: 'Workout' },
-  { id: 'recreation', label: 'Recreation' },
+const CATEGORIES: { id: ActivityCategory; labelKey: string }[] = [
+  { id: 'walk', labelKey: 'alCategoryWalk' },
+  { id: 'workout', labelKey: 'alCategoryWorkout' },
+  { id: 'recreation', labelKey: 'alCategoryRecreation' },
 ];
 const INTENSITIES: Intensity[] = ['Low', 'Medium', 'High'];
+const INTENSITY_KEY: Record<Intensity, string> = {
+  Low: 'intensityLow',
+  Medium: 'intensityMedium',
+  High: 'intensityHigh',
+};
 
 // Per-category color + icon, matching web's real ActivityLog.css/.tsx
 // exactly (getCategoryIcon + .activity-icon.walk/.workout/.recreation)
@@ -101,10 +107,14 @@ const CATEGORY_META: Record<ActivityCategory, { color: string; Icon: typeof Foot
 // Verbatim port of web's ActivityLog.tsx PRESETS (English copy only,
 // same as the rest of this session's mobile work -- see CLAUDE.md on
 // why a full i18n port isn't attempted here).
-const PRESETS: { name: string; category: ActivityCategory; duration: number; intensity: Intensity; distance?: number; notes: string }[] = [
-  { name: 'Morning Walk', category: 'walk', duration: 30, intensity: 'Low', distance: 1.5, notes: 'Brisk walk around the neighborhood' },
-  { name: 'HIIT Session', category: 'workout', duration: 45, intensity: 'High', notes: 'Full body high intensity interval training' },
-  { name: 'Evening Yoga', category: 'recreation', duration: 40, intensity: 'Low', notes: 'Mindfulness and flexibility practice' },
+// `name`/`notes` stay fixed English values -- these are what actually
+// get POSTed as the logged entry's own data (same treatment as
+// ACTIVITY_TYPES' `value` below), not just UI chrome. `nameKey` is the
+// separate, language-aware string used only for on-screen display.
+const PRESETS: { name: string; nameKey: string; category: ActivityCategory; duration: number; intensity: Intensity; distance?: number; notes: string }[] = [
+  { name: 'Morning Walk', nameKey: 'alPresetMorningWalk', category: 'walk', duration: 30, intensity: 'Low', distance: 1.5, notes: 'Brisk walk around the neighborhood' },
+  { name: 'HIIT Session', nameKey: 'alPresetHiit', category: 'workout', duration: 45, intensity: 'High', notes: 'Full body high intensity interval training' },
+  { name: 'Evening Yoga', nameKey: 'alPresetEveningYoga', category: 'recreation', duration: 40, intensity: 'Low', notes: 'Mindfulness and flexibility practice' },
 ];
 
 // ADDED 2026-12-16 parity pass: web's Log Activity modal has a real
@@ -113,17 +123,21 @@ const PRESETS: { name: string; category: ActivityCategory; duration: number; int
 // only ever had the free-text name field plus 3 broad category chips,
 // meaning there was no quick way to pick "Running" or "Cycling" without
 // typing it out by hand. Verbatim port of web's ACTIVITY_TYPES list.
-const ACTIVITY_TYPES: { label: string; value: string; category: ActivityCategory }[] = [
-  { label: 'Walk / Power Walk', value: 'Walk', category: 'walk' },
-  { label: 'Running / Jogging', value: 'Running', category: 'workout' },
-  { label: 'Weightlifting / Strength', value: 'Weightlifting', category: 'workout' },
-  { label: 'Cycling / Spin Class', value: 'Cycling', category: 'workout' },
-  { label: 'Swimming', value: 'Swimming', category: 'workout' },
-  { label: 'Yoga / Pilates', value: 'Yoga', category: 'recreation' },
-  { label: 'Hiking / Outdoors', value: 'Hiking', category: 'recreation' },
-  { label: 'Dance / Zumba', value: 'Dance', category: 'recreation' },
-  { label: 'Sports (Tennis, Basketball, etc.)', value: 'Sports', category: 'recreation' },
-  { label: 'Other Active Recreation', value: 'Other', category: 'recreation' },
+// `value` stays a fixed English word -- it's what fills `form.name` (the
+// actual logged activity name sent to the backend), same reasoning as
+// PRESETS' `name` above. `labelKey` is the separate, language-aware
+// chip label shown on screen.
+const ACTIVITY_TYPES: { labelKey: string; value: string; category: ActivityCategory }[] = [
+  { labelKey: 'alTypeWalk', value: 'Walk', category: 'walk' },
+  { labelKey: 'alTypeRunning', value: 'Running', category: 'workout' },
+  { labelKey: 'alTypeWeightlifting', value: 'Weightlifting', category: 'workout' },
+  { labelKey: 'alTypeCycling', value: 'Cycling', category: 'workout' },
+  { labelKey: 'alTypeSwimming', value: 'Swimming', category: 'workout' },
+  { labelKey: 'alTypeYoga', value: 'Yoga', category: 'recreation' },
+  { labelKey: 'alTypeHiking', value: 'Hiking', category: 'recreation' },
+  { labelKey: 'alTypeDance', value: 'Dance', category: 'recreation' },
+  { labelKey: 'alTypeSports', value: 'Sports', category: 'recreation' },
+  { labelKey: 'alTypeOther', value: 'Other', category: 'recreation' },
 ];
 
 function formatDateStr(d: Date): string {
@@ -135,6 +149,7 @@ function formatDateStr(d: Date): string {
 
 export default function ActivityLogScreen() {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
   // Date navigation, 2026-12-16 parity pass -- confirmed by reading web's
   // real ActivityLog.tsx that this whole screen (steps/heart-rate/
   // activity-log, even the Quick Logs presets which only show for
@@ -324,7 +339,7 @@ export default function ActivityLogScreen() {
               <ChevronLeft size={22} color={colors.text} />
             </AnimatedPressable>
             <Text style={[styles.dateLabel, { color: colors.text }]}>
-              {isToday ? 'Today, ' : ''}
+              {isToday ? t('alTodayPrefix') : ''}
               {currentDate.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
             </Text>
             <AnimatedPressable scaleTo={0.9} onPress={() => changeDate(1)} hitSlop={8} disabled={isToday} style={[styles.navArrow, isToday && { opacity: 0.3 }]}>
@@ -341,7 +356,7 @@ export default function ActivityLogScreen() {
               previously only ever showed the Steps number with no goal,
               no bar, and nothing else from this whole card. */}
           <View style={[styles.stepsCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Daily Progress</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('alDailyProgress')}</Text>
 
             <View style={styles.widget}>
               <View style={styles.widgetHeader}>
@@ -349,16 +364,16 @@ export default function ActivityLogScreen() {
                   <Footprints size={20} color={colors.accent} />
                 </View>
                 <View style={styles.widgetInfo}>
-                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Today's Steps</Text>
+                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>{t('alTodaysSteps')}</Text>
                   <Text style={[styles.widgetCount, { color: colors.text }]}>
-                    {(steps ?? 0).toLocaleString()} / {STEP_GOAL.toLocaleString()} <Text style={styles.widgetUnit}>steps</Text>
+                    {(steps ?? 0).toLocaleString()} / {STEP_GOAL.toLocaleString()} <Text style={styles.widgetUnit}>{t('alStepsUnit')}</Text>
                   </Text>
                 </View>
               </View>
               <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
                 <View style={[styles.progressFill, { width: `${stepsPct}%`, backgroundColor: colors.accent }]} />
               </View>
-              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{stepsPct}% of goal met</Text>
+              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{t('alGoalMetPct', { pct: String(stepsPct) })}</Text>
 
               <View style={[styles.stepsModeToggle, { borderColor: colors.cardBorder }]}>
                 <AnimatedPressable
@@ -366,20 +381,20 @@ export default function ActivityLogScreen() {
                   style={[styles.stepsModeBtn, stepsMode === 'add' && { backgroundColor: colors.accent }]}
                   onPress={() => setStepsMode('add')}
                 >
-                  <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'add' ? '#06161d' : colors.textSecondary }]}>Add</Text>
+                  <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'add' ? '#06161d' : colors.textSecondary }]}>{t('alAdd')}</Text>
                 </AnimatedPressable>
                 <AnimatedPressable
                   scaleTo={0.96}
                   style={[styles.stepsModeBtn, stepsMode === 'set' && { backgroundColor: colors.accent }]}
                   onPress={() => setStepsMode('set')}
                 >
-                  <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'set' ? '#06161d' : colors.textSecondary }]}>Correct Total</Text>
+                  <Text style={[styles.stepsModeBtnText, { color: stepsMode === 'set' ? '#06161d' : colors.textSecondary }]}>{t('alCorrectTotal')}</Text>
                 </AnimatedPressable>
               </View>
               <View style={styles.stepsInputRow}>
                 <TextInput
                   style={[styles.stepsInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
-                  placeholder={stepsMode === 'add' ? 'Steps to add' : "This day's real total"}
+                  placeholder={stepsMode === 'add' ? t('alStepsToAdd') : t('alDayRealTotal')}
                   placeholderTextColor={colors.textSecondary}
                   keyboardType="numeric"
                   value={stepsInput}
@@ -388,7 +403,7 @@ export default function ActivityLogScreen() {
                 />
                 <AnimatedPressable scaleTo={0.94} style={[styles.stepsSaveButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]} onPress={saveSteps}>
                   {stepsMode === 'add' ? <Plus size={16} color="#06161d" /> : <Pencil size={16} color="#06161d" />}
-                  <Text style={styles.stepsSaveText}>{stepsMode === 'add' ? 'Add' : 'Save'}</Text>
+                  <Text style={styles.stepsSaveText}>{stepsMode === 'add' ? t('alAdd') : t('commonSave')}</Text>
                 </AnimatedPressable>
               </View>
             </View>
@@ -399,16 +414,16 @@ export default function ActivityLogScreen() {
                   <Clock size={20} color={colors.accent} />
                 </View>
                 <View style={styles.widgetInfo}>
-                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Active Time</Text>
+                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>{t('alActiveTime')}</Text>
                   <Text style={[styles.widgetCount, { color: colors.text }]}>
-                    {totals.minutes} / {DAILY_MINUTE_TARGET} <Text style={styles.widgetUnit}>mins</Text>
+                    {totals.minutes} / {DAILY_MINUTE_TARGET} <Text style={styles.widgetUnit}>{t('alMinsUnit')}</Text>
                   </Text>
                 </View>
               </View>
               <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
                 <View style={[styles.progressFill, { width: `${minutesPct}%`, backgroundColor: colors.accent }]} />
               </View>
-              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{minutesPct}% of goal met</Text>
+              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{t('alGoalMetPct', { pct: String(minutesPct) })}</Text>
             </View>
 
             <View style={styles.widget}>
@@ -417,7 +432,7 @@ export default function ActivityLogScreen() {
                   <Flame size={20} color="#ff9800" />
                 </View>
                 <View style={styles.widgetInfo}>
-                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Energy Burned</Text>
+                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>{t('alEnergyBurned')}</Text>
                   <Text style={[styles.widgetCount, { color: colors.text }]}>
                     {totals.calories} / {DAILY_CALORIE_TARGET} <Text style={styles.widgetUnit}>kcal</Text>
                   </Text>
@@ -426,7 +441,7 @@ export default function ActivityLogScreen() {
               <View style={[styles.progressTrack, { backgroundColor: colors.backgroundSelected }]}>
                 <View style={[styles.progressFill, { width: `${caloriesPct}%`, backgroundColor: '#ff9800' }]} />
               </View>
-              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{caloriesPct}% of goal met</Text>
+              <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{t('alGoalMetPct', { pct: String(caloriesPct) })}</Text>
             </View>
 
             <View style={styles.widget}>
@@ -435,22 +450,22 @@ export default function ActivityLogScreen() {
                   <HeartPulse size={20} color="#e91e63" />
                 </View>
                 <View style={styles.widgetInfo}>
-                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>Heart Rate</Text>
+                  <Text style={[styles.widgetName, { color: colors.textSecondary }]}>{t('alHeartRate')}</Text>
                   {heartRate?.hasReadings ? (
                     <Text style={[styles.widgetCount, { color: colors.text }]}>
-                      {heartRate.avg} <Text style={styles.widgetUnit}>bpm avg</Text>
+                      {heartRate.avg} <Text style={styles.widgetUnit}>{t('alBpmAvg')}</Text>
                     </Text>
                   ) : (
-                    <Text style={[styles.widgetCount, { color: colors.textSecondary, fontStyle: 'italic' }]}>No readings yet</Text>
+                    <Text style={[styles.widgetCount, { color: colors.textSecondary, fontStyle: 'italic' }]}>{t('alNoReadingsYet')}</Text>
                   )}
                 </View>
               </View>
               {heartRate?.hasReadings ? (
                 <Text style={[styles.progressPct, { color: colors.textSecondary }]}>
-                  {heartRate.min}-{heartRate.max} bpm range, {heartRate.latest} bpm latest
+                  {t('alHrRangeLatest', { min: String(heartRate.min), max: String(heartRate.max), latest: String(heartRate.latest) })}
                 </Text>
               ) : (
-                <Text style={[styles.progressPct, { color: colors.textSecondary }]}>Synced from your watch</Text>
+                <Text style={[styles.progressPct, { color: colors.textSecondary }]}>{t('alSyncedFromWatch')}</Text>
               )}
             </View>
 
@@ -458,9 +473,9 @@ export default function ActivityLogScreen() {
                 visual (a single proportional bar split by category,
                 plus a legend of real minutes per category). */}
             <View style={styles.breakdownSection}>
-              <Text style={[styles.breakdownTitle, { color: colors.text }]}>Category Breakdown</Text>
+              <Text style={[styles.breakdownTitle, { color: colors.text }]}>{t('alCategoryBreakdown')}</Text>
               {totals.minutes === 0 ? (
-                <Text style={[styles.emptyBreakdownText, { color: colors.textSecondary }]}>No activities logged {isToday ? 'today' : 'this day'}.</Text>
+                <Text style={[styles.emptyBreakdownText, { color: colors.textSecondary }]}>{t('alNoActivitiesLoggedDay', { day: isToday ? t('alToday') : t('alThisDay') })}</Text>
               ) : (
                 <>
                   <View style={[styles.breakdownBar, { backgroundColor: colors.backgroundSelected }]}>
@@ -477,15 +492,15 @@ export default function ActivityLogScreen() {
                   <View style={styles.breakdownLegend}>
                     <View style={styles.legendChip}>
                       <View style={[styles.legendDot, { backgroundColor: CATEGORY_META.walk.color }]} />
-                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>Walks: {totals.walkMinutes} mins</Text>
+                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>{t('alWalksMins', { mins: String(totals.walkMinutes) })}</Text>
                     </View>
                     <View style={styles.legendChip}>
                       <View style={[styles.legendDot, { backgroundColor: CATEGORY_META.workout.color }]} />
-                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>Workouts: {totals.workoutMinutes} mins</Text>
+                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>{t('alWorkoutsMins', { mins: String(totals.workoutMinutes) })}</Text>
                     </View>
                     <View style={styles.legendChip}>
                       <View style={[styles.legendDot, { backgroundColor: CATEGORY_META.recreation.color }]} />
-                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>Recreation: {totals.recreationMinutes} mins</Text>
+                      <Text style={[styles.legendText, { color: colors.textSecondary }]}>{t('alRecreationMins', { mins: String(totals.recreationMinutes) })}</Text>
                     </View>
                   </View>
                 </>
@@ -495,15 +510,15 @@ export default function ActivityLogScreen() {
 
           {isToday && (
           <View style={[styles.presetsCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Logs</Text>
-            <Text style={[styles.presetsSubtitle, { color: colors.textSecondary }]}>Log a typical session with one tap</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('alQuickLogs')}</Text>
+            <Text style={[styles.presetsSubtitle, { color: colors.textSecondary }]}>{t('alLogTypicalSession')}</Text>
             <View style={styles.presetGrid}>
               {PRESETS.map((p, idx) =>
                 editingPresetIdx === idx ? (
                   <View key={idx} style={[styles.presetChip, styles.presetChipEditing, { backgroundColor: colors.background, borderColor: colors.accent, borderLeftColor: CATEGORY_META[p.category].color, borderLeftWidth: 3 }]}>
                     <View style={styles.presetNameRow}>
                       {React.createElement(CATEGORY_META[p.category].Icon, { size: 14, color: CATEGORY_META[p.category].color })}
-                      <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
+                      <Text style={[styles.presetName, { color: colors.text }]}>{t(p.nameKey)}</Text>
                     </View>
                     <View style={styles.presetEditRow}>
                       <TextInput
@@ -514,7 +529,7 @@ export default function ActivityLogScreen() {
                         onChangeText={setPresetMinutes}
                         onSubmitEditing={() => confirmPresetEntry(p)}
                       />
-                      <Text style={[styles.presetMinutesUnit, { color: colors.textSecondary }]}>min</Text>
+                      <Text style={[styles.presetMinutesUnit, { color: colors.textSecondary }]}>{t('alMinsUnit')}</Text>
                       <Pressable style={[styles.presetConfirmButton, { backgroundColor: colors.accent }]} onPress={() => confirmPresetEntry(p)}>
                         <Check size={16} color="#06161d" />
                       </Pressable>
@@ -540,10 +555,10 @@ export default function ActivityLogScreen() {
                   >
                     <View style={styles.presetNameRow}>
                       {React.createElement(CATEGORY_META[p.category].Icon, { size: 14, color: CATEGORY_META[p.category].color })}
-                      <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
+                      <Text style={[styles.presetName, { color: colors.text }]}>{t(p.nameKey)}</Text>
                     </View>
                     <Text style={[styles.presetDetail, { color: colors.textSecondary }]}>
-                      {p.duration} min · {p.intensity}
+                      {t('alPresetDetail', { duration: String(p.duration), intensity: t(INTENSITY_KEY[p.intensity]) })}
                     </Text>
                   </Pressable>
                 ),
@@ -553,7 +568,7 @@ export default function ActivityLogScreen() {
           )}
 
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>{isToday ? "Today's Activities" : 'Activities Logged'}</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{isToday ? t('alTodaysActivities') : t('alActivitiesLogged')}</Text>
             <AnimatedPressable
               scaleTo={0.9}
               style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]}
@@ -568,7 +583,7 @@ export default function ActivityLogScreen() {
 
           {entries.length === 0 ? (
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-              {isToday ? 'No activities logged yet today.' : 'No activities logged this day.'}
+              {isToday ? t('alNoActivitiesTodayEmpty') : t('alNoActivitiesThisDayEmpty')}
             </Text>
           ) : (
             entries.map((entry) => {
@@ -592,13 +607,13 @@ export default function ActivityLogScreen() {
                     <View style={styles.entryTitleRow}>
                       <Text style={[styles.entryName, { color: colors.text }]}>{entry.name}</Text>
                       <View style={[styles.categoryBadge, { backgroundColor: `${meta.color}20` }]}>
-                        <Text style={[styles.categoryBadgeText, { color: meta.color }]}>{CATEGORIES.find((c) => c.id === entry.category)?.label}</Text>
+                        <Text style={[styles.categoryBadgeText, { color: meta.color }]}>{t(CATEGORIES.find((c) => c.id === entry.category)?.labelKey ?? 'alCategoryWalk')}</Text>
                       </View>
                     </View>
                     <Text style={[styles.entryMeta, { color: colors.textSecondary }]}>
-                      {entry.duration} min · {entry.intensity} intensity
-                      {entry.calories ? ` · ${entry.calories} cal` : ''}
-                      {entry.distance ? ` · ${entry.distance} mi` : ''}
+                      {t('alEntryMeta', { duration: String(entry.duration), intensity: t(INTENSITY_KEY[entry.intensity]) })}
+                      {entry.calories ? t('alEntryCalSuffix', { cal: String(entry.calories) }) : ''}
+                      {entry.distance ? t('alEntryMiSuffix', { mi: String(entry.distance) }) : ''}
                     </Text>
                     {!!entry.notes && <Text style={[styles.entryNotes, { color: colors.textSecondary }]}>"{entry.notes}"</Text>}
                     {!!loggedLabel && <Text style={[styles.entryTimestamp, { color: colors.textSecondary }]}>{loggedLabel}</Text>}
@@ -620,7 +635,7 @@ export default function ActivityLogScreen() {
         >
           <ScrollView showsVerticalScrollIndicator={false} style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Log Activity</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{t('alLogActivity')}</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
                 <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
@@ -631,18 +646,18 @@ export default function ActivityLogScreen() {
                 name field AND sets the matching category, same as web's
                 handleTypeChange; the name below stays fully editable
                 afterward for a custom label. */}
-            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Activity Type</Text>
+            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('alActivityType')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.typeScroll} contentContainerStyle={styles.typeRow}>
-              {ACTIVITY_TYPES.map((t) => {
-                const active = form.name === t.value;
+              {ACTIVITY_TYPES.map((ty) => {
+                const active = form.name === ty.value;
                 return (
                   <Pressable
-                    key={t.value}
+                    key={ty.value}
                     style={[styles.typeChip, { backgroundColor: active ? colors.accent : colors.backgroundElement }]}
-                    onPress={() => setForm((f) => ({ ...f, name: t.value, category: t.category }))}
+                    onPress={() => setForm((f) => ({ ...f, name: ty.value, category: ty.category }))}
                   >
                     <Text style={{ color: active ? '#06161d' : colors.text, fontSize: 12.5, fontWeight: '600' }} numberOfLines={1}>
-                      {t.label}
+                      {t(ty.labelKey)}
                     </Text>
                   </Pressable>
                 );
@@ -663,16 +678,16 @@ export default function ActivityLogScreen() {
                     onPress={() => setForm((f) => ({ ...f, category: c.id }))}
                   >
                     <meta.Icon size={17} color={active ? meta.color : colors.textSecondary} />
-                    <Text style={{ color: active ? meta.color : colors.text, fontSize: 13, fontWeight: '600' }}>{c.label}</Text>
+                    <Text style={{ color: active ? meta.color : colors.text, fontSize: 13, fontWeight: '600' }}>{t(c.labelKey)}</Text>
                   </Pressable>
                 );
               })}
             </View>
 
-            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Specific Name</Text>
+            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('alSpecificName')}</Text>
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="e.g. Morning Jogging"
+              placeholder={t('alEgMorningJogging')}
               placeholderTextColor={colors.textSecondary}
               value={form.name}
               onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
@@ -681,7 +696,7 @@ export default function ActivityLogScreen() {
             <View style={styles.formRow}>
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Duration (min)"
+                placeholder={t('alDurationMin')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={form.duration}
@@ -689,7 +704,7 @@ export default function ActivityLogScreen() {
               />
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Distance (mi, optional)"
+                placeholder={t('alDistanceMiOptional')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={form.distance}
@@ -704,14 +719,14 @@ export default function ActivityLogScreen() {
                   style={[styles.chip, { backgroundColor: form.intensity === level ? colors.accent : colors.backgroundElement }]}
                   onPress={() => setForm((f) => ({ ...f, intensity: level }))}
                 >
-                  <Text style={{ color: form.intensity === level ? '#06161d' : colors.text, fontSize: 13, fontWeight: '600' }}>{level}</Text>
+                  <Text style={{ color: form.intensity === level ? '#06161d' : colors.text, fontSize: 13, fontWeight: '600' }}>{t(INTENSITY_KEY[level])}</Text>
                 </Pressable>
               ))}
             </View>
 
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Calories (optional)"
+              placeholder={t('alCaloriesOptional')}
               placeholderTextColor={colors.textSecondary}
               keyboardType="numeric"
               value={form.calories}
@@ -719,7 +734,7 @@ export default function ActivityLogScreen() {
             />
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Notes (optional)"
+              placeholder={t('slNotesOptional')}
               placeholderTextColor={colors.textSecondary}
               value={form.notes}
               onChangeText={(v) => setForm((f) => ({ ...f, notes: v }))}
@@ -733,7 +748,7 @@ export default function ActivityLogScreen() {
             <View style={[styles.infoBox, { backgroundColor: `${colors.accent}14` }]}>
               <Info size={16} color={colors.accent} />
               <Text style={[styles.infoBoxText, { color: colors.textSecondary }]}>
-                Calories is optional and manual -- Matilda doesn't estimate a figure for you if you leave it blank.
+                {t('alCaloriesInfoBox')}
               </Text>
             </View>
 
@@ -742,7 +757,7 @@ export default function ActivityLogScreen() {
               onPress={submitEntry}
               disabled={!form.name.trim() || !form.duration}
             >
-              <Text style={styles.saveButtonText}>Log Activity</Text>
+              <Text style={styles.saveButtonText}>{t('alLogActivity')}</Text>
             </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
