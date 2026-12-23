@@ -59,6 +59,7 @@ import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation, localeForLanguage } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
 const SYSTOLIC_COLOR = '#e91e63';
@@ -79,12 +80,12 @@ interface Envelope<T> { success: boolean; data: T }
 // .bp-category-good/-warning/-critical values exactly -- mobile had
 // invented a different, close-but-not-matching set (#66bb6a/#ffa726/
 // #ff5252) instead of web's actual #4caf50/#ff9800/#f44336.
-function classify(systolic: number, diastolic: number) {
-  if (systolic > 180 || diastolic > 120) return { label: 'Hypertensive Crisis', color: '#f44336' };
-  if (systolic >= 140 || diastolic >= 90) return { label: 'High (Stage 2)', color: '#f44336' };
-  if (systolic >= 130 || diastolic >= 80) return { label: 'High (Stage 1)', color: '#ff9800' };
-  if (systolic >= 120) return { label: 'Elevated', color: '#ff9800' };
-  return { label: 'Normal', color: '#4caf50' };
+function classify(systolic: number, diastolic: number, t: (key: string) => string) {
+  if (systolic > 180 || diastolic > 120) return { label: t('bpCrisis'), color: '#f44336' };
+  if (systolic >= 140 || diastolic >= 90) return { label: t('bpHighStage2'), color: '#f44336' };
+  if (systolic >= 130 || diastolic >= 80) return { label: t('bpHighStage1'), color: '#ff9800' };
+  if (systolic >= 120) return { label: t('bpElevated'), color: '#ff9800' };
+  return { label: t('bpNormal'), color: '#4caf50' };
 }
 
 // Same date/time-input shape as web's own BloodPressure.tsx
@@ -153,6 +154,7 @@ function TrendChart({
 
 export default function BloodPressureScreen() {
   const { colors } = useAppTheme();
+  const { t, language } = useTranslation();
 
   const [readings, setReadings] = useState<BpReading[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -254,7 +256,7 @@ export default function BloodPressureScreen() {
     const headers = ['Date', 'Time', 'Systolic', 'Diastolic', 'Pulse', 'Category', 'Notes'];
     const rows = readings.map((r) => {
       const d = new Date(r.measured_at);
-      const cat = classify(r.systolic, r.diastolic).label;
+      const cat = classify(r.systolic, r.diastolic, t).label;
       return [
         d.toLocaleDateString(),
         d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
@@ -289,13 +291,13 @@ export default function BloodPressureScreen() {
             <View style={[styles.latestCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.latestHeader}>
                 <HeartPulse size={22} color={colors.accent} />
-                <Text style={[styles.latestLabel, { color: colors.textSecondary }]}>Most recent reading</Text>
+                <Text style={[styles.latestLabel, { color: colors.textSecondary }]}>{t('bpMostRecentReading')}</Text>
               </View>
               <Text style={[styles.latestValue, { color: colors.text }]}>
                 {latest.systolic}/{latest.diastolic} <Text style={styles.latestUnit}>mmHg</Text>
               </Text>
-              <Text style={[styles.latestCategory, { color: classify(latest.systolic, latest.diastolic).color }]}>
-                {classify(latest.systolic, latest.diastolic).label}
+              <Text style={[styles.latestCategory, { color: classify(latest.systolic, latest.diastolic, t).color }]}>
+                {classify(latest.systolic, latest.diastolic, t).label}
               </Text>
               <Text style={[styles.latestMeta, { color: colors.textSecondary }]}>
                 {latest.pulse ? `${latest.pulse} bpm · ` : ''}
@@ -303,44 +305,44 @@ export default function BloodPressureScreen() {
               </Text>
             </View>
           ) : (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No readings logged yet.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('bpNoReadingsYet')}</Text>
           )}
 
           {trendData.length > 1 && (
             <View style={[styles.chartCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
               <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Trend</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('bpRecentTrend')}</Text>
                 <Pressable style={styles.exportButton} onPress={exportCsv} hitSlop={8}>
                   <Download size={16} color={colors.accent} />
-                  <Text style={[styles.exportButtonText, { color: colors.accent }]}>Export CSV</Text>
+                  <Text style={[styles.exportButtonText, { color: colors.accent }]}>{t('bpExportCsv')}</Text>
                 </Pressable>
               </View>
               <TrendChart data={trendData} gridColor={colors.backgroundSelected} labelColor={colors.textSecondary} />
               <View style={styles.chartLegend}>
                 <View style={styles.legendItem}>
                   <View style={[styles.legendDot, { backgroundColor: SYSTOLIC_COLOR }]} />
-                  <Text style={[styles.legendText, { color: colors.textSecondary }]}>Systolic</Text>
+                  <Text style={[styles.legendText, { color: colors.textSecondary }]}>{t('bpSystolic')}</Text>
                 </View>
                 <View style={styles.legendItem}>
                   <View style={[styles.legendDot, { backgroundColor: DIASTOLIC_COLOR }]} />
-                  <Text style={[styles.legendText, { color: colors.textSecondary }]}>Diastolic</Text>
+                  <Text style={[styles.legendText, { color: colors.textSecondary }]}>{t('bpDiastolic')}</Text>
                 </View>
               </View>
             </View>
           )}
 
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>History</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('bpHistory')}</Text>
             <AnimatedPressable scaleTo={0.9} style={[styles.addButton, tealGlowFor(colors.accent), { backgroundColor: colors.accent }]} onPress={() => openForm()}>
               <Plus size={20} color="#06161d" strokeWidth={2.5} />
             </AnimatedPressable>
           </View>
 
           {readings.length === 0 && (
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No readings recorded.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('bpNoReadingsRecorded')}</Text>
           )}
           {readings.map((r) => {
-            const cat = classify(r.systolic, r.diastolic);
+            const cat = classify(r.systolic, r.diastolic, t);
             return (
               <View key={r.id} style={[styles.entryRow, { backgroundColor: colors.backgroundElement, borderLeftColor: cat.color }]}>
                 <View style={styles.entryInfo}>
@@ -348,7 +350,7 @@ export default function BloodPressureScreen() {
                     {r.systolic}/{r.diastolic} {r.pulse ? `· ${r.pulse} bpm` : ''}
                   </Text>
                   <Text style={[styles.entryDate, { color: colors.textSecondary }]}>
-                    {new Date(r.measured_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                    {new Date(r.measured_at).toLocaleString(localeForLanguage(language), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                   </Text>
                   {!!r.notes && (
                     <Text style={[styles.entryNotes, { color: colors.textSecondary }]} numberOfLines={2}>{r.notes}</Text>
@@ -375,7 +377,7 @@ export default function BloodPressureScreen() {
         >
           <View style={[styles.modalCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>{editingReading ? 'Edit Reading' : 'Log Blood Pressure'}</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{editingReading ? t('bpEditReading') : t('bpLogBloodPressure')}</Text>
               <AnimatedPressable onPress={() => setFormOpen(false)} hitSlop={4} scaleTo={0.92} style={[styles.closeButton, { backgroundColor: `${colors.textSecondary}20` }]}>
                 <X size={22} color={colors.text} strokeWidth={2.5} />
               </AnimatedPressable>
@@ -383,14 +385,14 @@ export default function BloodPressureScreen() {
             <View style={styles.formRow}>
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="YYYY-MM-DD"
+                placeholder={t('slDatePlaceholder')}
                 placeholderTextColor={colors.textSecondary}
                 value={form.date}
                 onChangeText={(v) => setForm((f) => ({ ...f, date: v }))}
               />
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="HH:MM"
+                placeholder={t('bpTimePlaceholder')}
                 placeholderTextColor={colors.textSecondary}
                 value={form.time}
                 onChangeText={(v) => setForm((f) => ({ ...f, time: v }))}
@@ -399,7 +401,7 @@ export default function BloodPressureScreen() {
             <View style={styles.formRow}>
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Systolic"
+                placeholder={t('bpSystolicPlaceholder')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={form.systolic}
@@ -407,7 +409,7 @@ export default function BloodPressureScreen() {
               />
               <TextInput
                 style={[styles.input, styles.inputHalf, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-                placeholder="Diastolic"
+                placeholder={t('bpDiastolicPlaceholder')}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType="numeric"
                 value={form.diastolic}
@@ -416,7 +418,7 @@ export default function BloodPressureScreen() {
             </View>
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Pulse (optional)"
+              placeholder={t('bpPulseOptional')}
               placeholderTextColor={colors.textSecondary}
               keyboardType="numeric"
               value={form.pulse}
@@ -424,7 +426,7 @@ export default function BloodPressureScreen() {
             />
             <TextInput
               style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
-              placeholder="Notes (optional)"
+              placeholder={t('slNotesOptional')}
               placeholderTextColor={colors.textSecondary}
               value={form.notes}
               onChangeText={(v) => setForm((f) => ({ ...f, notes: v }))}
@@ -434,7 +436,7 @@ export default function BloodPressureScreen() {
               onPress={submit}
               disabled={!form.systolic || !form.diastolic}
             >
-              <Text style={styles.saveButtonText}>{editingReading ? 'Save Changes' : 'Save Reading'}</Text>
+              <Text style={styles.saveButtonText}>{editingReading ? t('slSaveChanges') : t('bpSaveReading')}</Text>
             </Pressable>
           </View>
         </KeyboardAvoidingView>

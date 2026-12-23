@@ -453,6 +453,28 @@ const en: TranslationMap = {
   stageLight: 'light',
   stageRem: 'rem',
   stageAwake: 'awake',
+
+  // Blood Pressure
+  bpCrisis: 'Hypertensive Crisis',
+  bpHighStage2: 'High (Stage 2)',
+  bpHighStage1: 'High (Stage 1)',
+  bpElevated: 'Elevated',
+  bpNormal: 'Normal',
+  bpMostRecentReading: 'Most recent reading',
+  bpNoReadingsYet: 'No readings logged yet.',
+  bpRecentTrend: 'Recent Trend',
+  bpExportCsv: 'Export CSV',
+  bpSystolic: 'Systolic',
+  bpDiastolic: 'Diastolic',
+  bpHistory: 'History',
+  bpNoReadingsRecorded: 'No readings recorded.',
+  bpEditReading: 'Edit Reading',
+  bpLogBloodPressure: 'Log Blood Pressure',
+  bpTimePlaceholder: 'HH:MM',
+  bpSystolicPlaceholder: 'Systolic',
+  bpDiastolicPlaceholder: 'Diastolic',
+  bpPulseOptional: 'Pulse (optional)',
+  bpSaveReading: 'Save Reading',
 };
 
 const es: TranslationMap = {
@@ -874,6 +896,28 @@ const es: TranslationMap = {
   stageLight: 'ligero',
   stageRem: 'rem',
   stageAwake: 'despierto',
+
+  // Blood Pressure
+  bpCrisis: 'Crisis Hipertensiva',
+  bpHighStage2: 'Alta (Etapa 2)',
+  bpHighStage1: 'Alta (Etapa 1)',
+  bpElevated: 'Elevada',
+  bpNormal: 'Normal',
+  bpMostRecentReading: 'Lectura más reciente',
+  bpNoReadingsYet: 'Todavía no hay lecturas registradas.',
+  bpRecentTrend: 'Tendencia Reciente',
+  bpExportCsv: 'Exportar CSV',
+  bpSystolic: 'Sistólica',
+  bpDiastolic: 'Diastólica',
+  bpHistory: 'Historial',
+  bpNoReadingsRecorded: 'No hay lecturas registradas.',
+  bpEditReading: 'Editar Lectura',
+  bpLogBloodPressure: 'Registrar Presión Arterial',
+  bpTimePlaceholder: 'HH:MM',
+  bpSystolicPlaceholder: 'Sistólica',
+  bpDiastolicPlaceholder: 'Diastólica',
+  bpPulseOptional: 'Pulso (opcional)',
+  bpSaveReading: 'Guardar Lectura',
 };
 
 export const translations: Record<Language, TranslationMap> = { en, es };
