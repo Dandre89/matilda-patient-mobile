@@ -40,6 +40,7 @@ import { apiGet, apiPost } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Spacing } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
 type InsightCategory = 'diet' | 'activity' | 'sleep' | 'general';
