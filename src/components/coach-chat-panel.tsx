@@ -263,7 +263,7 @@ interface CoachChatPanelProps {
 
 export default function CoachChatPanel({ navigation, compact = false, onClose }: CoachChatPanelProps) {
   const { colors } = useAppTheme();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => [welcomeMessage(t)]);
@@ -474,9 +474,16 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
     dictationBaseRef.current = inputValue.trim() ? inputValue.trim() + ' ' : '';
     dictatingRef.current = true;
     setIsDictating(true);
-    ExpoSpeechRecognitionModule.start({ lang: 'en-US', interimResults: true, continuous: true });
+    // 2026-12-22 fix, same bug as useVoiceChat.ts's own Voice Chat
+    // path: this was hardcoded to 'en-US' regardless of the saved
+    // language setting, so manual dictation transcribed Spanish
+    // speech as if it were English (confirmed live -- Darren spoke
+    // Spanish, got back a literal English transcript). es-US, not
+    // es-ES, matching web's own CoachChatPanel.tsx recognition.lang
+    // choice ("same Latin-American-not-Spain choice as the TTS voice").
+    ExpoSpeechRecognitionModule.start({ lang: language === 'es' ? 'es-US' : 'en-US', interimResults: true, continuous: true });
     armDictationSilenceTimer();
-  }, [inputValue, armDictationSilenceTimer, stopDictation, voiceChat.voiceChatActive]);
+  }, [inputValue, armDictationSilenceTimer, stopDictation, voiceChat.voiceChatActive, language]);
 
   useSpeechRecognitionEvent('result', (event) => {
     if (!dictatingRef.current) return;

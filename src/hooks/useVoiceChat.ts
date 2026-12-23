@@ -73,6 +73,7 @@ import * as SecureStore from 'expo-secure-store';
 import { fetchSpeechAudioUri } from '../api/speech';
 import { apiGet } from '../api/client';
 import { playStartListeningChime, playStopListeningChime, playVoiceChatEndedChime } from '../utils/chime';
+import { useLanguage } from '../context/LanguageContext';
 
 // Persisted across screens/app restarts via the same SecureStore module
 // already linked for auth tokens -- reused here rather than pulling in a
@@ -197,6 +198,26 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   const keepListeningRef = useRef(true);
   const transcriptRef = useRef('');
   const playerRef = useRef<AudioPlayer | null>(null);
+
+  // 2026-12-22, real bug Darren hit live: speaking SPANISH into Voice
+  // Chat still transcribed it as if it were English (confirmed from a
+  // screenshot -- "Call Iris Ko" / "Go home" as the literal recognized
+  // text for what he said he spoke in Spanish). Root cause: every
+  // ExpoSpeechRecognitionModule.start() call in this file hardcoded
+  // `lang: 'en-US'` -- Iris's REPLY language (and voice) is driven
+  // server-side by the saved `language` setting, completely independent
+  // of what locale the on-device recognizer is told to listen for, so
+  // fixing the reply side alone never touched this. A ref (not state)
+  // so startListening/the no-speech quiet-restart handler -- both
+  // useCallbacks with `[]` deps, read via refs specifically to avoid
+  // stale closures, same reasoning as every other ref in this file --
+  // always read the current value without needing to be
+  // recreated/re-registered when the language setting changes.
+  const { language } = useLanguage();
+  const recognitionLangRef = useRef(language === 'es' ? 'es-US' : 'en-US');
+  useEffect(() => {
+    recognitionLangRef.current = language === 'es' ? 'es-US' : 'en-US';
+  }, [language]);
 
   // Load the saved preference once on mount, after the `true` default has
   // already rendered -- a split-second flash of the default before the
@@ -468,7 +489,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     pendingStartsRef.current += 1;
     console.log('[VoiceChat] calling ExpoSpeechRecognitionModule.start()', 'ts=', Date.now());
     ExpoSpeechRecognitionModule.start({
-      lang: 'en-US',
+      lang: recognitionLangRef.current,
       interimResults: true,
       continuous: true,
     });
@@ -579,7 +600,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
         suppressNextStartChimeRef.current = true;
         console.log('[VoiceChat] quiet restart after no-speech, attempt', noSpeechRestartCountRef.current);
         ExpoSpeechRecognitionModule.start({
-          lang: 'en-US',
+          lang: recognitionLangRef.current,
           interimResults: true,
           continuous: true,
         });
