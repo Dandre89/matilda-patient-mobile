@@ -73,39 +73,19 @@ const INSIGHT_TARGET_TO_ROUTE: Record<string, string> = {
 // Ported verbatim from the web app's translations.ts English strings
 // (dietTip1-3 / activityTip1-3 / sleepTip1-3) -- same category-specific
 // practical-tip cards shown in web's own detailed-insight modal.
-const CATEGORY_TIPS: Partial<Record<InsightCategory, { title: string; tips: string[] }>> = {
-  diet: {
-    title: '💡 Healthy Eating Practice',
-    tips: [
-      'Prioritize complex carbs (vegetables, whole grains) over simple sugars.',
-      'Always pair carbohydrates with a protein or healthy fat source.',
-      'Track daily calorie and macro breakdowns in your Food Log.',
-    ],
-  },
-  activity: {
-    title: '💡 Physical Activity Practice',
-    tips: [
-      'Aim for at least 150 minutes of moderate activity per week.',
-      'Break up sedentary hours with 2-3 minute micro-walks.',
-      'Log walks, workouts, and recreation in your Activity Log.',
-    ],
-  },
-  sleep: {
-    title: '💡 Sleep Hygiene Practice',
-    tips: [
-      'Maintain a consistent schedule even on weekends.',
-      'Keep your bedroom cool, dark, and device-free.',
-      'Review deep/REM cycles inside Sleep Tracking page regularly.',
-    ],
-  },
+const CATEGORY_TIP_KEYS: Partial<Record<InsightCategory, { titleKey: string; tipKeys: string[] }>> = {
+  diet: { titleKey: 'tipDietTitle', tipKeys: ['tipDiet1', 'tipDiet2', 'tipDiet3'] },
+  activity: { titleKey: 'tipActivityTitle', tipKeys: ['tipActivity1', 'tipActivity2', 'tipActivity3'] },
+  sleep: { titleKey: 'tipSleepTitle', tipKeys: ['tipSleep1', 'tipSleep2', 'tipSleep3'] },
 };
 
-const TABS: { id: InsightCategory | 'all'; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'diet', label: 'Diet' },
-  { id: 'activity', label: 'Activity' },
-  { id: 'sleep', label: 'Sleep' },
-  { id: 'general', label: 'Alerts' },
+
+const TABS: { id: InsightCategory | 'all'; labelKey: string }[] = [
+  { id: 'all', labelKey: 'insTabAll' },
+  { id: 'diet', labelKey: 'insTabDiet' },
+  { id: 'activity', labelKey: 'insTabActivity' },
+  { id: 'sleep', labelKey: 'insTabSleep' },
+  { id: 'general', labelKey: 'insTabAlerts' },
 ];
 
 // Same colors as Insights.css's getSeverityColor.
@@ -116,20 +96,35 @@ const SEVERITY_COLOR: Record<InsightSeverity, string> = {
   info: '#00bcd4',
 };
 
+// Raw backend enum values -> translation keys, same pattern as
+// Dashboard's own CATEGORY_KEY/SEVERITY_KEY (src/app/index.tsx).
+const CATEGORY_KEY: Record<InsightCategory, string> = {
+  diet: 'catDiet',
+  activity: 'catActivity',
+  sleep: 'catSleep',
+  general: 'catGeneral',
+};
+const SEVERITY_KEY: Record<InsightSeverity, string> = {
+  info: 'sevInfo',
+  warning: 'sevWarning',
+  alert: 'sevAlert',
+  success: 'sevSuccess',
+};
+
 // Same relative-time format Dashboard's own Recent Insights card uses
 // (src/app/index.tsx#timeAgo) -- ported here rather than shared across
 // files for five lines, same call this codebase already makes
 // elsewhere for small single-purpose helpers.
-function timeAgo(iso?: string): string {
+function timeAgo(iso: string | undefined, t: (key: string, params?: Record<string, string>) => string): string {
   if (!iso) return '';
   const diffMs = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return t('timeJustNow');
+  if (mins < 60) return t('timeMinutesAgo', { n: String(mins) });
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t('timeHoursAgo', { n: String(hours) });
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return t('timeDaysAgo', { n: String(days) });
 }
 
 function CategoryIcon({ category, size, color }: { category: InsightCategory; size: number; color: string }) {
@@ -160,6 +155,7 @@ function SeverityIcon({ severity, size, color }: { severity: InsightSeverity; si
 
 export default function InsightsScreen({ navigation }: any) {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
 
   const [insights, setInsights] = useState<Insight[]>([]);
   const [activeTab, setActiveTab] = useState<InsightCategory | 'all'>('all');
@@ -219,10 +215,10 @@ export default function InsightsScreen({ navigation }: any) {
       <SafeAreaView style={styles.flex} edges={['bottom']}>
         <View style={styles.pageHeader}>
           <Lightbulb size={22} color={colors.accent} />
-          <Text style={[styles.pageTitle, { color: colors.text }]}>Health Insights</Text>
+          <Text style={[styles.pageTitle, { color: colors.text }]}>{t('insHealthInsights')}</Text>
           {unreadCount > 0 && (
             <View style={[styles.unreadBadge, { backgroundColor: colors.accent }]}>
-              <Text style={styles.unreadBadgeText}>{unreadCount} New</Text>
+              <Text style={styles.unreadBadgeText}>{t('insNewCount', { count: String(unreadCount) })}</Text>
             </View>
           )}
         </View>
@@ -241,7 +237,7 @@ export default function InsightsScreen({ navigation }: any) {
                   style={[styles.tab, active ? { backgroundColor: colors.accent } : { backgroundColor: colors.backgroundElement }]}
                   onPress={() => setActiveTab(item.id)}
                 >
-                  <Text style={[styles.tabLabel, { color: active ? '#06161d' : colors.text }]}>{item.label}</Text>
+                  <Text style={[styles.tabLabel, { color: active ? '#06161d' : colors.text }]}>{t(item.labelKey)}</Text>
                 </Pressable>
               );
             }}
@@ -250,7 +246,7 @@ export default function InsightsScreen({ navigation }: any) {
 
         {hasUnreadInFilter && (
           <Pressable style={styles.markAllRow} onPress={markAllFilteredRead}>
-            <Text style={[styles.markAllText, { color: colors.accent }]}>Mark all as read</Text>
+            <Text style={[styles.markAllText, { color: colors.accent }]}>{t('insMarkAllRead')}</Text>
           </Pressable>
         )}
 
@@ -260,7 +256,7 @@ export default function InsightsScreen({ navigation }: any) {
           </View>
         ) : filtered.length === 0 ? (
           <View style={styles.centered}>
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No insights here yet.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('insNoneYet')}</Text>
           </View>
         ) : (
           <FlatList
@@ -286,8 +282,8 @@ export default function InsightsScreen({ navigation }: any) {
                   onPress={() => openDetail(item)}
                 >
                   <View style={styles.topMetaRow}>
-                    <Text style={[styles.categoryLabel, { color: severityColor }]}>{item.category.toUpperCase()}</Text>
-                    <Text style={[styles.timeStamp, { color: colors.textSecondary }]}>{timeAgo(item.created_at)}</Text>
+                    <Text style={[styles.categoryLabel, { color: severityColor }]}>{t(CATEGORY_KEY[item.category]).toUpperCase()}</Text>
+                    <Text style={[styles.timeStamp, { color: colors.textSecondary }]}>{timeAgo(item.created_at, t)}</Text>
                   </View>
                   <View style={styles.cardHeader}>
                     <View style={[styles.categoryBadge, { backgroundColor: `${severityColor}1f` }]}>
@@ -301,10 +297,10 @@ export default function InsightsScreen({ navigation }: any) {
                   <Text style={[styles.cardMessage, { color: colors.textSecondary }]} numberOfLines={3}>
                     {item.message}
                   </Text>
-                  <Text style={[styles.readMoreHint, { color: colors.textSecondary }]}>Tap card for physiological analysis and full details</Text>
+                  <Text style={[styles.readMoreHint, { color: colors.textSecondary }]}>{t('insTapForDetails')}</Text>
                   <View style={styles.severityRow}>
                     <SeverityIcon severity={item.severity} size={14} color={severityColor} />
-                    <Text style={[styles.severityLabel, { color: severityColor }]}>{item.severity}</Text>
+                    <Text style={[styles.severityLabel, { color: severityColor }]}>{t(SEVERITY_KEY[item.severity])}</Text>
                   </View>
                 </Pressable>
               );
@@ -318,7 +314,7 @@ export default function InsightsScreen({ navigation }: any) {
           <View style={[styles.detailCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]}>
             {selectedInsight && (() => {
               const severityColor = SEVERITY_COLOR[selectedInsight.severity];
-              const tip = CATEGORY_TIPS[selectedInsight.category];
+              const tip = CATEGORY_TIP_KEYS[selectedInsight.category];
               const route = selectedInsight.target_page ? INSIGHT_TARGET_TO_ROUTE[selectedInsight.target_page] : undefined;
               return (
                 <>
@@ -326,7 +322,7 @@ export default function InsightsScreen({ navigation }: any) {
                     <View style={styles.detailHeaderText}>
                       <View style={[styles.catTag, { backgroundColor: `${severityColor}26` }]}>
                         <CategoryIcon category={selectedInsight.category} size={15} color={severityColor} />
-                        <Text style={[styles.catTagText, { color: severityColor }]}>{selectedInsight.category}</Text>
+                        <Text style={[styles.catTagText, { color: severityColor }]}>{t(CATEGORY_KEY[selectedInsight.category])}</Text>
                       </View>
                       <Text style={[styles.detailTitle, { color: colors.text }]}>{selectedInsight.title}</Text>
                     </View>
@@ -339,23 +335,23 @@ export default function InsightsScreen({ navigation }: any) {
                     <View style={[styles.summaryBox, { backgroundColor: colors.backgroundElement }]}>
                       <View style={styles.severityStatusRow}>
                         <SeverityIcon severity={selectedInsight.severity} size={15} color={severityColor} />
-                        <Text style={[styles.statusLabel, { color: severityColor }]}>SEVERITY: {selectedInsight.severity.toUpperCase()}</Text>
+                        <Text style={[styles.statusLabel, { color: severityColor }]}>{t('insSeverityLabel', { severity: t(SEVERITY_KEY[selectedInsight.severity]).toUpperCase() })}</Text>
                       </View>
                       <Text style={[styles.summaryText, { color: colors.text }]}>&ldquo;{selectedInsight.message}&rdquo;</Text>
                     </View>
 
-                    <Text style={[styles.sectionHeading, { color: colors.text }]}>Physiological Analysis & Recommendations</Text>
+                    <Text style={[styles.sectionHeading, { color: colors.text }]}>{t('insAnalysisHeading')}</Text>
                     <Text style={[styles.sectionBody, { color: colors.textSecondary }]}>
                       {selectedInsight.detailed_message || selectedInsight.message}
                     </Text>
 
                     {tip && (
                       <View style={[styles.tipCard, { backgroundColor: colors.backgroundElement, borderColor: severityColor }]}>
-                        <Text style={[styles.tipTitle, { color: colors.text }]}>{tip.title}</Text>
-                        {tip.tips.map((t, i) => (
+                        <Text style={[styles.tipTitle, { color: colors.text }]}>{t(tip.titleKey)}</Text>
+                        {tip.tipKeys.map((tipKey, i) => (
                           <View key={i} style={styles.tipRow}>
                             <Text style={[styles.tipBullet, { color: severityColor }]}>{'•'}</Text>
-                            <Text style={[styles.tipText, { color: colors.textSecondary }]}>{t}</Text>
+                            <Text style={[styles.tipText, { color: colors.textSecondary }]}>{t(tipKey)}</Text>
                           </View>
                         ))}
                       </View>
@@ -364,7 +360,7 @@ export default function InsightsScreen({ navigation }: any) {
 
                   <View style={[styles.detailFooter, { borderTopColor: colors.backgroundSelected }]}>
                     <Pressable style={[styles.footerCloseBtn, { backgroundColor: colors.backgroundElement }]} onPress={() => setSelectedInsight(null)}>
-                      <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '600' }}>Close details</Text>
+                      <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '600' }}>{t('insCloseDetails')}</Text>
                     </Pressable>
                     {!!route && (
                       <Pressable
@@ -374,7 +370,7 @@ export default function InsightsScreen({ navigation }: any) {
                           setSelectedInsight(null);
                         }}
                       >
-                        <Text style={styles.footerActionText}>{selectedInsight.action_label || 'Try this now'}</Text>
+                        <Text style={styles.footerActionText}>{selectedInsight.action_label || t('insTryThisNow')}</Text>
                         <ChevronRight size={16} color="#06161d" />
                       </Pressable>
                     )}
