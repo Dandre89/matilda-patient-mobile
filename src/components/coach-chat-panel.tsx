@@ -205,6 +205,63 @@ function AnimatedMessageBubble({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Pulsing teal glow, shown only while Iris is actually speaking --
+// 2026-12-23, Darren's explicit request, ported from the equivalent web
+// fix (CoachChatPanel.tsx/MyCoach.css, same day): "a pulsing, glowing,
+// teal animation... specifically while it is speaking and only while
+// it's speaking." Mobile has no in-panel Iris avatar to glow the way
+// web's does (the only Iris icon on this platform lives in the separate
+// ask-iris-fab.tsx, which isn't rendered while this panel is open) --
+// the natural equivalent here is the Voice Chat phone button itself,
+// since that's the one element whose state already tracks
+// listening/thinking/speaking. `voiceChat.phase === 'speaking'` is the
+// single real signal for this (mobile has no separate "read typed
+// replies aloud" toggle the way web does -- only Voice Chat exists here
+// -- so this is the one and only speaking state to key off).
+//
+// A `position:absolute` overlay sized to exactly match its wrapper
+// (rather than a fixed pixel size) is used specifically because the
+// Voice Chat button is a variable-width pill (icon + label, label
+// hidden in compact mode) -- no onLayout measurement needed, the
+// overlay just inherits the wrapper's own bounding box. Built with RN's
+// core Animated API (no new dependency), same loop/interpolate pattern
+// already established in this file by TypingDot above.
+function SpeakingGlow({ active, color, children }: { active: boolean; color: string; children: React.ReactNode }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!active) {
+      anim.setValue(0);
+      return undefined;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: 700, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, anim]);
+
+  const glowOpacity = anim.interpolate({ inputRange: [0, 1], outputRange: [0.15, 0.55] });
+  const glowScale = anim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] });
+
+  return (
+    <View style={styles.speakingGlowWrapper}>
+      {active && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.speakingGlowRing,
+            { backgroundColor: color, opacity: glowOpacity, transform: [{ scale: glowScale }] },
+          ]}
+        />
+      )}
+      {children}
+    </View>
+  );
+}
+
 function BoldLine({ line, style }: { line: string; style: any }) {
   const parts = line.split(/\*\*(.+?)\*\*/g);
   return (
@@ -587,27 +644,29 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
       )}
 
       <View style={[styles.voiceControls, compact && styles.voiceControlsCompact, { borderBottomColor: colors.backgroundSelected }]}>
-        <Pressable
-          style={[
-            styles.voiceChatButton,
-            // Matches web's real .voice-chat-toggle-button.active treatment
-            // (MyCoach.css) -- a translucent red fill + a red ring, not a
-            // solid red circle. Corrected 2026-12-15 (graphics pass) --
-            // mobile had invented a different solid #ef5350 fill with a
-            // white icon instead.
-            voiceChat.voiceChatActive
-              ? { backgroundColor: 'rgba(255, 107, 107, 0.22)', borderColor: 'rgba(255, 107, 107, 0.85)', borderWidth: 2 }
-              : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
-          ]}
-          onPress={voiceChat.toggleVoiceChat}
-        >
-          {voiceChat.voiceChatActive ? <PhoneOff size={18} color="#ff6b6b" /> : <Phone size={18} color={colors.accent} />}
-          {!compact && (
-            <Text style={[styles.voiceChatLabel, { color: voiceChat.voiceChatActive ? '#ff6b6b' : colors.text }]}>
-              {voiceChatLabel}
-            </Text>
-          )}
-        </Pressable>
+        <SpeakingGlow active={voiceChat.phase === 'speaking'} color={colors.accent}>
+          <Pressable
+            style={[
+              styles.voiceChatButton,
+              // Matches web's real .voice-chat-toggle-button.active treatment
+              // (MyCoach.css) -- a translucent red fill + a red ring, not a
+              // solid red circle. Corrected 2026-12-15 (graphics pass) --
+              // mobile had invented a different solid #ef5350 fill with a
+              // white icon instead.
+              voiceChat.voiceChatActive
+                ? { backgroundColor: 'rgba(255, 107, 107, 0.22)', borderColor: 'rgba(255, 107, 107, 0.85)', borderWidth: 2 }
+                : { backgroundColor: colors.backgroundElement, borderColor: colors.backgroundSelected, borderWidth: 1 },
+            ]}
+            onPress={voiceChat.toggleVoiceChat}
+          >
+            {voiceChat.voiceChatActive ? <PhoneOff size={18} color="#ff6b6b" /> : <Phone size={18} color={colors.accent} />}
+            {!compact && (
+              <Text style={[styles.voiceChatLabel, { color: voiceChat.voiceChatActive ? '#ff6b6b' : colors.text }]}>
+                {voiceChatLabel}
+              </Text>
+            )}
+          </Pressable>
+        </SpeakingGlow>
 
         <AnimatedPressable
           scaleTo={0.97}
@@ -744,6 +803,19 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // SpeakingGlow's wrapper + overlay -- position:relative/absolute so the
+  // glow ring inherits the Voice Chat button's own (variable-width) size
+  // with no measurement needed. borderRadius 999 keeps it a pill at any
+  // width, matching .voiceChatButton's own shape.
+  speakingGlowWrapper: { position: 'relative' },
+  speakingGlowRing: {
+    position: 'absolute',
+    top: -4,
+    left: -4,
+    right: -4,
+    bottom: -4,
+    borderRadius: 999,
+  },
   compactHeader: {
     flexDirection: 'row',
     alignItems: 'center',
