@@ -26,12 +26,14 @@ import { getAccessToken } from '../api/auth';
 import { apiPost } from '../api/client';
 import { Spacing, CardShadow } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 import QrCodeView from './qr-code';
 import { useAuth } from '../context/AuthContext';
 
 export default function TwoFactorSection() {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
   const { claims } = useAuth();
 
   const [enabled, setEnabled] = useState(false);
@@ -62,13 +64,13 @@ export default function TwoFactorSection() {
     try {
       const res = await apiPost<{ success: boolean; codes?: string[]; message?: string }>('/api/user/mfa/backup-codes', {});
       if (!res?.success || !res.codes) {
-        setCodesError(res?.message || 'Could not generate backup codes.');
+        setCodesError(res?.message || t('tfaCouldNotGenerateCodes'));
         return;
       }
       setNewCodes(res.codes);
       setCodesGeneratedOnce(true);
     } catch (err: any) {
-      setCodesError(err?.message || 'Could not generate backup codes.');
+      setCodesError(err?.message || t('tfaCouldNotGenerateCodes'));
     } finally {
       setGeneratingCodes(false);
     }
@@ -79,12 +81,12 @@ export default function TwoFactorSection() {
     setSubmitting(true);
     try {
       const token = await getAccessToken();
-      if (!token) throw new Error('Not signed in.');
+      if (!token) throw new Error(t('tfaNotSignedIn'));
       const newSecret = await associateSoftwareToken(token);
       setSecret(newSecret);
       setEnrolling(true);
     } catch (err: any) {
-      setError(err.message || 'Could not start setup.');
+      setError(err.message || t('tfaCouldNotStartSetup'));
     } finally {
       setSubmitting(false);
     }
@@ -96,10 +98,10 @@ export default function TwoFactorSection() {
     setSubmitting(true);
     try {
       const token = await getAccessToken();
-      if (!token) throw new Error('Not signed in.');
+      if (!token) throw new Error(t('tfaNotSignedIn'));
       const status = await verifySoftwareToken(token, code);
       if (status !== 'SUCCESS') {
-        setError("That code didn't match. Try again.");
+        setError(t('tfaCodeDidntMatch'));
         return;
       }
       await setTotpMfaPreference(token, true);
@@ -108,7 +110,7 @@ export default function TwoFactorSection() {
       setSecret(null);
       setCode('');
     } catch (err: any) {
-      setError(err.message || 'Could not confirm setup.');
+      setError(err.message || t('tfaCouldNotConfirmSetup'));
     } finally {
       setSubmitting(false);
     }
@@ -119,11 +121,11 @@ export default function TwoFactorSection() {
     setSubmitting(true);
     try {
       const token = await getAccessToken();
-      if (!token) throw new Error('Not signed in.');
+      if (!token) throw new Error(t('tfaNotSignedIn'));
       await setTotpMfaPreference(token, false);
       setEnabled(false);
     } catch (err: any) {
-      setError(err.message || 'Could not disable.');
+      setError(err.message || t('tfaCouldNotDisable'));
     } finally {
       setSubmitting(false);
     }
@@ -134,14 +136,14 @@ export default function TwoFactorSection() {
       {!enabled && !enrolling && (
         <>
           <Text style={[styles.description, { color: colors.textSecondary }]}>
-            Add an extra layer of security -- sign in with your password plus a code from an authenticator app.
+            {t('tfaDescriptionOff')}
           </Text>
           {!!error && <Text style={styles.error}>{error}</Text>}
           <Pressable style={[styles.actionButton, { backgroundColor: colors.accent }]} onPress={startEnrollment} disabled={submitting}>
             {submitting ? <ActivityIndicator color="#06161d" /> : (
               <>
                 <ShieldCheck size={18} color="#06161d" />
-                <Text style={styles.actionButtonText}>Set Up Two-Factor Authentication</Text>
+                <Text style={styles.actionButtonText}>{t('tfaSetUp')}</Text>
               </>
             )}
           </Pressable>
@@ -151,7 +153,7 @@ export default function TwoFactorSection() {
       {enrolling && (
         <>
           <Text style={[styles.description, { color: colors.textSecondary }]}>
-            Scan this with your authenticator app (Google Authenticator, Authy, 1Password, etc.), or enter the code below manually:
+            {t('tfaScanInstructions')}
           </Text>
           {!!secret && (
             <View style={styles.qrWrap}>
@@ -165,7 +167,7 @@ export default function TwoFactorSection() {
               <Text selectable style={[styles.secretText, { color: colors.text }]}>{secret}</Text>
             </View>
           )}
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Enter the 6-digit code it generates</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>{t('tfaEnterCode')}</Text>
           <TextInput
             style={[styles.codeInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.backgroundSelected }]}
             placeholder="000000"
@@ -182,14 +184,14 @@ export default function TwoFactorSection() {
               onPress={confirmEnrollment}
               disabled={submitting || code.length !== 6}
             >
-              {submitting ? <ActivityIndicator color="#06161d" /> : <Text style={styles.actionButtonText}>Confirm & Enable</Text>}
+              {submitting ? <ActivityIndicator color="#06161d" /> : <Text style={styles.actionButtonText}>{t('tfaConfirmAndEnable')}</Text>}
             </Pressable>
             <Pressable
               style={styles.cancelButton}
               onPress={() => { setEnrolling(false); setSecret(null); setCode(''); setError(''); }}
               disabled={submitting}
             >
-              <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Cancel</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>{t('commonCancel')}</Text>
             </Pressable>
           </View>
         </>
@@ -198,12 +200,10 @@ export default function TwoFactorSection() {
       {enabled && !enrolling && (
         <>
           <Text style={[styles.description, { color: colors.textSecondary }]}>
-            Two-factor authentication is enabled. You'll need a code from your authenticator app the next time you sign in.
+            {t('tfaDescriptionOn')}
           </Text>
           <Text style={[styles.description, { color: colors.textSecondary }]}>
-            {codesGeneratedOnce
-              ? "Lost your device? Generate a new set of backup codes any time -- generating a new batch replaces any you've already saved."
-              : 'Generate backup codes now, in case you ever lose your authenticator device -- each one lets you sign back in and turn 2FA off so you can set it up again.'}
+            {codesGeneratedOnce ? t('tfaBackupHintHave') : t('tfaBackupHintFirst')}
           </Text>
           {!!codesError && <Text style={styles.error}>{codesError}</Text>}
           <Pressable
@@ -215,7 +215,7 @@ export default function TwoFactorSection() {
               <>
                 <KeyRound size={18} color={colors.text} />
                 <Text style={[styles.backupButtonText, { color: colors.text }]}>
-                  {codesGeneratedOnce ? 'Regenerate Backup Codes' : 'Generate Backup Codes'}
+                  {codesGeneratedOnce ? t('tfaRegenerateBackupCodes') : t('tfaGenerateBackupCodes')}
                 </Text>
               </>
             )}
@@ -225,7 +225,7 @@ export default function TwoFactorSection() {
             {submitting ? <ActivityIndicator color="#f44336" /> : (
               <>
                 <ShieldOff size={18} color="#f44336" />
-                <Text style={styles.disableButtonText}>Disable Two-Factor Authentication</Text>
+                <Text style={styles.disableButtonText}>{t('tfaDisable')}</Text>
               </>
             )}
           </Pressable>
@@ -236,10 +236,9 @@ export default function TwoFactorSection() {
         <View style={styles.overlay}>
           <ScrollView contentContainerStyle={styles.overlayScroll}>
             <View style={[styles.modalCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Your backup codes</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{t('tfaYourBackupCodes')}</Text>
               <Text style={[styles.description, { color: colors.textSecondary }]}>
-                Save these somewhere safe now -- each one works once, and this is the only time they'll be shown.
-                Using one turns 2FA off for your account so you can sign in and set it back up.
+                {t('tfaSaveCodesNow')}
               </Text>
               <View style={[styles.codesBox, { backgroundColor: colors.background }]}>
                 {(newCodes || []).map((c) => (
@@ -247,7 +246,7 @@ export default function TwoFactorSection() {
                 ))}
               </View>
               <Pressable style={[styles.actionButton, { backgroundColor: colors.accent }]} onPress={() => setNewCodes(null)}>
-                <Text style={styles.actionButtonText}>I've saved these</Text>
+                <Text style={styles.actionButtonText}>{t('tfaSavedThese')}</Text>
               </Pressable>
             </View>
           </ScrollView>

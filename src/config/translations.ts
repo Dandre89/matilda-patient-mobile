@@ -368,6 +368,28 @@ const en: TranslationMap = {
   acctDeleteAccountTitle: 'Delete Account',
   acctDeletedTitle: 'Account deleted',
   acctDeletedBody: 'Your MATILDA sign-in has been permanently deleted.',
+
+  // Two-Factor Authentication
+  tfaDescriptionOff: 'Add an extra layer of security -- sign in with your password plus a code from an authenticator app.',
+  tfaSetUp: 'Set Up Two-Factor Authentication',
+  tfaScanInstructions: 'Scan this with your authenticator app (Google Authenticator, Authy, 1Password, etc.), or enter the code below manually:',
+  tfaEnterCode: 'Enter the 6-digit code it generates',
+  tfaConfirmAndEnable: 'Confirm & Enable',
+  tfaDescriptionOn: "Two-factor authentication is enabled. You'll need a code from your authenticator app the next time you sign in.",
+  tfaBackupHintHave: "Lost your device? Generate a new set of backup codes any time -- generating a new batch replaces any you've already saved.",
+  tfaBackupHintFirst: 'Generate backup codes now, in case you ever lose your authenticator device -- each one lets you sign back in and turn 2FA off so you can set it up again.',
+  tfaRegenerateBackupCodes: 'Regenerate Backup Codes',
+  tfaGenerateBackupCodes: 'Generate Backup Codes',
+  tfaDisable: 'Disable Two-Factor Authentication',
+  tfaYourBackupCodes: 'Your backup codes',
+  tfaSaveCodesNow: "Save these somewhere safe now -- each one works once, and this is the only time they'll be shown. Using one turns 2FA off for your account so you can sign in and set it back up.",
+  tfaSavedThese: "I've saved these",
+  tfaCouldNotGenerateCodes: 'Could not generate backup codes.',
+  tfaNotSignedIn: 'Not signed in.',
+  tfaCouldNotStartSetup: 'Could not start setup.',
+  tfaCodeDidntMatch: "That code didn't match. Try again.",
+  tfaCouldNotConfirmSetup: 'Could not confirm setup.',
+  tfaCouldNotDisable: 'Could not disable.',
 };
 
 const es: TranslationMap = {
@@ -704,6 +726,28 @@ const es: TranslationMap = {
   acctDeleteAccountTitle: 'Eliminar Cuenta',
   acctDeletedTitle: 'Cuenta eliminada',
   acctDeletedBody: 'Tu inicio de sesión de MATILDA ha sido eliminado permanentemente.',
+
+  // Two-Factor Authentication
+  tfaDescriptionOff: 'Agrega una capa extra de seguridad -- inicia sesión con tu contraseña más un código de una app de autenticación.',
+  tfaSetUp: 'Configurar Autenticación de Dos Factores',
+  tfaScanInstructions: 'Escanea esto con tu app de autenticación (Google Authenticator, Authy, 1Password, etc.), o ingresa el código a continuación manualmente:',
+  tfaEnterCode: 'Ingresa el código de 6 dígitos que genera',
+  tfaConfirmAndEnable: 'Confirmar y Activar',
+  tfaDescriptionOn: 'La autenticación de dos factores está activada. Necesitarás un código de tu app de autenticación la próxima vez que inicies sesión.',
+  tfaBackupHintHave: '¿Perdiste tu dispositivo? Genera un nuevo conjunto de códigos de respaldo en cualquier momento -- generar un nuevo lote reemplaza los que ya hayas guardado.',
+  tfaBackupHintFirst: 'Genera códigos de respaldo ahora, por si alguna vez pierdes tu dispositivo de autenticación -- cada uno te permite volver a iniciar sesión y desactivar 2FA para configurarlo de nuevo.',
+  tfaRegenerateBackupCodes: 'Regenerar Códigos de Respaldo',
+  tfaGenerateBackupCodes: 'Generar Códigos de Respaldo',
+  tfaDisable: 'Desactivar Autenticación de Dos Factores',
+  tfaYourBackupCodes: 'Tus códigos de respaldo',
+  tfaSaveCodesNow: 'Guarda estos en un lugar seguro ahora -- cada uno funciona una vez, y esta es la única vez que se mostrarán. Usar uno desactiva 2FA en tu cuenta para que puedas iniciar sesión y configurarlo de nuevo.',
+  tfaSavedThese: 'Ya guardé estos',
+  tfaCouldNotGenerateCodes: 'No se pudieron generar los códigos de respaldo.',
+  tfaNotSignedIn: 'No has iniciado sesión.',
+  tfaCouldNotStartSetup: 'No se pudo iniciar la configuración.',
+  tfaCodeDidntMatch: 'Ese código no coincide. Inténtalo de nuevo.',
+  tfaCouldNotConfirmSetup: 'No se pudo confirmar la configuración.',
+  tfaCouldNotDisable: 'No se pudo desactivar.',
 };
 
 export const translations: Record<Language, TranslationMap> = { en, es };
