@@ -219,6 +219,29 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     recognitionLangRef.current = language === 'es' ? 'es-US' : 'en-US';
   }, [language]);
 
+  // 2026-12-22, follow-up to the STT fix above: the 'end' handler's own
+  // reasoning ("Iris's reply voice is driven server-side by the saved
+  // language setting") was only half true. The LLM's REPLY TEXT does
+  // come back in Spanish correctly (coach-chat-panel.tsx's own
+  // languageRef sends `language` on the /completions call) -- but
+  // fetchSpeechAudioUri (below) is a SEPARATE request, to
+  // /api/chatbot/speak, and tts.service.js only picks the Spanish Polly
+  // voice (Lupe, Generative engine, its own slower/softer-tuned
+  // prosody) when THAT request's own `language` field says 'es'. The
+  // call site never passed one at all, so it silently fell back to the
+  // default English voice (Joanna) reading the Spanish reply text
+  // phonetically -- exactly Darren's report: "sounds like somebody who
+  // doesn't speak Spanish... sounding it out the way they would sound a
+  // word out in English." A second ref (plain 'en'/'es', not the
+  // es-US/en-US STT-locale string above) so the 'end' handler -- not a
+  // useCallback, but still registered once via useSpeechRecognitionEvent
+  // and therefore just as prone to a stale closure -- always reads the
+  // current value.
+  const ttsLanguageRef = useRef(language);
+  useEffect(() => {
+    ttsLanguageRef.current = language;
+  }, [language]);
+
   // Load the saved preference once on mount, after the `true` default has
   // already rendered -- a split-second flash of the default before the
   // real value loads is preferable to blocking the whole screen on a
@@ -674,7 +697,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
           // the time sentence 1 finishes playing, instead of only
           // starting that fetch after sentence 1 ends.
           const sentences = splitForSpeech(replyText);
-          const fetches = sentences.map((s) => fetchSpeechAudioUri(s));
+          const fetches = sentences.map((s) => fetchSpeechAudioUri(s, ttsLanguageRef.current));
 
           for (let i = 0; i < fetches.length; i++) {
             if (!activeRef.current) return;
