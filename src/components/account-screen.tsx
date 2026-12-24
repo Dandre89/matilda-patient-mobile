@@ -51,6 +51,7 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
+import { useRoute, useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, RotateCcw, Bluetooth, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
@@ -259,6 +260,25 @@ export default function AccountScreen() {
     setShowDevicePicker(true);
     watchSync.startScan();
   };
+
+  // 2026-12-24, Darren: "Pair Now button [should be] the equivalent of
+  // going to the account page and within My Devices tapping Pair and
+  // Sync... one button press... just like... the Pair and Sync button."
+  // The global banner (mounted outside this screen entirely) can only
+  // navigate here with a param -- it can't call a function on a screen
+  // instance that may not even be mounted yet. Consuming that param here
+  // and firing the EXACT same handler the real button calls is what
+  // makes the two actually equivalent, not just two taps that land on
+  // the same screen.
+  const route = useRoute<any>();
+  const navigation = useNavigation<any>();
+  useEffect(() => {
+    if (route.params?.autoOpenPicker) {
+      navigation.setParams({ autoOpenPicker: undefined });
+      handleOpenDevicePicker();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.params?.autoOpenPicker]);
 
   const handlePickDevice = (deviceId: string) => {
     watchSync.stopScan();

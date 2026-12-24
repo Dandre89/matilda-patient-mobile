@@ -37,7 +37,13 @@ export default function WatchSyncBanner() {
   // job to get right, not inherited from anything below it.
 
   if (!pairedDeviceId) {
-    const goToAccount = () => { if (navigationRef.isReady()) navigationRef.navigate('Account'); };
+    // 2026-12-24, Darren: "Pair Now button [should be] the equivalent
+    // of going to the account page and within My Devices tapping Pair
+    // and Sync... one button press." Passing this param is what lets
+    // account-screen.tsx fire the EXACT same handler as that real
+    // button, not just land on the screen and leave the person to tap
+    // it themselves.
+    const goToAccount = () => { if (navigationRef.isReady()) navigationRef.navigate('Account', { autoOpenPicker: true }); };
     return (
       // 2026-12-24, Darren's screenshot: the earlier super-low-alpha tint
       // (textSecondary at ~6% opacity) read as plain black against the
