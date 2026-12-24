@@ -339,6 +339,21 @@ export default function MatildaDrawer() {
           screenOptions={{
             headerShown: true,
             headerStyle: { backgroundColor: colors.background, height: headerHeight },
+            // 2026-12-24, Darren's screenshot: the hamburger icon overlapped
+            // the content below it whenever the banner was showing. Real
+            // cause -- React Navigation's header reserves its OWN internal
+            // top-safe-area padding (headerStatusBarHeight) independently of
+            // headerStyle.height, and it defaults to the real insets.top
+            // regardless of what we pass there. headerHeight above correctly
+            // zeroes out ITS OWN reservation when a banner already cleared
+            // the notch, but without also overriding this, the header still
+            // tried to push headerLeft down by the full real insets.top
+            // inside a box we'd deliberately shortened to not need it --
+            // the icon had nowhere to go but spill past the header's own
+            // (too-short-for-that-padding) bottom edge, into the screen
+            // content underneath. Mirroring the same anyWatchBannerShowing
+            // condition here is what keeps the two in agreement.
+            headerStatusBarHeight: anyWatchBannerShowing ? 0 : insets.top,
             headerTintColor: colors.text,
             headerTitleStyle: { color: colors.text },
             drawerStyle: { backgroundColor: colors.background },
