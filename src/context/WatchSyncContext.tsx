@@ -259,6 +259,40 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setScanning(true);
+    setSyncLog([]);
+    // 2026-12-24, Darren: "the watch is saying connected in iOS's native
+    // Bluetooth menu... this is the one I was hoping we could get
+    // around." One real, safely-triable thing a scan CAN do before
+    // giving up: ask CoreBluetooth directly whether anything is
+    // CURRENTLY connected at the system level matching the watch's own
+    // service. connectedDevices() reflects the real radio-level
+    // connection state, not just this JS instance's own memory of it --
+    // so this also catches a stale handle left over from an earlier
+    // session/app-reload that our own code simply lost track of, not
+    // only a connection genuinely owned by something else. A BLE
+    // peripheral commonly stops/reduces advertising while it believes
+    // it already has an active central connection, which is exactly why
+    // a scan never finds it at all in that state -- releasing a
+    // connection we can actually release is what gives the watch a
+    // chance to start advertising again before the scan even begins.
+    // If cancelling fails, that's real, confirmed signal it's genuinely
+    // not ours to release (see connectAndSync's own comment for the
+    // Apple-forum-confirmed wall there is no public API around) -- this
+    // is a no-op in that case and the scan proceeds exactly as before,
+    // never blocking or delaying it.
+    try {
+      const stale = await manager.connectedDevices([UUID_SERVICE_MOYOUNG]);
+      for (const d of stale) {
+        try {
+          await manager.cancelDeviceConnection(d.id);
+          setSyncLog((prev) => [...prev, `Released a stale connection to ${d.name || d.id} before scanning.`]);
+        } catch {
+          // Confirmed not ours to release -- scan continues regardless.
+        }
+      }
+    } catch {
+      // connectedDevices() itself failing is rare and non-fatal.
+    }
     const seen = new Map<string, FoundDevice>();
     // FoundDevice (the exported, UI-facing shape) has no isConnectable
     // field -- tracked separately here so considerNewResolutionCandidates
