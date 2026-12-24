@@ -50,8 +50,14 @@ const CHECKLIST_CATALOG: CatalogItem[] = [
 ];
 const FOOD_LOG_DERIVED_KEYS = new Set(['eat_breakfast', 'track_carbs']);
 
+// subgoal_water removed 2026-12-23 (Darren, live feedback): a near-verbatim
+// duplicate of the checklist's own drink_water item ("Drink 8 Glasses of
+// Water" vs. "Drink 8 cups of water") -- replaced with a stress-management
+// nudge, matching the same fix on web's DailyProgress.tsx. item_key has no
+// backend migration/constraint, so any already-completed subgoal_water
+// rows just go inert, harmlessly.
 const SUBGOAL_CATALOG: CatalogItem[] = [
-  { key: 'subgoal_water', labelKey: 'subgoalWater' },
+  { key: 'subgoal_destress', labelKey: 'subgoalDestress' },
   { key: 'subgoal_steps', labelKey: 'subgoalSteps' },
   { key: 'subgoal_wind_down', labelKey: 'subgoalWindDown' },
   { key: 'subgoal_swap_meal', labelKey: 'subgoalSwapMeal' },

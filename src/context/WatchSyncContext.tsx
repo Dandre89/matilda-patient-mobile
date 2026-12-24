@@ -207,6 +207,11 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     }
     setScanning(true);
     const seen = new Map<string, FoundDevice>();
+    // FoundDevice (the exported, UI-facing shape) has no isConnectable
+    // field -- tracked separately here so considerNewResolutionCandidates
+    // can still filter to connectable devices without widening that
+    // public interface for an internal-only detail.
+    const connectableIds = new Set<string>();
     // 2026-12-17 fix (Darren: "the majority of devices coming back as
     // unknown device... sometimes the phrase flips over to their
     // names"). Real cause: a BLE device's advertising packet and its
@@ -221,26 +226,54 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     // subsequent packet re-fire this callback, so a device's entry keeps
     // getting a chance to pick up its real name even if the very first
     // sighting came back empty.
+    // 2026-12-23 real-hardware test (Darren): ~70 devices found, most
+    // "Unknown device," and the R50 Pro itself never showed up at all.
+    // Two confirmed causes, both fixed below:
+    // (1) `startDeviceScan(null, ...)` has no service-UUID filter, so it
+    //     picks up every BLE advertiser nearby, not just recognized
+    //     accessories -- this is genuinely normal in a populated area,
+    //     NOT a radio-gain problem (iOS's own Bluetooth settings page
+    //     isn't a raw scan; it only lists paired/known accessories, so
+    //     it was never a fair comparison). Fixed with a display cap and
+    //     a signal-strength sort, both below.
+    // (2) The name-resolution budget (deliberately capped, since each
+    //     attempt briefly connects to a stranger's device) used to be
+    //     spent on whichever nameless devices happened to arrive FIRST
+    //     in scan-callback order -- with 70 devices in range, that's
+    //     effectively random, and could burn the whole budget on distant
+    //     noise before the watch (sitting right next to the phone) ever
+    //     got a turn. Now re-evaluated every commit tick, always picking
+    //     the CURRENT strongest unresolved candidates, so the device
+    //     actually closest to the phone is the one most likely to get
+    //     identified.
+    const MAX_DISPLAYED = 20;
+    const rssiBucket = (rssi: number | null): number => (rssi === null ? -999 : Math.round(rssi / 5) * 5);
+
     let pendingCommit: ReturnType<typeof setTimeout> | null = null;
     const scheduleCommit = () => {
       // Throttled, not applied on every single packet -- allowDuplicates
       // can fire several times a second per nearby device, and committing
       // a fresh array to React state on every one of those would be
       // wasted re-renders for no visible benefit.
-      //
-      // 2026-12-17 fix (Darren: "the items are changing maybe twice per
-      // second... I'm just seeing a lot of movement"): this USED to
-      // re-sort by RSSI on every commit -- but RSSI jitters by several
-      // dBm from one reading to the next even for a perfectly stationary
-      // device, so re-sorting on every tick was visibly shuffling rows
-      // out from under the user's thumb. `seen` is a Map, and re-set()ing
-      // an EXISTING key does not change its position in iteration order
-      // -- so just dropping the sort gives a naturally stable,
-      // first-seen-order list for free, no extra bookkeeping needed.
       if (pendingCommit) return;
       pendingCommit = setTimeout(() => {
         pendingCommit = null;
-        setFoundDevices(Array.from(seen.values()));
+        // Sort by a ROUNDED signal-strength bucket, not raw RSSI --
+        // raw RSSI jitters by several dBm tick to tick even for a
+        // stationary device, and sorting on that raw value every 400ms
+        // was exactly what caused the earlier "items changing twice a
+        // second" bug (2026-12-17). Bucketing to the nearest 5 dBm
+        // means two readings that are really the same signal stay in
+        // the same bucket and don't visibly swap places; device id is
+        // the tiebreak within a bucket, so order inside a bucket is
+        // still stable.
+        const sorted = Array.from(seen.values()).sort((a, b) => {
+          const bucketDiff = rssiBucket(b.rssi) - rssiBucket(a.rssi);
+          if (bucketDiff !== 0) return bucketDiff;
+          return a.id.localeCompare(b.id);
+        });
+        setFoundDevices(sorted.slice(0, MAX_DISPLAYED));
+        considerNewResolutionCandidates();
       }, 400);
     };
     // 2026-12-17, second real gap found after the allowDuplicates fix
@@ -253,14 +286,27 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     // and serial, NOT attempted for every nameless device seen: this
     // briefly connects to each candidate, which is mildly intrusive for
     // whatever that device is and could, in a crowded area, mean
-    // connecting to several strangers' devices -- capped at the first
-    // few connectable, still-nameless candidates actually encountered
-    // (not re-sorted by signal strength first, to keep this simple), one
-    // at a time so it never competes with the active scan for the radio.
-    const MAX_NAME_RESOLUTIONS = 5;
+    // connecting to several strangers' devices.
+    const MAX_NAME_RESOLUTIONS = 8;
     const attemptedResolution = new Set<string>();
     let resolutionsStarted = 0;
     let nameResolveChain: Promise<void> = Promise.resolve();
+
+    // Re-run on every commit tick (every ~400ms while the scan is live):
+    // looks at every currently-unresolved, connectable, nameless device
+    // in `seen`, picks whichever ones have the STRONGEST signal right
+    // now that haven't been attempted yet, and spends the remaining
+    // budget on those -- not on whatever arrived first.
+    const considerNewResolutionCandidates = () => {
+      if (resolutionsStarted >= MAX_NAME_RESOLUTIONS) return;
+      const candidates = Array.from(seen.values())
+        .filter((d) => d.name === 'Unknown device' && connectableIds.has(d.id) && !attemptedResolution.has(d.id))
+        .sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
+      const budget = MAX_NAME_RESOLUTIONS - resolutionsStarted;
+      for (const candidate of candidates.slice(0, budget)) {
+        tryResolveName(candidate.id);
+      }
+    };
 
     const tryResolveName = (deviceId: string) => {
       if (resolutionsStarted >= MAX_NAME_RESOLUTIONS || attemptedResolution.has(deviceId)) return;
@@ -333,11 +379,14 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
       // only refreshing the signal strength on subsequent sightings.
       const resolvedName = realName || existing?.name || 'Unknown device';
       seen.set(device.id, { id: device.id, name: resolvedName, rssi: device.rssi });
+      if (device.isConnectable !== false) connectableIds.add(device.id);
+      // Resolution attempts are no longer started here, in raw
+      // scan-arrival order -- considerNewResolutionCandidates (run from
+      // scheduleCommit, every ~400ms) re-evaluates the CURRENT strongest
+      // unresolved candidates instead, so the budget goes to whatever's
+      // actually closest right now, not whatever happened to be seen
+      // first in a crowded area.
       scheduleCommit();
-
-      if (!realName && !existing?.name && device.isConnectable !== false) {
-        tryResolveName(device.id);
-      }
     });
     scanTimeoutRef.current = setTimeout(stopScan, SCAN_TIMEOUT_MS);
   }, [manager, stopScan]);
