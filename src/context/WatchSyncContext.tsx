@@ -61,6 +61,24 @@ const PAIRED_DEVICE_NAME_KEY = 'matilda_ble_device_name';
 // tried. More wall-clock time directly means more attempts get a real
 // chance to finish before the scan gives up.
 const SCAN_TIMEOUT_MS = 25000;
+
+// 2026-12-24, Darren's screenshot: a raw native BLE error ("Device
+// C2236DDE-386A-891B-83C5-EF693F3A59C1 is not connected") was showing up
+// directly as the user-facing banner text -- not a leftover, the actual
+// message every one of these catch blocks was building with
+// `e?.message || ...`. Every real technical detail is already captured
+// separately into syncLog (shown via "Show sync details"), so the
+// top-level banner never needs to repeat it. This is the one place that
+// decides what's safe to show as-is (a short, already-human-readable
+// message we wrote ourselves, like the concurrent-sync guard's own
+// message) versus what must be replaced with a clean fallback (anything
+// else, which is almost always raw native/BLE library text).
+const KNOWN_FRIENDLY_MESSAGES = ['already in progress', 'permission was not granted'];
+function friendlyError(e: any, fallback: string): string {
+  const msg = typeof e?.message === 'string' ? e.message : '';
+  if (KNOWN_FRIENDLY_MESSAGES.some((known) => msg.includes(known))) return msg;
+  return fallback;
+}
 // Matches web's own BluetoothSyncContext.tsx AUTO_RESYNC_INTERVAL_MS
 // exactly -- same cadence, same reasoning (frequent enough to feel
 // automatic, infrequent enough not to hammer the watch's radio or the
@@ -444,7 +462,7 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
 
     manager.startDeviceScan(null, { allowDuplicates: true }, (error, device) => {
       if (error) {
-        setSyncError(error.message || 'Scan failed.');
+        setSyncError(friendlyError(error, 'Could not start scanning -- try again.'));
         stopScan();
         return;
       }
@@ -478,6 +496,12 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     await SecureStore.deleteItemAsync(PAIRED_DEVICE_NAME_KEY);
     setPairedDeviceId(null);
     setPairedDeviceName(null);
+    // 2026-12-24, Darren's screenshot: a stale error from a failed
+    // pairing attempt was sitting right next to the plain "not yet
+    // paired" prompt, since nothing ever cleared it once set. Forgetting
+    // a device is the one clear "start fresh" moment -- clear it here.
+    setSyncError(null);
+    setSyncLog([]);
   }, []);
 
   const runSync = useCallback(async (device: Device) => {
@@ -552,7 +576,7 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
       }
       await refreshStatus();
     } catch (e: any) {
-      setSyncError(e?.message || 'Sync failed.');
+      setSyncError(friendlyError(e, "Couldn't sync your watch -- try again."));
       if (e?.syncLog) setSyncLog(e.syncLog);
     } finally {
       try {
@@ -567,11 +591,12 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
 
   const connectAndSync = useCallback(async (deviceId: string) => {
     stopScan();
+    setSyncError(null);
     try {
       const device = await manager.connectToDevice(deviceId, { timeout: 15000 });
       await runSync(device);
     } catch (e: any) {
-      setSyncError(e?.message || 'Could not connect to that device.');
+      setSyncError(friendlyError(e, "Couldn't pair with your watch -- try again."));
     }
   }, [manager, runSync, stopScan]);
 
@@ -601,7 +626,15 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
         : await manager.connectToDevice(pairedDeviceId, { timeout: 15000 });
       await runSync(device);
     } catch (e: any) {
-      setSyncError(`Could not reconnect to ${pairedDeviceName || 'the paired watch'} -- try "Forget Device" and pairing again. (${e?.message || e})`);
+      // "Already in progress" is informative on its own and shouldn't be
+      // buried under the forget-and-repair suggestion -- that guidance
+      // only makes sense for a genuine connection failure.
+      const msg = typeof e?.message === 'string' ? e.message : '';
+      setSyncError(
+        KNOWN_FRIENDLY_MESSAGES.some((k) => msg.includes(k))
+          ? msg
+          : `Could not reconnect to ${pairedDeviceName || 'your watch'} -- try "Forget Device" and pairing again.`
+      );
     }
   }, [manager, pairedDeviceId, pairedDeviceName, runSync]);
 

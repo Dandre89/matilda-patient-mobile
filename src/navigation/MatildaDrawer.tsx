@@ -257,7 +257,11 @@ function useMatildaNavTheme() {
 // the navigation prop") -- this is what lets the floating Ask Iris
 // button (rendered as a sibling of the Navigator, not one of its
 // screens) call .navigate() and read the current route name.
-const navigationRef = createNavigationContainerRef<any>();
+// Exported so components mounted OUTSIDE this navigator (WatchSyncBanner,
+// rendered as a sibling above MatildaDrawer in _layout.tsx) can still
+// navigate -- useNavigation() only works for components actually inside
+// a NavigationContainer.
+export const navigationRef = createNavigationContainerRef<any>();
 
 export default function MatildaDrawer() {
   const navTheme = useMatildaNavTheme();
@@ -286,8 +290,14 @@ export default function MatildaDrawer() {
   // blank strip on top of its own content, for no reason). showSyncBanner
   // is the one shared computation both components read, so they can
   // never disagree about whether that's the case.
-  const { showSyncBanner } = useWatchSync();
-  const headerHeight = (showSyncBanner ? 0 : insets.top) + (Platform.OS === 'ios' ? 44 : 56) + 16;
+  // 2026-12-24: WatchSyncBanner also renders a (fainter) "no watch
+  // paired" reminder whenever pairedDeviceId is null, in addition to the
+  // original stale/syncing case showSyncBanner already covers -- either
+  // one means something is already sitting above this header clearing
+  // the notch, so the header still shouldn't double that gap.
+  const { showSyncBanner, pairedDeviceId } = useWatchSync();
+  const anyWatchBannerShowing = showSyncBanner || !pairedDeviceId;
+  const headerHeight = (anyWatchBannerShowing ? 0 : insets.top) + (Platform.OS === 'ios' ? 44 : 56) + 16;
   const [currentRouteName, setCurrentRouteName] = useState<string | undefined>(undefined);
   // Tapping the FAB now opens a compact floating chat popup right here,
   // matching web's own AskIrisFab.tsx -- not a navigation, so it works
