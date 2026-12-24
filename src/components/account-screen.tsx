@@ -906,9 +906,26 @@ export default function AccountScreen() {
                         actually finished empty-handed, rather than only
                         after a failed manual search too. */}
                     {!watchSync.scanning && (
-                      <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12.5, opacity: 0.85, marginTop: -4, marginBottom: Spacing.two }]}>
-                        {t('acctWatchNotFoundSettingsHint')}
-                      </Text>
+                      <>
+                        <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12.5, opacity: 0.85, marginTop: -4, marginBottom: Spacing.two }]}>
+                          {t('acctWatchNotFoundSettingsHint')}
+                        </Text>
+                        {/* 2026-12-24, Darren: "if they go and forget the
+                            device natively and they come back to Matilda,
+                            the screen they are already on has a Try Again
+                            button" -- a real retry right here, since
+                            forgetting the bond doesn't make the watch
+                            resume advertising instantly; it's worth a
+                            second attempt without backing out via Cancel
+                            and reopening the whole picker. */}
+                        <Pressable
+                          style={[styles.pairSyncButton, { backgroundColor: colors.accent, marginTop: 0 }]}
+                          onPress={() => watchSync.startScan()}
+                        >
+                          <RotateCcw size={18} color="#06161d" />
+                          <Text style={styles.pairSyncButtonText}>{t('acctTryAgainButton')}</Text>
+                        </Pressable>
+                      </>
                     )}
                     <Pressable
                       onPress={() => {
@@ -919,6 +936,7 @@ export default function AccountScreen() {
                         // snapshot of whatever happened to be found before.
                         if (!watchSync.scanning) watchSync.startScan();
                       }}
+                      style={{ marginTop: Spacing.two }}
                     >
                       <Text style={[styles.listItem, { color: colors.accent, textAlign: 'center', fontWeight: '600' }]}>
                         {t('acctShowAllDevicesLink')}

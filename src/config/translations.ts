@@ -374,6 +374,12 @@ const en: TranslationMap = {
   // surface the real fix right here instead of making him discover it
   // only after a failed manual search too.
   acctWatchNotFoundSettingsHint: "If your watch shows as \"Connected\" in your iPhone's own Bluetooth settings, it won't show up here either -- go to Settings > Bluetooth, tap it, and tap Forget This Device, then come back and try again.",
+  // 2026-12-24, Darren: "so if they go and forget the device natively
+  // and they come back to Matilda, the screen they are already on has a
+  // Try Again button" -- a real retry, right on this same screen,
+  // instead of having to back out via Cancel and reopen the whole
+  // picker just to re-scan.
+  acctTryAgainButton: 'Try Again',
   acctShowAllDevicesLink: 'Show all nearby devices instead',
   acctWatchFoundTitle: 'Found your watch!',
   acctWatchFoundConfirm: 'Pair it',
@@ -1068,6 +1074,7 @@ const es: TranslationMap = {
   acctWatchSearchingHint: 'Buscando tu reloj compatible con MATILDA cerca...',
   acctWatchNotFoundAutoHint: 'No se pudo encontrar automáticamente -- asegúrate de que esté activo y cerca, o selecciónalo de la lista completa.',
   acctWatchNotFoundSettingsHint: 'Si tu reloj aparece como "Conectado" en los ajustes de Bluetooth de tu iPhone, tampoco aparecerá aquí -- ve a Ajustes > Bluetooth, tócalo y selecciona "Olvidar este dispositivo", luego regresa e inténtalo de nuevo.',
+  acctTryAgainButton: 'Intentar de nuevo',
   acctShowAllDevicesLink: 'Mostrar todos los dispositivos cercanos',
   acctWatchFoundTitle: '¡Encontramos tu reloj!',
   acctWatchFoundConfirm: 'Emparejar',
