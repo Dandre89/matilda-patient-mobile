@@ -462,8 +462,25 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     if (!pairedDeviceId) return;
     setSyncError(null);
     try {
+      // 2026-12-23 real bug, found live (Darren): manager.devices([id])
+      // returns a Device object the library still has a REFERENCE to
+      // from any earlier connection -- it does not mean the watch is
+      // currently connected. The BLE connection is always torn down
+      // after a sync completes (expected -- nothing stays connected
+      // indefinitely), so by the time the next automatic resync fires,
+      // that cached handle is stale. Using it directly made every
+      // automatic resync after the first manual one throw a raw native
+      // "Device ... is not connected" error -- the manual Sync Now path
+      // never reconnects through here, which is why it kept working
+      // while this silently didn't. Now actually checks isConnected()
+      // before trusting the cached handle, falling through to a real
+      // reconnect otherwise.
       const alreadyKnown = await manager.devices([pairedDeviceId]);
-      const device = alreadyKnown[0] || (await manager.connectToDevice(pairedDeviceId, { timeout: 15000 }));
+      const cached = alreadyKnown[0];
+      const stillConnected = cached ? await cached.isConnected().catch(() => false) : false;
+      const device = stillConnected && cached
+        ? cached
+        : await manager.connectToDevice(pairedDeviceId, { timeout: 15000 });
       await runSync(device);
     } catch (e: any) {
       setSyncError(`Could not reconnect to ${pairedDeviceName || 'the paired watch'} -- try "Forget Device" and pairing again. (${e?.message || e})`);
