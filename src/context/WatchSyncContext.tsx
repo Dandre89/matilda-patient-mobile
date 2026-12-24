@@ -58,6 +58,14 @@ const SCAN_TIMEOUT_MS = 12000;
 // backend).
 const AUTO_RESYNC_INTERVAL_MS = 5 * 60 * 1000;
 
+// Shared with both WatchSyncBanner (decides whether to render at all) and
+// MatildaDrawer (decides whether its own header still needs to reserve
+// top-safe-area space for the notch, or whether the banner -- rendered
+// above it with its own safe-area padding -- has already cleared it).
+// Computed once here, exposed as `showSyncBanner` below, so the two
+// consumers can never disagree about whether the banner is showing.
+const STALE_THRESHOLD_MS = 15 * 60 * 1000;
+
 export interface FoundDevice {
   id: string;
   name: string;
@@ -75,6 +83,8 @@ interface WatchSyncContextValue {
   bleState: BleState | null;
   scanning: boolean;
   foundDevices: FoundDevice[];
+  autoDetectedDeviceId: string | null;
+  dismissAutoDetected: () => void;
   startScan: () => Promise<void>;
   stopScan: () => void;
   connectAndSync: (deviceId: string) => Promise<void>;
@@ -88,6 +98,11 @@ interface WatchSyncContextValue {
   forgetDevice: () => Promise<void>;
   status: SyncStatus | null;
   refreshStatus: () => Promise<void>;
+  /** True exactly when WatchSyncBanner is rendering something (actively
+   *  syncing, or stale past STALE_THRESHOLD_MS) -- MatildaDrawer reads
+   *  this too, to avoid double-reserving top-safe-area space once the
+   *  banner (rendered above it) has already cleared the notch. */
+  showSyncBanner: boolean;
 }
 
 const WatchSyncContext = createContext<WatchSyncContextValue | null>(null);
@@ -130,6 +145,16 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
   const [bleState, setBleState] = useState<BleState | null>(null);
   const [scanning, setScanning] = useState(false);
   const [foundDevices, setFoundDevices] = useState<FoundDevice[]>([]);
+  // Set the moment a candidate's Bluetooth service signature CONFIRMS it's
+  // a real MATILDA-compatible watch (not a name guess) -- lets the UI skip
+  // straight to a one-tap "Found your watch -- pair it?" confirmation
+  // instead of making the person find and recognize it in a list of
+  // everything nearby. 2026-12-23, Darren: "I want the system to pair to
+  // the watch automatically" -- a phone can't silently connect to a
+  // specific device with zero human confirmation (no way to know which
+  // of many nearby BLE devices is actually theirs), so this is the
+  // honest version of "automatic": certain identification, one tap.
+  const [autoDetectedDeviceId, setAutoDetectedDeviceId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncLog, setSyncLog] = useState<string[]>([]);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -200,6 +225,7 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
   const startScan = useCallback(async () => {
     setSyncError(null);
     setFoundDevices([]);
+    setAutoDetectedDeviceId(null);
     const granted = await requestAndroidBlePermissions();
     if (!granted) {
       setSyncError('Bluetooth permission was not granted.');
@@ -338,6 +364,11 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
           if (isMoyoung) {
             const existing = seen.get(deviceId);
             seen.set(deviceId, { id: deviceId, name: 'Smartwatch (your watch)', rssi: existing?.rssi ?? null });
+            // First certain match wins -- if a second Moyoung-compatible
+            // device somehow turns up in the same scan (e.g. someone
+            // else's watch nearby too), don't let it silently replace an
+            // already-offered confirmation out from under the person.
+            setAutoDetectedDeviceId((prev) => prev ?? deviceId);
             scheduleCommit();
           } else {
             const char = await connected.readCharacteristicForService(GENERIC_ACCESS_SERVICE, DEVICE_NAME_CHARACTERISTIC);
@@ -390,6 +421,11 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     });
     scanTimeoutRef.current = setTimeout(stopScan, SCAN_TIMEOUT_MS);
   }, [manager, stopScan]);
+
+  // "Not mine" on the one-tap confirmation -- clears it so the person
+  // falls back to the full device list (scanning itself keeps running;
+  // only the confirmation card goes away).
+  const dismissAutoDetected = useCallback(() => setAutoDetectedDeviceId(null), []);
 
   const forgetDevice = useCallback(async () => {
     await SecureStore.deleteItemAsync(PAIRED_DEVICE_ID_KEY);
@@ -562,10 +598,16 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     wasAuthenticatedRef.current = isAuthenticated;
   }, [isAuthenticated, forgetDevice]);
 
+  const lastImportedAtMs = status?.lastImportedAt ? new Date(status.lastImportedAt).getTime() : null;
+  const isStale = !lastImportedAtMs || Date.now() - lastImportedAtMs > STALE_THRESHOLD_MS;
+  const showSyncBanner = !!pairedDeviceId && (syncing || isStale);
+
   const value: WatchSyncContextValue = {
     bleState,
     scanning,
     foundDevices,
+    autoDetectedDeviceId,
+    dismissAutoDetected,
     startScan,
     stopScan,
     connectAndSync,
@@ -579,6 +621,7 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     forgetDevice,
     status,
     refreshStatus,
+    showSyncBanner,
   };
 
   return <WatchSyncContext.Provider value={value}>{children}</WatchSyncContext.Provider>;

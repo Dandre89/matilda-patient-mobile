@@ -52,7 +52,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, RotateCcw, Bluetooth, ChevronDown, ChevronUp } from 'lucide-react-native';
+import { Plus, Trash2, RotateCcw, Bluetooth, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { verifyPassword } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
@@ -829,10 +829,38 @@ export default function AccountScreen() {
                 <Text style={[styles.listItem, { color: colors.textSecondary, marginTop: 4 }]}>
                   {t('acctWatchPickHint')}
                 </Text>
-                {watchSync.scanning && (
+                {watchSync.scanning && !watchSync.autoDetectedDeviceId && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: Spacing.two }}>
                     <ActivityIndicator color={colors.accent} />
                     <Text style={[styles.listItem, { color: colors.textSecondary }]}>{t('acctScanningEllipsis')}</Text>
+                  </View>
+                )}
+                {/* 2026-12-23, Darren: "I want the system to pair to the
+                    watch automatically." A phone can't silently connect
+                    with zero confirmation (no way to know which of many
+                    nearby BLE devices is actually the person's), but once
+                    a candidate's Bluetooth service signature CONFIRMS a
+                    real match -- not a name guess -- this skips straight
+                    to a one-tap confirm instead of making them find and
+                    recognize it in the full list below. */}
+                {watchSync.autoDetectedDeviceId && (
+                  <View style={[styles.watchFoundCard, { backgroundColor: `${colors.accent}18`, borderColor: colors.accent }]}>
+                    <CheckCircle2 size={22} color={colors.accent} />
+                    <Text style={[styles.sectionTitle, { color: colors.text, fontSize: 15, marginTop: 6 }]}>{t('acctWatchFoundTitle')}</Text>
+                    <View style={{ flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two }}>
+                      <Pressable
+                        style={[styles.pairSyncButton, { flex: 1, backgroundColor: colors.accent }]}
+                        onPress={() => handlePickDevice(watchSync.autoDetectedDeviceId!)}
+                      >
+                        <Text style={styles.pairSyncButtonText}>{t('acctWatchFoundConfirm')}</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[styles.devicePickerCancel, { flex: 1, marginTop: 0, borderColor: colors.cardBorder }]}
+                        onPress={() => watchSync.dismissAutoDetected()}
+                      >
+                        <Text style={[styles.devicePickerCancelText, { color: colors.textSecondary }]}>{t('acctWatchFoundNotMine')}</Text>
+                      </Pressable>
+                    </View>
                   </View>
                 )}
                 <View style={{ flexDirection: 'row', marginTop: Spacing.two }}>
@@ -1018,6 +1046,7 @@ const styles = StyleSheet.create({
   syncLogBox: { marginTop: 6, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.25)', padding: Spacing.two, gap: 2 },
   syncLogLine: { fontSize: 10.5, color: '#9fb6c7', fontFamily: 'Courier' },
   devicePickerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
+  watchFoundCard: { borderRadius: 12, borderWidth: 1.5, padding: Spacing.three, alignItems: 'center', marginTop: Spacing.two },
   // 2026-12-17, Darren: "the cancel button at the bottom of Bluetooth
   // needs to be a little bit more pronounced. It's not completely
   // obvious." The shared resetModalCancel style (plain text, no border/

@@ -51,6 +51,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../api/client';
 import { Spacing, CardShadowStrong, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useWatchSync } from '../context/WatchSyncContext';
 import { useTranslation } from '../context/LanguageContext';
 import { Text } from '../components/scaled-text';
 
@@ -275,7 +276,18 @@ export default function MatildaDrawer() {
   // breathing room (both above and below the icon, since it's still
   // centered within the new, bigger box) rather than just shifting it
   // around inside the same cramped one.
-  const headerHeight = insets.top + (Platform.OS === 'ios' ? 44 : 56) + 16;
+  //
+  // 2026-12-23: WatchSyncBanner (Darren's "show a global not-synced
+  // message") renders as a sibling ABOVE this whole navigator, with its
+  // own top-safe-area padding -- so whenever it's showing, the notch is
+  // already cleared before this header ever renders, and adding
+  // insets.top here too would double that gap (banner's own notch
+  // padding, then this header reserving another full insets.top-sized
+  // blank strip on top of its own content, for no reason). showSyncBanner
+  // is the one shared computation both components read, so they can
+  // never disagree about whether that's the case.
+  const { showSyncBanner } = useWatchSync();
+  const headerHeight = (showSyncBanner ? 0 : insets.top) + (Platform.OS === 'ios' ? 44 : 56) + 16;
   const [currentRouteName, setCurrentRouteName] = useState<string | undefined>(undefined);
   // Tapping the FAB now opens a compact floating chat popup right here,
   // matching web's own AskIrisFab.tsx -- not a navigation, so it works

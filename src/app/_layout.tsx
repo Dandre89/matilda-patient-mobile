@@ -5,6 +5,7 @@ import { View, ActivityIndicator, AppState, AppStateStatus } from 'react-native'
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import MatildaDrawer from '@/navigation/MatildaDrawer';
+import WatchSyncBanner from '@/components/watch-sync-banner';
 import LoginScreen from '@/components/login-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { WatchSyncProvider } from '@/context/WatchSyncContext';
@@ -84,6 +85,7 @@ function Gate() {
   // Native, no new native dependency needed.
   return (
     <View style={{ flex: 1 }} onTouchStart={markActivity}>
+      <WatchSyncBanner />
       <MatildaDrawer />
     </View>
   );
