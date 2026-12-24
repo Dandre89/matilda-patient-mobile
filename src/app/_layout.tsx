@@ -1,6 +1,7 @@
+import { useCallback, useEffect, useRef } from 'react';
 import { DarkTheme, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, AppState, AppStateStatus } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import MatildaDrawer from '@/navigation/MatildaDrawer';
@@ -12,9 +13,57 @@ import { ThemeProvider as MatildaThemeProvider, useAppTheme } from '@/context/Th
 
 SplashScreen.preventAutoHideAsync();
 
+// HIPAA re-audit, 2026-12-23: mobile had no session idle-timeout at all
+// -- a signed-in session stayed valid indefinitely regardless of how
+// long the app sat untouched. 15 minutes is a standard, commonly-cited
+// healthcare-app idle window; tune here if Darren wants it different.
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+// A foreground poll catches "app open and visible but untouched" (the
+// case AppState's own 'active'/'background' transitions never fire
+// for). 30s is frequent enough that a timeout never overshoots by more
+// than that, without being wasteful.
+const IDLE_CHECK_INTERVAL_MS = 30 * 1000;
+
 function Gate() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, signOut } = useAuth();
   const { colors } = useAppTheme();
+  const lastActivityRef = useRef(Date.now());
+
+  const markActivity = useCallback(() => {
+    lastActivityRef.current = Date.now();
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    // Starts the clock fresh the moment a real session begins (covers
+    // both a just-completed sign-in and this component's own first
+    // mount against an already-valid session from a prior launch).
+    markActivity();
+
+    const checkIdle = () => {
+      if (Date.now() - lastActivityRef.current >= IDLE_TIMEOUT_MS) {
+        signOut();
+      }
+    };
+
+    const interval = setInterval(checkIdle, IDLE_CHECK_INTERVAL_MS);
+    // JS timers are not reliable while the app is backgrounded (same
+    // reasoning WatchSyncContext's own comments document for its
+    // 5-minute auto-resync) -- this is the real, trustworthy check for
+    // "how long was the app actually in the background," since the
+    // interval above can't be counted on to have kept firing the whole
+    // time. Checking on 'active' (not resetting on 'background') is the
+    // whole point: time spent away counts toward the timeout, it
+    // doesn't get forgiven just by backgrounding the app.
+    const subscription = AppState.addEventListener('change', (state: AppStateStatus) => {
+      if (state === 'active') checkIdle();
+    });
+
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [isAuthenticated, signOut, markActivity]);
 
   if (isLoading) {
     return (
@@ -24,7 +73,20 @@ function Gate() {
     );
   }
 
-  return isAuthenticated ? <MatildaDrawer /> : <LoginScreen />;
+  if (!isAuthenticated) {
+    return <LoginScreen />;
+  }
+
+  // onTouchStart is a bubbling handler (not a responder-capture one), so
+  // it observes every touch anywhere in the subtree without intercepting
+  // or interfering with normal button/scroll/gesture handling beneath it
+  // -- the standard lightweight "any activity at all" detector for React
+  // Native, no new native dependency needed.
+  return (
+    <View style={{ flex: 1 }} onTouchStart={markActivity}>
+      <MatildaDrawer />
+    </View>
+  );
 }
 
 export default function TabLayout() {
