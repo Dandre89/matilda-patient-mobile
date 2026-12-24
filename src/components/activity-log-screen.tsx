@@ -328,10 +328,71 @@ export default function ActivityLogScreen() {
     }
   };
 
+  // 2026-12-24 (Darren: "memory of typical/favorite workouts"), matching
+  // web: Quick Logs now shows the patient's own real most-frequently-
+  // logged activities (GET /api/activity/frequent, a real COUNT/AVG/MODE
+  // over their own activity_logs rows) once there's enough history,
+  // falling back to the fixed PRESETS for a new patient so the section
+  // is never empty.
+  type QuickLogItem = {
+    key: string;
+    name: string;
+    category: ActivityCategory;
+    duration: number;
+    intensity: Intensity;
+    distance?: number;
+    notes?: string;
+    isFavorite: boolean;
+    count?: number;
+  };
+  const [frequentActivities, setFrequentActivities] = useState<QuickLogItem[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiGet<Envelope<any[]>>('/api/activity/frequent?days=60&limit=6');
+        const rows = res?.data ?? [];
+        if (!cancelled) {
+          setFrequentActivities(
+            rows.map((r: any): QuickLogItem => ({
+              key: `fav-${r.name}`,
+              name: r.name,
+              category: (r.category as ActivityCategory) ?? 'workout',
+              duration: r.avgDuration ?? 30,
+              intensity: (r.mostCommonIntensity as Intensity) ?? 'Medium',
+              distance: r.lastDistance ?? undefined,
+              isFavorite: true,
+              count: r.count,
+            }))
+          );
+        }
+      } catch {
+        // Fail soft to the fixed presets -- this must never block logging.
+        if (!cancelled) setFrequentActivities([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const quickLogItems: QuickLogItem[] = useMemo(() => {
+    if (frequentActivities && frequentActivities.length >= 2) return frequentActivities;
+    return PRESETS.map((p, idx): QuickLogItem => ({
+      key: `preset-${idx}`,
+      name: p.name,
+      category: p.category,
+      duration: p.duration,
+      intensity: p.intensity,
+      distance: p.distance,
+      notes: p.notes,
+      isFavorite: false,
+    }));
+  }, [frequentActivities]);
+
   const [editingPresetIdx, setEditingPresetIdx] = useState<number | null>(null);
   const [presetMinutes, setPresetMinutes] = useState('');
 
-  const addPresetEntry = async (preset: (typeof PRESETS)[number], minutesOverride?: number) => {
+  const addPresetEntry = async (preset: QuickLogItem, minutesOverride?: number) => {
     const minutes = minutesOverride ?? preset.duration;
     try {
       await apiPost<Envelope<ActivityEntry>>('/api/activity/log', {
@@ -352,7 +413,7 @@ export default function ActivityLogScreen() {
     }
   };
 
-  const confirmPresetEntry = (preset: (typeof PRESETS)[number]) => {
+  const confirmPresetEntry = (preset: QuickLogItem) => {
     const mins = parseFloat(presetMinutes);
     if (!mins || mins <= 0) return;
     addPresetEntry(preset, mins);
@@ -566,14 +627,16 @@ export default function ActivityLogScreen() {
           {isToday && (
           <View style={[styles.presetsCard, CardShadow, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('alQuickLogs')}</Text>
-            <Text style={[styles.presetsSubtitle, { color: colors.textSecondary }]}>{t('alLogTypicalSession')}</Text>
+            <Text style={[styles.presetsSubtitle, { color: colors.textSecondary }]}>
+              {quickLogItems[0]?.isFavorite ? t('alYourFrequentActivities') : t('alLogTypicalSession')}
+            </Text>
             <View style={styles.presetGrid}>
-              {PRESETS.map((p, idx) =>
+              {quickLogItems.map((p, idx) =>
                 editingPresetIdx === idx ? (
-                  <View key={idx} style={[styles.presetChip, styles.presetChipEditing, { backgroundColor: colors.background, borderColor: colors.accent, borderLeftColor: CATEGORY_META[p.category].color, borderLeftWidth: 3 }]}>
+                  <View key={p.key} style={[styles.presetChip, styles.presetChipEditing, { backgroundColor: colors.background, borderColor: colors.accent, borderLeftColor: CATEGORY_META[p.category].color, borderLeftWidth: 3 }]}>
                     <View style={styles.presetNameRow}>
                       {React.createElement(CATEGORY_META[p.category].Icon, { size: 14, color: CATEGORY_META[p.category].color })}
-                      <Text style={[styles.presetName, { color: colors.text }]}>{t(p.nameKey)}</Text>
+                      <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
                     </View>
                     <View style={styles.presetEditRow}>
                       <TextInput
@@ -601,7 +664,7 @@ export default function ActivityLogScreen() {
                   </View>
                 ) : (
                   <Pressable
-                    key={idx}
+                    key={p.key}
                     style={[styles.presetChip, { backgroundColor: colors.background, borderLeftColor: CATEGORY_META[p.category].color, borderLeftWidth: 3 }]}
                     onPress={() => {
                       setEditingPresetIdx(idx);
@@ -610,10 +673,12 @@ export default function ActivityLogScreen() {
                   >
                     <View style={styles.presetNameRow}>
                       {React.createElement(CATEGORY_META[p.category].Icon, { size: 14, color: CATEGORY_META[p.category].color })}
-                      <Text style={[styles.presetName, { color: colors.text }]}>{t(p.nameKey)}</Text>
+                      <Text style={[styles.presetName, { color: colors.text }]}>{p.name}</Text>
                     </View>
                     <Text style={[styles.presetDetail, { color: colors.textSecondary }]}>
-                      {t('alPresetDetail', { duration: String(p.duration), intensity: t(INTENSITY_KEY[p.intensity]) })}
+                      {p.isFavorite
+                        ? t('alPresetDetailCount', { duration: String(p.duration), intensity: t(INTENSITY_KEY[p.intensity]), count: String(p.count ?? 0) })
+                        : t('alPresetDetail', { duration: String(p.duration), intensity: t(INTENSITY_KEY[p.intensity]) })}
                     </Text>
                   </Pressable>
                 ),
