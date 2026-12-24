@@ -377,21 +377,13 @@ const RING_DURATION = 2600; // 2026-12-22, Darren: "too fast... build a sense of
 const RING_HOLD_DURATION = 350; // a deliberate beat once the ring completes, before the zoom starts
 const ZOOM_DURATION = 1100; // doubled -- was a near-instant blink before
 const SIMPLE_FADE_DURATION = 600;
-// Ninth pass (see the comment block above `SplashSequence` below): the
-// glow's whole build-up-and-fade-down cycle now runs CONCURRENTLY with
-// the ring's own sweep, timed to finish exactly when the ring completes
-// its loop -- rise takes the first 40% of RING_DURATION, the fade back
-// to nothing takes the remaining 60%. The two durations are derived
-// from RING_DURATION itself, not independent numbers, so they can never
-// drift out of sync with it if RING_DURATION is ever retuned again.
-const GLOW_CYCLE_RISE_DURATION = RING_DURATION * 0.4;
-const GLOW_CYCLE_FALL_DURATION = RING_DURATION - GLOW_CYCLE_RISE_DURATION;
-// The glow's own 0..1 pulse value interpolates directly between these
-// two stops (see `logoGlowStyle` below) -- no third "resting" stop
-// anymore. The value travels 0 -> 1 -> 0 (not 0 -> 1 -> some nonzero
-// floor), so the SAME two-stop interpolation naturally produces
-// off -> peak -> off: the logo genuinely returns to its normal,
-// un-glowing state at the end, rather than keeping a persistent wash.
+// Tenth pass: the glow no longer runs any timing of its own at all --
+// `logoGlowStyle` interpolates straight off `ringProgress`, the same
+// value already driving the ring's own sweep (see `logoGlowStyle` and
+// the 'ring'-phase effect below), so the glow's climb to its peak is
+// mathematically locked to the ring's climb to 100%, and holds at that
+// peak for the rest of the sequence since nothing resets ringProgress
+// back down afterward.
 const NORMAL_GLOW_SCALE = 0.45;
 const PEAK_GLOW_SCALE = 1.2;
 const PEAK_GLOW_OPACITY = 1;
@@ -417,7 +409,6 @@ function SplashSequence({
   const introDoneRef = useRef(false);
 
   const logoOpacity = useSharedValue(0);
-  const glowPulse = useSharedValue(0);
   const ringOpacity = useSharedValue(0);
   const ringProgress = useSharedValue(0);
   const zoomScale = useSharedValue(1);
@@ -490,16 +481,24 @@ function SplashSequence({
           scheduleOnRN(advanceToZoomAfterHold);
         }
       });
-      // Glow: builds up to a full, bright peak, then fades all the way
-      // back to nothing -- timed (via GLOW_CYCLE_RISE/FALL_DURATION,
-      // derived from RING_DURATION itself) to finish exactly as the
-      // ring completes its own loop back to 12 o'clock, running
-      // alongside the sweep rather than finishing before it even starts.
-      glowPulse.value = withTiming(1, { duration: GLOW_CYCLE_RISE_DURATION, easing: Easing.out(Easing.quad) }, (finished) => {
-        if (finished) {
-          glowPulse.value = withTiming(0, { duration: GLOW_CYCLE_FALL_DURATION, easing: Easing.inOut(Easing.quad) });
-        }
-      });
+      // Tenth pass, same day, live feedback: "what if the glow
+      // intensified from its non-glowing state with the progress bar, so
+      // that as the progress bar comes around, the glow reaches 100%
+      // linearly with the progress bar hitting 100% when it's back at
+      // 12 o'clock... the glow remains throughout the whole zoom in
+      // phase." Explicitly "just a timing thing," no graphics touched --
+      // the glow no longer runs its own separate rise-then-fall
+      // `withTiming` cycle at all. `logoGlowStyle` below now interpolates
+      // straight off `ringProgress` itself instead of a second value --
+      // the exact same number already driving the ring's own sweep, so
+      // the two are mathematically locked rather than merely
+      // similarly-timed: glow intensity and ring sweep hit 0 and 1 at
+      // the identical instants, every frame in between, by construction
+      // (no separate duration/easing pair that could ever drift against
+      // the ring's). And since nothing ever resets `ringProgress` back
+      // down once the ring phase finishes, the glow now naturally stays
+      // at its peak through the whole zoom phase for free -- there was
+      // never a separate "hold" to add, just a fade-back-to-0 to remove.
     } else if (phase === 'zoom') {
       // Scale and opacity used to share the SAME easing (`Easing.in`,
       // slow-start-then-accelerate) -- fine for a "zoom in" feel on
@@ -536,16 +535,17 @@ function SplashSequence({
     transform: [{ scale: zoomScale.value }],
   }));
   const logoStyle = useAnimatedStyle(() => ({ opacity: logoOpacity.value }));
-  // Drives the glow Image's opacity/scale from the single pulse value --
-  // a plain opacity+transform animated style, the one kind of style this
-  // RN build is proven to composite correctly with a transparent
-  // background (unlike `filter`, see the fifth-pass comment above).
-  // Only two stops now (0 and 1, both mapping to a genuine "off" state
-  // at opacity 0) -- `glowPulse` itself travels 0->1->0 over the ring
-  // phase, so this same simple interpolation naturally produces
-  // off->peak->off with no persistent wash left behind at the end.
+  // Drives the glow Image's opacity/scale -- a plain opacity+transform
+  // animated style, the one kind of style this RN build is proven to
+  // composite correctly with a transparent background (unlike `filter`,
+  // see the fifth-pass comment above). Reads `ringProgress` directly
+  // (tenth pass) rather than a separate pulse value: the glow's 0->1
+  // climb is now the SAME number driving the ring's own sweep, so they
+  // reach their peak at the identical instant by construction, and the
+  // glow holds at that peak for the rest of the sequence since nothing
+  // ever resets ringProgress back down once the ring phase ends.
   const logoGlowStyle = useAnimatedStyle(() => {
-    const p = glowPulse.value;
+    const p = ringProgress.value;
     return {
       opacity: interpolate(p, [0, 1], [0, PEAK_GLOW_OPACITY]),
       transform: [{ scale: interpolate(p, [0, 1], [NORMAL_GLOW_SCALE, PEAK_GLOW_SCALE]) }],
