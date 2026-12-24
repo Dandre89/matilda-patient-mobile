@@ -42,7 +42,6 @@
     "plugins": [
       "./plugins/withPrivacyScreen",
       "expo-router",
-      "expo-screen-capture",
       [
         "expo-splash-screen",
         {
