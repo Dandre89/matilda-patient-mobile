@@ -832,9 +832,9 @@ export default function ActivityLogScreen() {
             <View style={styles.typePickerChips}>
               {([
                 { key: 'all' as const, labelKey: 'alTypeFilterAll' },
-                { key: 'walk' as const, labelKey: 'alWalk' },
-                { key: 'workout' as const, labelKey: 'alWorkout' },
-                { key: 'recreation' as const, labelKey: 'alRecreation' },
+                { key: 'walk' as const, labelKey: 'alCategoryWalk' },
+                { key: 'workout' as const, labelKey: 'alCategoryWorkout' },
+                { key: 'recreation' as const, labelKey: 'alCategoryRecreation' },
               ]).map(({ key: c, labelKey }) => {
                 const active = typeFilterCategory === c;
                 return (
