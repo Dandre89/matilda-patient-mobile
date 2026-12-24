@@ -887,7 +887,7 @@ export default function AccountScreen() {
                     <Text style={[styles.sectionTitle, { color: colors.text, fontSize: 15, marginTop: 6 }]}>{t('acctWatchFoundTitle')}</Text>
                     <View style={{ flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two }}>
                       <Pressable
-                        style={[styles.pairSyncButton, { flex: 1, backgroundColor: colors.accent }]}
+                        style={[styles.pairSyncButton, { flex: 1, backgroundColor: colors.accent, marginTop: 0 }]}
                         onPress={() => handlePickDevice(watchSync.autoDetectedDeviceId!)}
                       >
                         <Text style={styles.pairSyncButtonText} numberOfLines={1}>{t('acctWatchFoundConfirm')}</Text>
