@@ -51,7 +51,16 @@ const DEVICE_NAME_CHARACTERISTIC = '00002a00-0000-1000-8000-00805f9b34fb';
 
 const PAIRED_DEVICE_ID_KEY = 'matilda_ble_device_id';
 const PAIRED_DEVICE_NAME_KEY = 'matilda_ble_device_name';
-const SCAN_TIMEOUT_MS = 12000;
+// 2026-12-23: bumped 12s -> 25s (Darren, live testing: never saw the
+// "Found your watch" confirmation after re-pairing, just the generic
+// list again). Each identity check (connect + discover services + a
+// GATT read) is serial and can take several seconds on its own -- in a
+// crowded scan (70 devices, same test session) the budget of attempts
+// that can actually COMPLETE within a short window is small, and the
+// person's own watch isn't guaranteed to be among the very first ones
+// tried. More wall-clock time directly means more attempts get a real
+// chance to finish before the scan gives up.
+const SCAN_TIMEOUT_MS = 25000;
 // Matches web's own BluetoothSyncContext.tsx AUTO_RESYNC_INTERVAL_MS
 // exactly -- same cadence, same reasoning (frequent enough to feel
 // automatic, infrequent enough not to hammer the watch's radio or the
@@ -435,6 +444,27 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const runSync = useCallback(async (device: Device) => {
+    // 2026-12-23 real bug, found live (Darren): a successful "Last
+    // synced" timestamp sitting right next to a stale-looking "Device
+    // ... is not connected" error. Root cause -- a genuine race, not a
+    // display bug: the two AUTOMATIC triggers (the 5-min interval, the
+    // AppState 'active' listener) already checked isSyncingRef before
+    // calling syncPairedDevice, but runSync itself never did, and
+    // neither did the manual "Sync Now" button or first-time pairing
+    // (connectAndSync). If an automatic resync was already mid-flight
+    // when either of those fired, BOTH ran runSync concurrently against
+    // the same physical BLE connection -- one's cleanup (the finally
+    // block's cancelConnection) tore the connection out from under the
+    // other's still-in-progress read/write, which is exactly where this
+    // exact error text comes from. Guarding here, the one place every
+    // sync path funnels through, is more robust than guarding each call
+    // site individually (which is exactly the kind of thing that's easy
+    // to add to two of three sites and miss the one that then still
+    // races, same mistake as tonight's original bug).
+    if (isSyncingRef.current) {
+      const err: any = new Error('A sync is already in progress -- try again in a moment.');
+      throw err;
+    }
     isSyncingRef.current = true;
     setSyncing(true);
     setSyncError(null);
