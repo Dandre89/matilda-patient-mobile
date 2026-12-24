@@ -366,9 +366,11 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
             await connected.discoverAllServicesAndCharacteristics();
             const services = await connected.services();
             isMoyoung = services.some((s) => s.uuid.toLowerCase() === UUID_SERVICE_MOYOUNG.toLowerCase());
-          } catch {
+            console.log('[WatchSync] resolved', deviceId, '-> isMoyoung:', isMoyoung, 'services:', services.map((s) => s.uuid).join(','));
+          } catch (discoverErr) {
             // Discovery failed/timed out -- fine, fall through to the
             // plain GAP name read below.
+            console.log('[WatchSync] service discovery failed for', deviceId, ':', discoverErr);
           }
           if (isMoyoung) {
             const existing = seen.get(deviceId);
@@ -377,7 +379,11 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
             // device somehow turns up in the same scan (e.g. someone
             // else's watch nearby too), don't let it silently replace an
             // already-offered confirmation out from under the person.
-            setAutoDetectedDeviceId((prev) => prev ?? deviceId);
+            console.log('[WatchSync] calling setAutoDetectedDeviceId for', deviceId);
+            setAutoDetectedDeviceId((prev) => {
+              console.log('[WatchSync] setAutoDetectedDeviceId updater: prev=', prev, 'new=', deviceId, '-> result=', prev ?? deviceId);
+              return prev ?? deviceId;
+            });
             scheduleCommit();
           } else {
             const char = await connected.readCharacteristicForService(GENERIC_ACCESS_SERVICE, DEVICE_NAME_CHARACTERISTIC);
