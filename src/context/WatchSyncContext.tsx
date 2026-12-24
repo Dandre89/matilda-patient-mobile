@@ -333,9 +333,24 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     // now that haven't been attempted yet, and spends the remaining
     // budget on those -- not on whatever arrived first.
     const considerNewResolutionCandidates = () => {
+      // 2026-12-23 real bug, confirmed live (Darren): this used to only
+      // ever consider devices still labeled 'Unknown device' -- but a
+      // device that successfully broadcasts its OWN real name (the R50
+      // Pro apparently does, at least sometimes, e.g. right after being
+      // freshly unpaired at the OS level) got a usable name from its
+      // advertisement alone and so NEVER entered this pool at all --
+      // which meant it never got the Moyoung-service confirmation check
+      // either, and therefore never triggered the one-tap auto-pair
+      // card, even though it's exactly the device this whole feature is
+      // for. Now considers every not-yet-attempted connectable device,
+      // named or not, still RSSI-prioritized -- the person's own device
+      // is overwhelmingly likely to have the strongest signal (it's
+      // physically closest), so this doesn't meaningfully increase how
+      // many strangers' devices get connected to in practice, it just
+      // stops excluding the one device this is actually for.
       if (resolutionsStarted >= MAX_NAME_RESOLUTIONS) return;
       const candidates = Array.from(seen.values())
-        .filter((d) => d.name === 'Unknown device' && connectableIds.has(d.id) && !attemptedResolution.has(d.id))
+        .filter((d) => connectableIds.has(d.id) && !attemptedResolution.has(d.id))
         .sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
       const budget = MAX_NAME_RESOLUTIONS - resolutionsStarted;
       for (const candidate of candidates.slice(0, budget)) {
@@ -374,7 +389,12 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
           }
           if (isMoyoung) {
             const existing = seen.get(deviceId);
-            seen.set(deviceId, { id: deviceId, name: 'Smartwatch (your watch)', rssi: existing?.rssi ?? null });
+            // Now that named devices are checked too, don't downgrade an
+            // already-known real name (e.g. "R50 Pro") to the generic
+            // placeholder -- that was only ever meant for a device with
+            // no real name to show at all.
+            const displayName = existing && existing.name !== 'Unknown device' ? existing.name : 'Smartwatch (your watch)';
+            seen.set(deviceId, { id: deviceId, name: displayName, rssi: existing?.rssi ?? null });
             // First certain match wins -- if a second Moyoung-compatible
             // device somehow turns up in the same scan (e.g. someone
             // else's watch nearby too), don't let it silently replace an
