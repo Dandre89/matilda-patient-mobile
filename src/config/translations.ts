@@ -366,6 +366,14 @@ const en: TranslationMap = {
   acctConnectYourWatch: 'Connect Your Watch',
   acctWatchSearchingHint: "Looking for your MATILDA-compatible watch nearby...",
   acctWatchNotFoundAutoHint: "Couldn't find it automatically -- make sure it's awake and nearby, or pick it from the full list.",
+  // 2026-12-24, Darren: confirmed the watch never shows up at all --
+  // auto or manual -- while iOS's own Bluetooth menu still lists it as
+  // Connected. A watch already connected elsewhere typically stops
+  // advertising, which is exactly why no scan (ours included) can ever
+  // find it in that state -- there's no further retry worth trying, so
+  // surface the real fix right here instead of making him discover it
+  // only after a failed manual search too.
+  acctWatchNotFoundSettingsHint: "If your watch shows as \"Connected\" in your iPhone's own Bluetooth settings, it won't show up here either -- go to Settings > Bluetooth, tap it, and tap Forget This Device, then come back and try again.",
   acctShowAllDevicesLink: 'Show all nearby devices instead',
   acctWatchFoundTitle: 'Found your watch!',
   acctWatchFoundConfirm: 'Pair it',
@@ -1059,6 +1067,7 @@ const es: TranslationMap = {
   acctConnectYourWatch: 'Conecta Tu Reloj',
   acctWatchSearchingHint: 'Buscando tu reloj compatible con MATILDA cerca...',
   acctWatchNotFoundAutoHint: 'No se pudo encontrar automáticamente -- asegúrate de que esté activo y cerca, o selecciónalo de la lista completa.',
+  acctWatchNotFoundSettingsHint: 'Si tu reloj aparece como "Conectado" en los ajustes de Bluetooth de tu iPhone, tampoco aparecerá aquí -- ve a Ajustes > Bluetooth, tócalo y selecciona "Olvidar este dispositivo", luego regresa e inténtalo de nuevo.',
   acctShowAllDevicesLink: 'Mostrar todos los dispositivos cercanos',
   acctWatchFoundTitle: '¡Encontramos tu reloj!',
   acctWatchFoundConfirm: 'Emparejar',

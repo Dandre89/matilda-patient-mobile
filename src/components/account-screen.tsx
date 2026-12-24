@@ -896,6 +896,20 @@ export default function AccountScreen() {
                         <Bluetooth size={32} color={colors.textSecondary} />
                       )}
                     </View>
+                    {/* 2026-12-24, Darren: confirmed the real cause is the
+                        watch already showing "Connected" in iOS's own
+                        Bluetooth menu -- a connection we tried releasing
+                        ourselves (see WatchSyncContext's startScan) but
+                        couldn't, which is real confirmation it's genuinely
+                        held outside what this app can touch, not something
+                        worth retrying. Surfaced here, once the scan has
+                        actually finished empty-handed, rather than only
+                        after a failed manual search too. */}
+                    {!watchSync.scanning && (
+                      <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 12.5, opacity: 0.85, marginTop: -4, marginBottom: Spacing.two }]}>
+                        {t('acctWatchNotFoundSettingsHint')}
+                      </Text>
+                    )}
                     <Pressable
                       onPress={() => {
                         setShowAllDevices(true);
