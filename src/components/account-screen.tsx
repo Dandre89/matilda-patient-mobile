@@ -49,7 +49,7 @@
 // emergencyContacts rides along in the same payload rather than a
 // separate endpoint, matching the web app's own AccountManagement.tsx.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -186,6 +186,13 @@ export default function AccountScreen() {
   const [pickerViewHeight, setPickerViewHeight] = useState(0);
   const [pickerContentHeight, setPickerContentHeight] = useState(0);
   const [pickerScrollY, setPickerScrollY] = useState(0);
+  // 2026-12-24, Darren: "when the watch pairs, maybe right after the
+  // prompt, I want the My Devices card to be scrolled into view so the
+  // user can see the progress of the pairing." A plain ref (not state)
+  // for the card's measured Y -- it only needs to be read once, at the
+  // moment pairing starts, never drive a re-render of its own.
+  const scrollRef = useRef<any>(null);
+  const myDevicesSectionY = useRef(0);
 
   const normalizeContacts = (raw?: EmergencyContact[] | EmergencyContact): EmergencyContact[] => {
     if (!raw) return [];
@@ -284,6 +291,13 @@ export default function AccountScreen() {
     watchSync.stopScan();
     setShowDevicePicker(false);
     watchSync.connectAndSync(deviceId);
+    // 2026-12-24, Darren: "right after the prompt, I want the My Devices
+    // card to be scrolled into view so the user can see the progress of
+    // the pairing." The Modal's own close animation needs a beat to clear
+    // the screen first, or the two animations visibly fight each other.
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, myDevicesSectionY.current - 16), animated: true });
+    }, 300);
   };
 
   const handleForgetDevice = () => {
@@ -385,7 +399,7 @@ export default function AccountScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('acctProfile')}</Text>
             <Pressable onPress={() => (isEditing ? saveProfile() : setIsEditing(true))}>
@@ -745,7 +759,12 @@ export default function AccountScreen() {
             ))
           )}
 
-          <Text style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}>{t('acctMyDevices')}</Text>
+          <Text
+            onLayout={(e) => { myDevicesSectionY.current = e.nativeEvent.layout.y; }}
+            style={[styles.sectionTitle, { color: colors.text, marginTop: Spacing.three }]}
+          >
+            {t('acctMyDevices')}
+          </Text>
           <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}>
             {watchSync.syncing ? (
               // 2026-12-17 fix (Darren: "nothing happened for 5-10 seconds
