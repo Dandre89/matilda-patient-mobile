@@ -30,7 +30,7 @@
 // undefined -- Android's windowSoftInputMode already resizes the screen
 // by default, so 'padding' there would double-shift the content).
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -43,7 +43,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles, Pencil, ChevronLeft, ChevronRight, Clock, Flame, HeartPulse, Info } from 'lucide-react-native';
+import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles, Pencil, ChevronLeft, ChevronRight, Clock, Flame, HeartPulse, Info, Search, ChevronDown } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
@@ -127,16 +127,53 @@ const PRESETS: { name: string; nameKey: string; category: ActivityCategory; dura
 // actual logged activity name sent to the backend), same reasoning as
 // PRESETS' `name` above. `labelKey` is the separate, language-aware
 // chip label shown on screen.
+// Expanded 2026-12-24, matching web's ActivityLog.tsx: from 10 types to
+// 43 (Darren: "way more types of workouts, easily searchable or
+// sortable/filterable"), same labelKey/value/category triples as web
+// (and the same translation keys -- see translations.ts).
 const ACTIVITY_TYPES: { labelKey: string; value: string; category: ActivityCategory }[] = [
   { labelKey: 'alTypeWalk', value: 'Walk', category: 'walk' },
+  { labelKey: 'alTypeTreadmillWalk', value: 'Treadmill Walking', category: 'walk' },
+  { labelKey: 'alTypeStairClimbing', value: 'Stair Climbing', category: 'walk' },
   { labelKey: 'alTypeRunning', value: 'Running', category: 'workout' },
+  { labelKey: 'alTypeTreadmillRun', value: 'Treadmill Running', category: 'workout' },
   { labelKey: 'alTypeWeightlifting', value: 'Weightlifting', category: 'workout' },
+  { labelKey: 'alTypeCalisthenics', value: 'Calisthenics', category: 'workout' },
   { labelKey: 'alTypeCycling', value: 'Cycling', category: 'workout' },
   { labelKey: 'alTypeSwimming', value: 'Swimming', category: 'workout' },
+  { labelKey: 'alTypeRowing', value: 'Rowing', category: 'workout' },
+  { labelKey: 'alTypeElliptical', value: 'Elliptical', category: 'workout' },
+  { labelKey: 'alTypeHiit', value: 'HIIT', category: 'workout' },
+  { labelKey: 'alTypeCrossfit', value: 'CrossFit', category: 'workout' },
+  { labelKey: 'alTypeKettlebell', value: 'Kettlebell Training', category: 'workout' },
+  { labelKey: 'alTypeBoxing', value: 'Boxing', category: 'workout' },
+  { labelKey: 'alTypeMartialArts', value: 'Martial Arts', category: 'workout' },
+  { labelKey: 'alTypeJumpRope', value: 'Jump Rope', category: 'workout' },
+  { labelKey: 'alTypeTrx', value: 'TRX Training', category: 'workout' },
   { labelKey: 'alTypeYoga', value: 'Yoga', category: 'recreation' },
+  { labelKey: 'alTypePilates', value: 'Pilates', category: 'recreation' },
+  { labelKey: 'alTypeBarre', value: 'Barre', category: 'recreation' },
+  { labelKey: 'alTypeTaiChi', value: 'Tai Chi', category: 'recreation' },
+  { labelKey: 'alTypeStretching', value: 'Stretching', category: 'recreation' },
   { labelKey: 'alTypeHiking', value: 'Hiking', category: 'recreation' },
   { labelKey: 'alTypeDance', value: 'Dance', category: 'recreation' },
-  { labelKey: 'alTypeSports', value: 'Sports', category: 'recreation' },
+  { labelKey: 'alTypeTennis', value: 'Tennis', category: 'recreation' },
+  { labelKey: 'alTypeBasketball', value: 'Basketball', category: 'recreation' },
+  { labelKey: 'alTypeSoccer', value: 'Soccer', category: 'recreation' },
+  { labelKey: 'alTypeGolf', value: 'Golf', category: 'recreation' },
+  { labelKey: 'alTypePickleball', value: 'Pickleball', category: 'recreation' },
+  { labelKey: 'alTypeVolleyball', value: 'Volleyball', category: 'recreation' },
+  { labelKey: 'alTypeBaseball', value: 'Baseball', category: 'recreation' },
+  { labelKey: 'alTypeFootball', value: 'Football', category: 'recreation' },
+  { labelKey: 'alTypeHockey', value: 'Hockey', category: 'recreation' },
+  { labelKey: 'alTypeClimbing', value: 'Rock Climbing', category: 'recreation' },
+  { labelKey: 'alTypeSkiing', value: 'Skiing', category: 'recreation' },
+  { labelKey: 'alTypeSurfing', value: 'Surfing', category: 'recreation' },
+  { labelKey: 'alTypeKayaking', value: 'Kayaking', category: 'recreation' },
+  { labelKey: 'alTypeSkating', value: 'Skating', category: 'recreation' },
+  { labelKey: 'alTypeHorseback', value: 'Horseback Riding', category: 'recreation' },
+  { labelKey: 'alTypeGardening', value: 'Gardening', category: 'recreation' },
+  { labelKey: 'alTypeOtherSport', value: 'Other Sport', category: 'recreation' },
   { labelKey: 'alTypeOther', value: 'Other', category: 'recreation' },
 ];
 
@@ -149,7 +186,7 @@ function formatDateStr(d: Date): string {
 
 export default function ActivityLogScreen() {
   const { colors } = useAppTheme();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   // Date navigation, 2026-12-16 parity pass -- confirmed by reading web's
   // real ActivityLog.tsx that this whole screen (steps/heart-rate/
   // activity-log, even the Quick Logs presets which only show for
@@ -190,6 +227,24 @@ export default function ActivityLogScreen() {
     calories: '',
     notes: '',
   });
+
+  // 2026-12-24: ACTIVITY_TYPES grew from 10 to 43 (matching web) -- a
+  // horizontal chip scroller stops being usable at that count, so the
+  // type field is now a trigger + searchable/filterable modal, same
+  // pattern already used for the Bluetooth device picker elsewhere in
+  // this app (search box + category chips + scrollable results).
+  const [typePickerOpen, setTypePickerOpen] = useState(false);
+  const [typeSearchQuery, setTypeSearchQuery] = useState('');
+  const [typeFilterCategory, setTypeFilterCategory] = useState<'all' | ActivityCategory>('all');
+  const filteredActivityTypes = useMemo(() => {
+    const q = typeSearchQuery.trim().toLowerCase();
+    return ACTIVITY_TYPES.filter((ty) => {
+      if (typeFilterCategory !== 'all' && ty.category !== typeFilterCategory) return false;
+      if (!q) return true;
+      return t(ty.labelKey).toLowerCase().includes(q);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeSearchQuery, typeFilterCategory, language]);
 
   const load = useCallback(() => {
     return Promise.allSettled([
@@ -641,28 +696,25 @@ export default function ActivityLogScreen() {
               </AnimatedPressable>
             </View>
 
-            {/* Activity Type picker, 2026-12-16 parity pass -- see the
-                ACTIVITY_TYPES comment above. Tapping one both fills the
-                name field AND sets the matching category, same as web's
-                handleTypeChange; the name below stays fully editable
-                afterward for a custom label. */}
+            {/* Activity Type picker -- 2026-12-24, a searchable/
+                filterable trigger + modal replacing the old horizontal
+                chip scroller (unusable at 43 types, up from 10). Picking
+                one still fills the name field AND sets the matching
+                category, same as before; the name below stays fully
+                editable afterward for a custom label. */}
             <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('alActivityType')}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.typeScroll} contentContainerStyle={styles.typeRow}>
-              {ACTIVITY_TYPES.map((ty) => {
-                const active = form.name === ty.value;
-                return (
-                  <Pressable
-                    key={ty.value}
-                    style={[styles.typeChip, { backgroundColor: active ? colors.accent : colors.backgroundElement }]}
-                    onPress={() => setForm((f) => ({ ...f, name: ty.value, category: ty.category }))}
-                  >
-                    <Text style={{ color: active ? '#06161d' : colors.text, fontSize: 12.5, fontWeight: '600' }} numberOfLines={1}>
-                      {t(ty.labelKey)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            <Pressable
+              style={[styles.typePickerTrigger, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder }]}
+              onPress={() => { setTypeSearchQuery(''); setTypeFilterCategory('all'); setTypePickerOpen(true); }}
+            >
+              <Text style={{ color: form.name ? colors.text : colors.textSecondary, fontSize: 14, flex: 1 }} numberOfLines={1}>
+                {(() => {
+                  const current = ACTIVITY_TYPES.find((ty) => ty.value === form.name);
+                  return current ? t(current.labelKey) : t('alTypePickerPlaceholder');
+                })()}
+              </Text>
+              <ChevronDown size={18} color={colors.textSecondary} />
+            </Pressable>
 
             <View style={styles.chipRow}>
               {CATEGORIES.map((c) => {
@@ -762,6 +814,65 @@ export default function ActivityLogScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
+
+      <Modal visible={typePickerOpen} transparent animationType="fade" onRequestClose={() => setTypePickerOpen(false)}>
+        <Pressable style={styles.typePickerOverlay} onPress={() => setTypePickerOpen(false)}>
+          <Pressable style={[styles.typePickerCard, { backgroundColor: colors.background, borderColor: colors.cardBorder }]} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.typePickerSearchRow}>
+              <Search size={16} color={colors.textSecondary} />
+              <TextInput
+                style={[styles.typePickerSearchInput, { color: colors.text }]}
+                placeholder={t('alTypeSearchPlaceholder')}
+                placeholderTextColor={colors.textSecondary}
+                autoFocus
+                value={typeSearchQuery}
+                onChangeText={setTypeSearchQuery}
+              />
+            </View>
+            <View style={styles.typePickerChips}>
+              {([
+                { key: 'all' as const, labelKey: 'alTypeFilterAll' },
+                { key: 'walk' as const, labelKey: 'alWalk' },
+                { key: 'workout' as const, labelKey: 'alWorkout' },
+                { key: 'recreation' as const, labelKey: 'alRecreation' },
+              ]).map(({ key: c, labelKey }) => {
+                const active = typeFilterCategory === c;
+                return (
+                  <Pressable
+                    key={c}
+                    style={[styles.typePickerChip, { backgroundColor: active ? colors.accent : colors.backgroundElement }]}
+                    onPress={() => setTypeFilterCategory(c)}
+                  >
+                    <Text style={{ color: active ? '#06161d' : colors.text, fontSize: 12.5, fontWeight: '600' }}>{t(labelKey)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <ScrollView style={styles.typePickerList} showsVerticalScrollIndicator={false}>
+              {filteredActivityTypes.length === 0 && (
+                <Text style={[styles.typePickerEmpty, { color: colors.textSecondary }]}>{t('alTypeNoMatches')}</Text>
+              )}
+              {filteredActivityTypes.map((ty) => {
+                const active = form.name === ty.value;
+                return (
+                  <Pressable
+                    key={ty.value}
+                    style={[styles.typePickerOption, active && { backgroundColor: `${colors.accent}18` }]}
+                    onPress={() => {
+                      setForm((f) => ({ ...f, name: ty.value, category: ty.category }));
+                      setTypePickerOpen(false);
+                    }}
+                  >
+                    <Text style={{ color: active ? colors.accent : colors.text, fontSize: 14, fontWeight: active ? '700' : '400' }}>
+                      {t(ty.labelKey)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -804,9 +915,19 @@ const styles = StyleSheet.create({
   entryNotes: { fontSize: 12, fontStyle: 'italic', marginTop: 4 },
   entryTimestamp: { fontSize: 11, marginTop: 2 },
   inputLabel: { fontSize: 12.5, fontWeight: '600', marginBottom: 6 },
-  typeScroll: { marginBottom: Spacing.two },
-  typeRow: { gap: 8, paddingVertical: 2 },
-  typeChip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, maxWidth: 180 },
+  // Activity-type searchable picker, 2026-12-24 (replaces the old
+  // typeScroll/typeRow/typeChip horizontal-scroller styles, unusable at
+  // 43 types instead of 10).
+  typePickerTrigger: { flexDirection: 'row', alignItems: 'center', borderRadius: 10, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 12, marginBottom: Spacing.two },
+  typePickerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: Spacing.four },
+  typePickerCard: { borderRadius: 16, borderWidth: 1.5, padding: Spacing.three, maxHeight: '70%' },
+  typePickerSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginBottom: Spacing.two, backgroundColor: 'rgba(255,255,255,0.05)' },
+  typePickerSearchInput: { flex: 1, fontSize: 14, padding: 0 },
+  typePickerChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: Spacing.two },
+  typePickerChip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  typePickerList: { maxHeight: 280 },
+  typePickerOption: { paddingVertical: 11, paddingHorizontal: 8, borderRadius: 8 },
+  typePickerEmpty: { textAlign: 'center', paddingVertical: Spacing.four, fontSize: 13 },
   infoBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 10, padding: Spacing.two, marginTop: Spacing.two },
   infoBoxText: { flex: 1, fontSize: 11.5, lineHeight: 16 },
   stepsCard: { ...CardShadow, borderRadius: 14, borderWidth: 1.5, padding: Spacing.three, gap: Spacing.two },

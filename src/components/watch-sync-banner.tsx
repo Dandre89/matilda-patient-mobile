@@ -37,10 +37,16 @@ export default function WatchSyncBanner() {
   // job to get right, not inherited from anything below it.
 
   if (!pairedDeviceId) {
+    const goToAccount = () => { if (navigationRef.isReady()) navigationRef.navigate('Account'); };
     return (
-      <SafeAreaView edges={['top']} style={{ backgroundColor: `${colors.textSecondary}10` }}>
+      // 2026-12-24, Darren's screenshot: the earlier super-low-alpha tint
+      // (textSecondary at ~6% opacity) read as plain black against the
+      // dark background -- not faded-teal, just invisible. Using the
+      // real MATILDA accent teal at a still-subdued-but-clearly-visible
+      // alpha instead, matching the theme rather than disappearing into it.
+      <SafeAreaView edges={['top']} style={{ backgroundColor: `${colors.accent}18` }}>
         <Pressable
-          onPress={() => { if (navigationRef.isReady()) navigationRef.navigate('Account'); }}
+          onPress={goToAccount}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
@@ -51,13 +57,28 @@ export default function WatchSyncBanner() {
             borderBottomColor: colors.cardBorder,
           }}
         >
-          <Watch size={12} color={colors.textSecondary} style={{ opacity: 0.6 }} />
-          <Text style={{ fontSize: 11, color: colors.textSecondary, opacity: 0.7, flex: 1 }}>
+          <Watch size={13} color={colors.accent} />
+          <Text style={{ fontSize: 12, color: colors.text, opacity: 0.85, flex: 1 }}>
             {t('watchNotPaired')}
           </Text>
-          <Text style={{ fontSize: 11, color: colors.textSecondary, opacity: 0.8, fontWeight: '600' }}>
-            {t('watchPairLink')}
-          </Text>
+          {/* A real button, not plain text -- Darren: "the pair now
+              verbiage... is not functional. That should probably be a
+              button." Its own Pressable (not just relying on the row's
+              tap) so it's an unambiguous, discoverable tap target. */}
+          <Pressable
+            onPress={goToAccount}
+            style={{
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: colors.accent,
+              paddingVertical: 3,
+              paddingHorizontal: 10,
+            }}
+          >
+            <Text style={{ fontSize: 11, color: colors.accent, fontWeight: '700' }}>
+              {t('watchPairLink')}
+            </Text>
+          </Pressable>
         </Pressable>
       </SafeAreaView>
     );
@@ -71,7 +92,11 @@ export default function WatchSyncBanner() {
   // shared field rather than recomputing staleness itself.
   if (!showSyncBanner) return null;
 
-  const bg = syncing ? `${colors.accent}22` : `${colors.textSecondary}22`;
+  // 2026-12-24, Darren: "all of this needs to be consistent with the
+  // Matilda theme" -- both banner states now use the real accent teal,
+  // not a gray/textSecondary tint, just at different strengths (syncing
+  // is the more present state, so it's a touch stronger).
+  const bg = syncing ? `${colors.accent}22` : `${colors.accent}18`;
   return (
     <SafeAreaView edges={['top']} style={{ backgroundColor: bg }}>
       <Pressable
@@ -89,15 +114,28 @@ export default function WatchSyncBanner() {
         {syncing ? (
           <ActivityIndicator size="small" color={colors.accent} />
         ) : (
-          <Watch size={14} color={colors.textSecondary} />
+          <Watch size={14} color={colors.accent} />
         )}
-        <Text style={{ fontSize: 12, color: syncing ? colors.accent : colors.textSecondary, flex: 1 }}>
+        <Text style={{ fontSize: 12, color: colors.text, opacity: 0.85, flex: 1 }}>
           {syncing
             ? t('watchSyncingNow', { name: pairedDeviceName || t('watchGenericName') })
             : t('watchNotSynced', { name: pairedDeviceName || t('watchGenericName') })}
         </Text>
+        {/* A real button, same treatment as "Pair now" below -- not
+            just accent-colored text relying on the whole row's tap. */}
         {!syncing && (
-          <Text style={{ fontSize: 12, color: colors.accent, fontWeight: '600' }}>{t('watchSyncNowLink')}</Text>
+          <Pressable
+            onPress={syncPairedDevice}
+            style={{
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: colors.accent,
+              paddingVertical: 3,
+              paddingHorizontal: 10,
+            }}
+          >
+            <Text style={{ fontSize: 11, color: colors.accent, fontWeight: '700' }}>{t('watchSyncNowLink')}</Text>
+          </Pressable>
         )}
       </Pressable>
     </SafeAreaView>
