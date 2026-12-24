@@ -157,9 +157,6 @@ export default function AccountScreen() {
   // actual BLE/protocol/sync state lives in useWatchSync.ts; this screen
   // only owns the picker-modal-open and log-expanded UI flags.
   const watchSync = useWatchSync();
-  useEffect(() => {
-    console.log('[AccountScreen] autoDetectedDeviceId changed:', watchSync.autoDetectedDeviceId, 'showDevicePicker:', showDevicePicker, 'scanning:', watchSync.scanning);
-  }, [watchSync.autoDetectedDeviceId]);
   const [showDevicePicker, setShowDevicePicker] = useState(false);
   const [showSyncLog, setShowSyncLog] = useState(false);
   // Soft "sync going stale" nudge (2026-12-21, Darren: worried about real
@@ -855,13 +852,13 @@ export default function AccountScreen() {
                         style={[styles.pairSyncButton, { flex: 1, backgroundColor: colors.accent }]}
                         onPress={() => handlePickDevice(watchSync.autoDetectedDeviceId!)}
                       >
-                        <Text style={styles.pairSyncButtonText}>{t('acctWatchFoundConfirm')}</Text>
+                        <Text style={styles.pairSyncButtonText} numberOfLines={1}>{t('acctWatchFoundConfirm')}</Text>
                       </Pressable>
                       <Pressable
                         style={[styles.devicePickerCancel, { flex: 1, marginTop: 0, borderColor: colors.cardBorder }]}
                         onPress={() => watchSync.dismissAutoDetected()}
                       >
-                        <Text style={[styles.devicePickerCancelText, { color: colors.textSecondary }]}>{t('acctWatchFoundNotMine')}</Text>
+                        <Text style={[styles.devicePickerCancelText, { color: colors.textSecondary }]} numberOfLines={1}>{t('acctWatchFoundNotMine')}</Text>
                       </Pressable>
                     </View>
                   </View>

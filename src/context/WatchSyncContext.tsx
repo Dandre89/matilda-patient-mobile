@@ -381,11 +381,9 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
             await connected.discoverAllServicesAndCharacteristics();
             const services = await connected.services();
             isMoyoung = services.some((s) => s.uuid.toLowerCase() === UUID_SERVICE_MOYOUNG.toLowerCase());
-            console.log('[WatchSync] resolved', deviceId, '-> isMoyoung:', isMoyoung, 'services:', services.map((s) => s.uuid).join(','));
-          } catch (discoverErr) {
+          } catch {
             // Discovery failed/timed out -- fine, fall through to the
             // plain GAP name read below.
-            console.log('[WatchSync] service discovery failed for', deviceId, ':', discoverErr);
           }
           if (isMoyoung) {
             const existing = seen.get(deviceId);
@@ -399,11 +397,7 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
             // device somehow turns up in the same scan (e.g. someone
             // else's watch nearby too), don't let it silently replace an
             // already-offered confirmation out from under the person.
-            console.log('[WatchSync] calling setAutoDetectedDeviceId for', deviceId);
-            setAutoDetectedDeviceId((prev) => {
-              console.log('[WatchSync] setAutoDetectedDeviceId updater: prev=', prev, 'new=', deviceId, '-> result=', prev ?? deviceId);
-              return prev ?? deviceId;
-            });
+            setAutoDetectedDeviceId((prev) => prev ?? deviceId);
             scheduleCommit();
           } else {
             const char = await connected.readCharacteristicForService(GENERIC_ACCESS_SERVICE, DEVICE_NAME_CHARACTERISTIC);
@@ -508,6 +502,21 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
       await SecureStore.setItemAsync(PAIRED_DEVICE_ID_KEY, device.id);
       const label = device.name || device.localName || 'Paired watch';
       await SecureStore.setItemAsync(PAIRED_DEVICE_NAME_KEY, label);
+      // 2026-12-24 real race, confirmed live (Darren: saw "A sync is
+      // already in progress" flash right after pairing, then it still
+      // succeeded a moment later). Root cause: setPairedDeviceId below
+      // is what the "immediate sync on mount/pairing" effect watches --
+      // on a first-ever pairing in this session, autoSyncAttemptedRef
+      // is still false, so the INSTANT this state change lands, that
+      // effect fires a SECOND, totally redundant syncPairedDevice()
+      // call, racing against the sync this very function (runSync,
+      // called from connectAndSync for first-time pairing) is already
+      // mid-flight on. Marking the guard here, at the moment we already
+      // know a sync for this device just happened, stops that effect
+      // from ever re-firing immediately after -- it's only meant to
+      // catch "app just launched/resumed with an ALREADY-paired device",
+      // not "a pairing sync literally just finished."
+      autoSyncAttemptedRef.current = true;
       setPairedDeviceId(device.id);
       setPairedDeviceName(label);
 
