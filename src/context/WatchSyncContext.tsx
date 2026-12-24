@@ -596,7 +596,22 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
       const device = await manager.connectToDevice(deviceId, { timeout: 15000 });
       await runSync(device);
     } catch (e: any) {
-      setSyncError(friendlyError(e, "Couldn't pair with your watch -- try again."));
+      // 2026-12-24, Darren: "the pairing does not work at all if iOS has
+      // already retained the watch... the only way to pair is to forget
+      // the device natively in iOS." Confirmed real, not a bug of ours:
+      // Apple gives apps no API to force-release an OS-level BLE bond --
+      // only the person, via Settings > Bluetooth > Forget This Device,
+      // or the watch's own firmware, can clear it (CoreBluetooth keeps
+      // bonding keys strictly system-side). react-native-ble-plx's
+      // DeviceConnectionFailed (errorCode 200) is the real, distinct
+      // code for "a connect attempt genuinely never completed" -- the
+      // same failure shape an OS-held bond produces, though it can also
+      // mean the watch is out of range or asleep, so this is phrased as
+      // a thing to try, never a diagnosis we can't actually confirm.
+      const fallback = e?.errorCode === 200
+        ? "Couldn't connect to your watch. If this keeps happening, open iOS Settings > Bluetooth, tap your watch, tap Forget This Device, then try pairing here again."
+        : "Couldn't pair with your watch -- try again.";
+      setSyncError(friendlyError(e, fallback));
     }
   }, [manager, runSync, stopScan]);
 
