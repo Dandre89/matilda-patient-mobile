@@ -158,6 +158,14 @@ export default function AccountScreen() {
   // only owns the picker-modal-open and log-expanded UI flags.
   const watchSync = useWatchSync();
   const [showDevicePicker, setShowDevicePicker] = useState(false);
+  // 2026-12-24, Darren: "there's actually no reason we need to be
+  // presenting any device other than the device approved for
+  // Bluetooth... it either sees the device it's supposed to see... and
+  // pairs to it, with the system allowing the user to manually tap it as
+  // a manual fallback." The raw scanned-device list (everything nearby,
+  // AirTags/earbuds/smart-home gear included) is now hidden by default
+  // -- false, until the person explicitly asks to see it as a fallback.
+  const [showAllDevices, setShowAllDevices] = useState(false);
   const [showSyncLog, setShowSyncLog] = useState(false);
   // Soft "sync going stale" nudge (2026-12-21, Darren: worried about real
   // watch-data loss if MATILDA isn't opened for a few days -- see
@@ -247,6 +255,7 @@ export default function AccountScreen() {
   };
 
   const handleOpenDevicePicker = () => {
+    setShowAllDevices(false);
     setShowDevicePicker(true);
     watchSync.startScan();
   };
@@ -825,15 +834,44 @@ export default function AccountScreen() {
           >
             <View style={styles.resetModalOverlay}>
               <View style={[styles.resetModalCard, { backgroundColor: colors.backgroundElement, borderColor: colors.cardBorder, maxHeight: '70%' }]}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('acctSelectYourWatch')}</Text>
-                <Text style={[styles.listItem, { color: colors.textSecondary, marginTop: 4 }]}>
-                  {t('acctWatchPickHint')}
-                </Text>
-                {watchSync.scanning && !watchSync.autoDetectedDeviceId && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: Spacing.two }}>
-                    <ActivityIndicator color={colors.accent} />
-                    <Text style={[styles.listItem, { color: colors.textSecondary }]}>{t('acctScanningEllipsis')}</Text>
-                  </View>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('acctConnectYourWatch')}</Text>
+                {/* 2026-12-24, Darren: "there's no reason we need to be
+                    presenting any device other than the device approved
+                    for Bluetooth... it either sees the device it's
+                    supposed to see... and pairs to it, with the system
+                    allowing the user to manually tap it as a manual
+                    fallback." Default view is now just "searching" (no
+                    raw list) until either a real match is confirmed, or
+                    the person explicitly asks to see everything nearby
+                    as a fallback -- not a wall of 70 unrelated devices
+                    by default. */}
+                {!watchSync.autoDetectedDeviceId && !showAllDevices && (
+                  <>
+                    <Text style={[styles.listItem, { color: colors.textSecondary, marginTop: 4 }]}>
+                      {watchSync.scanning ? t('acctWatchSearchingHint') : t('acctWatchNotFoundAutoHint')}
+                    </Text>
+                    <View style={{ alignItems: 'center', paddingVertical: Spacing.four }}>
+                      {watchSync.scanning ? (
+                        <ActivityIndicator color={colors.accent} size="large" />
+                      ) : (
+                        <Bluetooth size={32} color={colors.textSecondary} />
+                      )}
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        setShowAllDevices(true);
+                        // If the first automatic scan already timed out
+                        // before this was tapped, start a fresh one so the
+                        // revealed list is live/current, not a stale
+                        // snapshot of whatever happened to be found before.
+                        if (!watchSync.scanning) watchSync.startScan();
+                      }}
+                    >
+                      <Text style={[styles.listItem, { color: colors.accent, textAlign: 'center', fontWeight: '600' }]}>
+                        {t('acctShowAllDevicesLink')}
+                      </Text>
+                    </Pressable>
+                  </>
                 )}
                 {/* 2026-12-23, Darren: "I want the system to pair to the
                     watch automatically." A phone can't silently connect
@@ -842,7 +880,7 @@ export default function AccountScreen() {
                     a candidate's Bluetooth service signature CONFIRMS a
                     real match -- not a name guess -- this skips straight
                     to a one-tap confirm instead of making them find and
-                    recognize it in the full list below. */}
+                    recognize it in a list. */}
                 {watchSync.autoDetectedDeviceId && (
                   <View style={[styles.watchFoundCard, { backgroundColor: `${colors.accent}18`, borderColor: colors.accent }]}>
                     <CheckCircle2 size={22} color={colors.accent} />
@@ -863,71 +901,86 @@ export default function AccountScreen() {
                     </View>
                   </View>
                 )}
-                <View style={{ flexDirection: 'row', marginTop: Spacing.two }}>
-                  <ScrollView
-                    style={{ flex: 1, maxHeight: 280 }}
-                    showsVerticalScrollIndicator={false}
-                    onLayout={(e) => setPickerViewHeight(e.nativeEvent.layout.height)}
-                    onContentSizeChange={(_w, h) => setPickerContentHeight(h)}
-                    onScroll={(e) => setPickerScrollY(e.nativeEvent.contentOffset.y)}
-                    scrollEventThrottle={32}
-                  >
-                    {watchSync.foundDevices.length === 0 && !watchSync.scanning && (
-                      <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('acctNoDevicesFound')}</Text>
+                {/* Manual fallback -- only rendered once explicitly asked
+                    for, same raw list as before. */}
+                {showAllDevices && !watchSync.autoDetectedDeviceId && (
+                  <>
+                    <Text style={[styles.listItem, { color: colors.textSecondary, marginTop: 4 }]}>
+                      {t('acctWatchPickHint')}
+                    </Text>
+                    {watchSync.scanning && (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: Spacing.two }}>
+                        <ActivityIndicator color={colors.accent} />
+                        <Text style={[styles.listItem, { color: colors.textSecondary }]}>{t('acctScanningEllipsis')}</Text>
+                      </View>
                     )}
-                    {/* 2026-12-17, Darren: "there are still plenty of unknown
-                        devices all over the place in a huge Bluetooth list."
-                        Named/confirmed devices (a resolved real name, or the
-                        "Smartwatch (your watch)" confirmation) are grouped
-                        ahead of every still-unresolved "Unknown device" --
-                        a device can only ever move from one group to the
-                        other ONCE, when its name actually resolves, so this
-                        never causes the live-reordering problem the RSSI
-                        sort used to (that changed every tick; this changes
-                        at most once per device, ever). */}
-                    {[...watchSync.foundDevices]
-                      .sort((a, b) => {
-                        const aUnknown = a.name === 'Unknown device' ? 1 : 0;
-                        const bUnknown = b.name === 'Unknown device' ? 1 : 0;
-                        return aUnknown - bUnknown;
-                      })
-                      .map((d) => (
-                        <Pressable key={d.id} style={styles.devicePickerRow} onPress={() => handlePickDevice(d.id)}>
-                          <Bluetooth size={16} color={colors.accent} />
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.infoValue, { color: colors.text }]}>{d.name}</Text>
-                            {d.rssi != null && (
-                              <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 11 }]}>{t('acctSignalDbm', { rssi: String(d.rssi) })}</Text>
-                            )}
-                          </View>
-                        </Pressable>
-                      ))}
-                  </ScrollView>
-                  {/* Hand-drawn, always-visible track + thumb -- iOS's
-                      native scroll indicator has no "stay visible, never
-                      fade" mode, and repeatedly flashing it (the previous
-                      approach) was exactly what read as annoying flicker.
-                      This one just sits there: thumb height shrinks as
-                      more devices are found (a taller content height), no
-                      flashing or fading logic at all. */}
-                  {pickerContentHeight > pickerViewHeight && pickerViewHeight > 0 && (
-                    <View style={{ width: 4, marginLeft: 6, height: pickerViewHeight, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.08)' }}>
-                      <View
-                        style={{
-                          position: 'absolute',
-                          width: 4,
-                          borderRadius: 2,
-                          backgroundColor: colors.textSecondary,
-                          height: Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24),
-                          top: Math.min(
-                            Math.max((pickerScrollY / (pickerContentHeight - pickerViewHeight)) * (pickerViewHeight - Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24)), 0),
-                            pickerViewHeight - Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24),
-                          ),
-                        }}
-                      />
+                    <View style={{ flexDirection: 'row', marginTop: Spacing.two }}>
+                      <ScrollView
+                        style={{ flex: 1, maxHeight: 280 }}
+                        showsVerticalScrollIndicator={false}
+                        onLayout={(e) => setPickerViewHeight(e.nativeEvent.layout.height)}
+                        onContentSizeChange={(_w, h) => setPickerContentHeight(h)}
+                        onScroll={(e) => setPickerScrollY(e.nativeEvent.contentOffset.y)}
+                        scrollEventThrottle={32}
+                      >
+                        {watchSync.foundDevices.length === 0 && !watchSync.scanning && (
+                          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{t('acctNoDevicesFound')}</Text>
+                        )}
+                        {/* 2026-12-17, Darren: "there are still plenty of unknown
+                            devices all over the place in a huge Bluetooth list."
+                            Named/confirmed devices (a resolved real name, or the
+                            "Smartwatch (your watch)" confirmation) are grouped
+                            ahead of every still-unresolved "Unknown device" --
+                            a device can only ever move from one group to the
+                            other ONCE, when its name actually resolves, so this
+                            never causes the live-reordering problem the RSSI
+                            sort used to (that changed every tick; this changes
+                            at most once per device, ever). */}
+                        {[...watchSync.foundDevices]
+                          .sort((a, b) => {
+                            const aUnknown = a.name === 'Unknown device' ? 1 : 0;
+                            const bUnknown = b.name === 'Unknown device' ? 1 : 0;
+                            return aUnknown - bUnknown;
+                          })
+                          .map((d) => (
+                            <Pressable key={d.id} style={styles.devicePickerRow} onPress={() => handlePickDevice(d.id)}>
+                              <Bluetooth size={16} color={colors.accent} />
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.infoValue, { color: colors.text }]}>{d.name}</Text>
+                                {d.rssi != null && (
+                                  <Text style={[styles.listItem, { color: colors.textSecondary, fontSize: 11 }]}>{t('acctSignalDbm', { rssi: String(d.rssi) })}</Text>
+                                )}
+                              </View>
+                            </Pressable>
+                          ))}
+                      </ScrollView>
+                      {/* Hand-drawn, always-visible track + thumb -- iOS's
+                          native scroll indicator has no "stay visible, never
+                          fade" mode, and repeatedly flashing it (the previous
+                          approach) was exactly what read as annoying flicker.
+                          This one just sits there: thumb height shrinks as
+                          more devices are found (a taller content height), no
+                          flashing or fading logic at all. */}
+                      {pickerContentHeight > pickerViewHeight && pickerViewHeight > 0 && (
+                        <View style={{ width: 4, marginLeft: 6, height: pickerViewHeight, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                          <View
+                            style={{
+                              position: 'absolute',
+                              width: 4,
+                              borderRadius: 2,
+                              backgroundColor: colors.textSecondary,
+                              height: Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24),
+                              top: Math.min(
+                                Math.max((pickerScrollY / (pickerContentHeight - pickerViewHeight)) * (pickerViewHeight - Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24)), 0),
+                                pickerViewHeight - Math.max((pickerViewHeight / pickerContentHeight) * pickerViewHeight, 24),
+                              ),
+                            }}
+                          />
+                        </View>
+                      )}
                     </View>
-                  )}
-                </View>
+                  </>
+                )}
                 <Pressable
                   style={[styles.devicePickerCancel, { borderColor: colors.cardBorder }]}
                   onPress={() => { watchSync.stopScan(); setShowDevicePicker(false); }}

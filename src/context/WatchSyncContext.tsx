@@ -323,7 +323,23 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     // whatever that device is and could, in a crowded area, mean
     // connecting to several strangers' devices.
     const MAX_NAME_RESOLUTIONS = 8;
-    const attemptedResolution = new Set<string>();
+    // 2026-12-24 real gap, found live (Darren: worked once, then the
+    // very next attempt on the same watch never showed the auto-pair
+    // card at all): connectToDevice's own timeout is a short 4 seconds,
+    // and real BLE connections genuinely do fail/time out transiently
+    // (radio contention, the watch mid-advertising-cycle, nothing wrong
+    // with the device). A failed CONNECTION ATTEMPT is inconclusive --
+    // it does NOT mean "not a match," it means "we don't actually know
+    // yet" -- but attemptedResolution (a plain Set) wrote a device off
+    // permanently after exactly one try, confirmed match or not. Now a
+    // per-device attempt COUNT instead of a one-shot flag, so a transient
+    // failure leaves the device eligible for one more try (still capped,
+    // so a genuinely unreachable device doesn't get retried forever).
+    // A successful connection+discovery is NOT retried regardless of its
+    // isMoyoung result -- that's a confident answer either way, not an
+    // inconclusive one.
+    const MAX_ATTEMPTS_PER_DEVICE = 2;
+    const attemptCount = new Map<string, number>();
     let resolutionsStarted = 0;
     let nameResolveChain: Promise<void> = Promise.resolve();
 
@@ -350,7 +366,7 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
       // stops excluding the one device this is actually for.
       if (resolutionsStarted >= MAX_NAME_RESOLUTIONS) return;
       const candidates = Array.from(seen.values())
-        .filter((d) => connectableIds.has(d.id) && !attemptedResolution.has(d.id))
+        .filter((d) => connectableIds.has(d.id) && (attemptCount.get(d.id) ?? 0) < MAX_ATTEMPTS_PER_DEVICE)
         .sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
       const budget = MAX_NAME_RESOLUTIONS - resolutionsStarted;
       for (const candidate of candidates.slice(0, budget)) {
@@ -359,8 +375,9 @@ export function WatchSyncProvider({ children }: { children: React.ReactNode }) {
     };
 
     const tryResolveName = (deviceId: string) => {
-      if (resolutionsStarted >= MAX_NAME_RESOLUTIONS || attemptedResolution.has(deviceId)) return;
-      attemptedResolution.add(deviceId);
+      const attempts = attemptCount.get(deviceId) ?? 0;
+      if (resolutionsStarted >= MAX_NAME_RESOLUTIONS || attempts >= MAX_ATTEMPTS_PER_DEVICE) return;
+      attemptCount.set(deviceId, attempts + 1);
       resolutionsStarted++;
       nameResolveChain = nameResolveChain.then(async () => {
         let connected: Device | null = null;
