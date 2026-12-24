@@ -956,18 +956,25 @@ export default function AccountScreen() {
                   <View style={[styles.watchFoundCard, { backgroundColor: `${colors.accent}18`, borderColor: colors.accent }]}>
                     <CheckCircle2 size={22} color={colors.accent} />
                     <Text style={[styles.sectionTitle, { color: colors.text, fontSize: 15, marginTop: 6 }]}>{t('acctWatchFoundTitle')}</Text>
+                    {/* 2026-12-24, Darren: "Pair it should probably be on
+                        the right, since the iOS pop-up for pairing
+                        Bluetooth is a right-sided button when cancel is on
+                        the left... the user's thumb is still in the same
+                        place" -- matching that convention here (dismiss
+                        left, confirm right) instead of fighting the muscle
+                        memory iOS's own pairing prompt already trained. */}
                     <View style={{ flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two }}>
-                      <Pressable
-                        style={[styles.pairSyncButton, { flex: 1, backgroundColor: colors.accent, marginTop: 0 }]}
-                        onPress={() => handlePickDevice(watchSync.autoDetectedDeviceId!)}
-                      >
-                        <Text style={styles.pairSyncButtonText} numberOfLines={1}>{t('acctWatchFoundConfirm')}</Text>
-                      </Pressable>
                       <Pressable
                         style={[styles.devicePickerCancel, { flex: 1, marginTop: 0, borderColor: colors.cardBorder }]}
                         onPress={() => watchSync.dismissAutoDetected()}
                       >
                         <Text style={[styles.devicePickerCancelText, { color: colors.textSecondary }]} numberOfLines={1}>{t('acctWatchFoundNotMine')}</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[styles.pairSyncButton, { flex: 1, backgroundColor: colors.accent, marginTop: 0 }]}
+                        onPress={() => handlePickDevice(watchSync.autoDetectedDeviceId!)}
+                      >
+                        <Text style={styles.pairSyncButtonText} numberOfLines={1}>{t('acctWatchFoundConfirm')}</Text>
                       </Pressable>
                     </View>
                   </View>
