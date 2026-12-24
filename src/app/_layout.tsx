@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { DarkTheme, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import * as ScreenCapture from 'expo-screen-capture';
 import { View, ActivityIndicator, AppState, AppStateStatus } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
@@ -64,6 +65,28 @@ function Gate() {
       subscription.remove();
     };
   }, [isAuthenticated, signOut, markActivity]);
+
+  // HIPAA re-audit, 2026-12-23: closes the remaining real gap the
+  // existing native App-Switcher privacy screen (plugins/
+  // withPrivacyScreen.js) doesn't cover -- that one only blanks the
+  // content when the scene resigns active (backgrounding, screen
+  // mirroring); it never fires for an in-foreground screenshot-button
+  // press, since taking a screenshot doesn't resign the scene at all.
+  // preventScreenCaptureAsync() is the real, separate mechanism for
+  // that: blocks the literal screenshot button on iOS 13+ and both
+  // screenshots and recording on Android (via FLAG_SECURE, which also
+  // blanks the Android app-switcher thumbnail as a side effect -- a
+  // smaller overlap with the iOS-only native plugin above, not a
+  // conflict). Gated on isAuthenticated/mirrors the idle-timeout effect
+  // above -- re-allowed the instant the session ends, never blocking
+  // capture of the login screen itself.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    ScreenCapture.preventScreenCaptureAsync().catch(() => {});
+    return () => {
+      ScreenCapture.allowScreenCaptureAsync().catch(() => {});
+    };
+  }, [isAuthenticated]);
 
   if (isLoading) {
     return (
