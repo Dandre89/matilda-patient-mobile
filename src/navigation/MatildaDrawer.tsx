@@ -159,6 +159,21 @@ function CustomDrawerContent({ navigation, state }: any) {
   const { signOut } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const activeRouteName = state.routeNames[state.index];
+  // 2026-12-27, Darren's screenshot: a "giant gap" at the top of the
+  // open drawer panel specifically while a sync was in progress (the
+  // "Syncing R50Pro..." banner showing). Same root cause as the header's
+  // own anyWatchBannerShowing fix above, just never applied here: this
+  // panel's SafeAreaView unconditionally reserves the full top safe-area
+  // inset on every open, with no idea that WatchSyncBanner (a sibling
+  // rendered ABOVE the whole MatildaDrawer tree in _layout.tsx) already
+  // clears the notch for the entire app whenever it's showing. With the
+  // banner up, that's the exact same inset reserved twice in a row --
+  // the banner's own padding, then this SafeAreaView's -- stacking into
+  // the large blank strip Darren saw. Fixed the same way the header
+  // fixed it: skip the 'top' edge here too whenever a banner is already
+  // doing that job, via the same shared useWatchSync() flag.
+  const { showSyncBanner, pairedDeviceId } = useWatchSync();
+  const anyWatchBannerShowing = showSyncBanner || !pairedDeviceId;
 
   useEffect(() => {
     apiGet<InsightsUnread>('/api/insights/unread-count')
@@ -168,7 +183,10 @@ function CustomDrawerContent({ navigation, state }: any) {
 
   return (
     <View style={[styles.drawer, { backgroundColor: colors.background }]}>
-      <SafeAreaView style={{ flex: 1 }}>
+      <SafeAreaView
+        style={{ flex: 1 }}
+        edges={anyWatchBannerShowing ? ['right', 'bottom', 'left'] : ['top', 'right', 'bottom', 'left']}
+      >
         <View style={[styles.brandRow, { borderBottomColor: colors.backgroundSelected }]}>
           <Image source={require('../assets/matilda-logo.png')} style={styles.brandLogo} resizeMode="contain" />
           <View style={styles.brandText}>

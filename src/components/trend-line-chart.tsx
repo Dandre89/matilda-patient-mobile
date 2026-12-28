@@ -28,10 +28,10 @@
 // "literally every one, requiring a nested scroll" (this morning's
 // regression).
 
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { View, StyleSheet, GestureResponderEvent } from 'react-native';
 import { Text } from './scaled-text';
-import Svg, { Polyline, Circle, Line, Text as SvgText, Defs, LinearGradient, Stop, Path } from 'react-native-svg';
+import Svg, { Polyline, Circle, Line, Text as SvgText, Defs, LinearGradient, Stop, Path, Rect } from 'react-native-svg';
 import { Spacing } from '../constants/theme';
 
 interface Point {
@@ -51,6 +51,17 @@ const GRID_LINES = 3; // horizontal reference lines, evenly spaced between min a
 const MAX_LABELS = 5; // x-axis labels shown, evenly sampled, always including first/last
 
 export default function TrendLineChart({ points, color, mutedColor, unit, height = 170 }: TrendLineChartProps) {
+  // 2026-12-27, Darren: "I should be able to tap on any of these and drag
+  // around... see a number from that." Checked this repo's own history
+  // first rather than assume -- this component has never had tap/drag
+  // interactivity at any point since it was created; there's nothing to
+  // "revert" back to. Most likely what's being remembered is the WEB
+  // app's own Charts & Metrics page, which uses Recharts (a real charting
+  // library with built-in hover/tap tooltips) -- this hand-rolled RN/SVG
+  // version never had that, until now.
+  const [layoutWidth, setLayoutWidth] = useState(320);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+
   if (points.length === 0) return null;
 
   const width = 320;
@@ -83,8 +94,42 @@ export default function TrendLineChart({ points, color, mutedColor, unit, height
     return Array.from(idxs).sort((a, b) => a - b);
   })();
 
+  // Converts a touch's local X (0..layoutWidth, the component's REAL
+  // rendered width) into the SVG's own internal 0..320 coordinate space
+  // (the Svg element is width="100%" so its rendered size varies by
+  // container, but its viewBox is always this fixed width), then finds
+  // whichever plotted point that position is closest to.
+  const selectNearest = (e: GestureResponderEvent) => {
+    const localX = e.nativeEvent.locationX;
+    const svgX = (localX / layoutWidth) * width;
+    let nearest = 0;
+    let nearestDist = Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const d = Math.abs(toX(i) - svgX);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = i;
+      }
+    }
+    setSelectedIndex(nearest);
+  };
+
+  const selected = selectedIndex !== null ? points[selectedIndex] : null;
+  const selX = selectedIndex !== null ? toX(selectedIndex) : 0;
+  const selY = selected ? toY(selected.value) : 0;
+  // Callout box, clamped so it never draws past either edge of the chart.
+  const calloutText = selected ? `${selected.label}: ${Math.round(selected.value * 10) / 10}${unit ? ` ${unit}` : ''}` : '';
+  const calloutWidth = Math.max(60, calloutText.length * 5.6 + 16);
+  const calloutX = Math.min(Math.max(selX - calloutWidth / 2, padding), width - padRight - calloutWidth);
+
   return (
-    <View>
+    <View
+      onLayout={(e) => setLayoutWidth(e.nativeEvent.layout.width)}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderGrant={selectNearest}
+      onResponderMove={selectNearest}
+    >
       <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
         <Defs>
           <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -114,6 +159,22 @@ export default function TrendLineChart({ points, color, mutedColor, unit, height
         {points.map((p, i) => (
           <Circle key={i} cx={toX(i)} cy={toY(p.value)} r={3} fill={color} />
         ))}
+
+        {/* 2026-12-27: tap/drag-to-inspect a single point -- a vertical
+            guide line, a larger ring around the selected point, and a
+            callout showing its real label + value, same gesture as the
+            web app's own Recharts tooltip. */}
+        {selected && (
+          <React.Fragment>
+            <Line x1={selX} y1={padding / 2} x2={selX} y2={height - padding} stroke={color} strokeOpacity={0.4} strokeWidth={1} strokeDasharray="3,3" />
+            <Circle cx={selX} cy={selY} r={6} fill={color} fillOpacity={0.25} />
+            <Circle cx={selX} cy={selY} r={3.5} fill={color} />
+            <Rect x={calloutX} y={2} width={calloutWidth} height={16} rx={4} fill={color} />
+            <SvgText x={calloutX + calloutWidth / 2} y={13} fontSize={9.5} fill="#06161d" fontWeight="700" textAnchor="middle">
+              {calloutText}
+            </SvgText>
+          </React.Fragment>
+        )}
       </Svg>
       <View style={styles.axisRow}>
         {labelIndices.map((i) => (
