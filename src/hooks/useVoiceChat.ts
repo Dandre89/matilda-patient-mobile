@@ -108,33 +108,41 @@ function reassertSpeakerCategoryIOS() {
     // 2026-12-27, Darren: "I want to make sure we are able to connect to
     // a Bluetooth audio headset in place of using the phone's
     // speakerphone if one is in... like, for example, I have a pair of
-    // Beats Fit Pro." Re-adding 'allowBluetooth' (two-way HFP, needed
-    // for the mic to work over the headset too, not just playback) and
-    // 'allowBluetoothA2DP' (the higher-quality one-way profile, which
-    // iOS can fall back to for Iris's own spoken replies) alongside the
-    // existing 'defaultToSpeaker' -- that combination is the standard
-    // "use the phone speaker normally, but let a real connected
-    // Bluetooth audio accessory take over automatically when present"
-    // pairing; defaultToSpeaker only governs what happens when NO
-    // external route is active, so it doesn't fight with the other two.
+    // Beats Fit Pro." First attempt added BOTH 'allowBluetooth' (classic
+    // two-way HFP -- mic AND speaker over the headset) and
+    // 'allowBluetoothA2DP' (the higher-quality, OUTPUT-ONLY profile real
+    // earbuds use for music/media). Darren tested it live: chimes came
+    // through the Beats fine, but "the mic function isn't working, the
+    // translated text is off" -- real, and explained by the two
+    // profiles' very different audio quality, not a bug in the
+    // recognition code itself. HFP exists for phone calls: it's narrow-
+    // band, mono, optimized for intelligibility over a cellular voice
+    // channel, not for feeding a speech-to-text model -- noticeably
+    // worse than either the phone's own built-in mic or A2DP audio.
+    // 'allowBluetooth' is what let iOS route the MIC through that
+    // low-quality HFP link in the first place.
     //
-    // Real tradeoff worth knowing, not silently papered over: this
-    // UNDOES the 2026-12-17 fix directly above this comment's own prior
-    // text, which deliberately removed 'allowBluetooth' because the R50
-    // Pro watch -- once BLE-paired -- got misidentified by iOS as an
-    // eligible Bluetooth audio accessory and stole the chime/TTS route
-    // away from the speaker. Genuine real earbuds (HFP/A2DP audio
-    // profiles) are a different Bluetooth capability than a BLE fitness
-    // tracker's plain GATT data link, so this SHOULD discriminate
-    // correctly on its own -- but that's exactly the assumption the
-    // Dec 17 bug broke once before, and there's no way to confirm it
-    // without a real device. Worth testing specifically with the watch
-    // ALSO paired at the same time as a real headset, to confirm the
-    // old symptom doesn't resurface.
+    // Fixed by removing 'allowBluetooth' and keeping only
+    // 'allowBluetoothA2DP' -- A2DP has no input channel at all (it's a
+    // one-way media-streaming profile), so without 'allowBluetooth'
+    // iOS has nothing to route recording to over Bluetooth and falls
+    // back to the phone's own built-in mic automatically, while output
+    // (the chimes, Iris's spoken replies) still rides the headset's
+    // A2DP link same as before. Net effect: hear Iris through the
+    // Beats, but Voice Chat still listens with the phone's own (much
+    // better) mic -- the standard pairing for exactly this use case.
+    //
+    // This also puts the Dec 17 fix's actual protection back in place:
+    // that fix removed 'allowBluetooth' specifically because the R50
+    // Pro watch, once BLE-paired, got misidentified by iOS as an
+    // eligible HFP audio accessory and stole the mic/chime route from
+    // the phone speaker. A2DP-only can't be hijacked by the watch's
+    // plain BLE GATT link the same way, since the watch was never a
+    // real A2DP media device to begin with.
     ExpoSpeechRecognitionModule.setCategoryIOS({
       category: 'playAndRecord',
       mode: 'default',
-      categoryOptions: ['defaultToSpeaker', 'allowBluetooth', 'allowBluetoothA2DP'],
+      categoryOptions: ['defaultToSpeaker', 'allowBluetoothA2DP'],
     });
   } catch {
     // iOS only -- throws (or is a no-op) on Android/web, which already
