@@ -21,36 +21,13 @@ export async function apiFetch<T = unknown>(
   const token = await getAccessToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    // 2026-12-27: every real route this session checked kept coming back
-    // 401/working fine when hit directly, repeatedly, from outside the
-    // phone -- yet the phone itself kept hitting a genuine 404 on
-    // different real routes throughout the same evening, each time
-    // right after the backend had actually been broken moments earlier
-    // (crash loops, redeploys). The likely explanation: iOS's own
-    // NSURLSession cache stored one of those real, legitimate error
-    // responses from while the server WAS down, and kept replaying it
-    // for that exact URL+method even after the server recovered --
-    // Express's default error page sends no explicit cache-control of
-    // its own, so the platform's normal caching heuristics were free to
-    // treat it as cacheable. These two headers ask the cache to
-    // revalidate rather than reuse a stored response outright.
-    'Cache-Control': 'no-cache',
-    Pragma: 'no-cache',
     ...(init.headers as Record<string, string> | undefined),
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  // Belt-and-suspenders for GET requests specifically, since a cache
-  // can choose how strictly to honor the request-side headers above:
-  // a timestamp query param makes every GET a genuinely new URL that
-  // could never have a prior cached entry at all, regardless of how
-  // the cache interprets Cache-Control/Pragma.
-  const method = init.method || 'GET';
-  const cacheBustedPath =
-    method === 'GET' ? `${path}${path.includes('?') ? '&' : '?'}_=${Date.now()}` : path;
-  const url = `${API_BASE_URL}${cacheBustedPath}`;
+  const url = `${API_BASE_URL}${path}`;
   const response = await fetch(url, { ...init, headers });
 
   if (!response.ok) {
@@ -69,10 +46,10 @@ export async function apiFetch<T = unknown>(
     try {
       const rawBody = await response.clone().text();
       console.error(
-        `[apiFetch] ${method} ${url} -> HTTP ${response.status}\nBody: ${rawBody.slice(0, 500)}`,
+        `[apiFetch] ${init.method || 'GET'} ${url} -> HTTP ${response.status}\nBody: ${rawBody.slice(0, 500)}`,
       );
     } catch (logErr) {
-      console.error(`[apiFetch] ${method} ${url} -> HTTP ${response.status} (could not read body)`);
+      console.error(`[apiFetch] ${init.method || 'GET'} ${url} -> HTTP ${response.status} (could not read body)`);
     }
     try {
       const body = await response.json();
