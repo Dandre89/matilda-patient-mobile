@@ -85,6 +85,18 @@ import { useLanguage } from '../context/LanguageContext';
 // ask-iris-screen.tsx (which recreates this hook) silently reset back to
 // the `true` default.
 const KEEP_LISTENING_KEY = 'matilda_voice_chat_keep_listening';
+// 2026-12-27, Darren's follow-up question after the allowBluetooth ->
+// allowBluetoothA2DP fix a few commits up: phone-only mic is higher
+// fidelity when the phone is actually near your mouth, but a headset
+// mic (positioned at the ear, with its own noise handling) can
+// genuinely transcribe BETTER in a loud room with the phone in a
+// pocket/hand -- there's no single right default for every person/
+// environment, so this is a real, persisted per-device choice rather
+// than a hardcoded assumption either way. Defaults to phone-only
+// (false) -- same reasoning as KEEP_LISTENING_KEY just above: this
+// needs to survive navigating away/app restarts, not just this one
+// Voice Chat session.
+const HEADSET_MIC_KEY = 'matilda_voice_chat_headset_mic';
 
 // Decimal-safe sentence split, ported verbatim from web's own
 // splitForSpeech -- splits only on whitespace immediately following
@@ -103,7 +115,7 @@ function splitForSpeech(text: string): string[] {
 // dance. Safe to call as often as needed (e.g. right after recognition's
 // own .start(), which may reset the category itself) without the real
 // latency cost forceSpeakerRoute() below carries.
-function reassertSpeakerCategoryIOS() {
+function reassertSpeakerCategoryIOS(allowHeadsetMic: boolean) {
   try {
     // 2026-12-27, Darren: "I want to make sure we are able to connect to
     // a Bluetooth audio headset in place of using the phone's
@@ -122,27 +134,40 @@ function reassertSpeakerCategoryIOS() {
     // 'allowBluetooth' is what let iOS route the MIC through that
     // low-quality HFP link in the first place.
     //
-    // Fixed by removing 'allowBluetooth' and keeping only
-    // 'allowBluetoothA2DP' -- A2DP has no input channel at all (it's a
-    // one-way media-streaming profile), so without 'allowBluetooth'
-    // iOS has nothing to route recording to over Bluetooth and falls
-    // back to the phone's own built-in mic automatically, while output
-    // (the chimes, Iris's spoken replies) still rides the headset's
-    // A2DP link same as before. Net effect: hear Iris through the
-    // Beats, but Voice Chat still listens with the phone's own (much
-    // better) mic -- the standard pairing for exactly this use case.
+    // Fixed (as the default, phone-mic behavior) by removing
+    // 'allowBluetooth' and keeping only 'allowBluetoothA2DP' -- A2DP has
+    // no input channel at all (it's a one-way media-streaming profile),
+    // so without 'allowBluetooth' iOS has nothing to route recording to
+    // over Bluetooth and falls back to the phone's own built-in mic
+    // automatically, while output (the chimes, Iris's spoken replies)
+    // still rides the headset's A2DP link same as before.
     //
-    // This also puts the Dec 17 fix's actual protection back in place:
-    // that fix removed 'allowBluetooth' specifically because the R50
-    // Pro watch, once BLE-paired, got misidentified by iOS as an
-    // eligible HFP audio accessory and stole the mic/chime route from
-    // the phone speaker. A2DP-only can't be hijacked by the watch's
-    // plain BLE GATT link the same way, since the watch was never a
-    // real A2DP media device to begin with.
+    // 2026-12-27 follow-up, same conversation: Darren pushed back on
+    // always defaulting to the phone mic -- in a loud room with the
+    // phone in a pocket/hand (not held near the mouth), a headset mic
+    // positioned at the ear, with its own noise handling, can genuinely
+    // transcribe BETTER despite HFP's lower raw quality. Neither choice
+    // is right for every person/environment, so this is now a real,
+    // persisted per-person toggle (HEADSET_MIC_KEY, read into
+    // headsetMicRef below) rather than a hardcoded assumption --
+    // allowHeadsetMic re-adds 'allowBluetooth' only when the person has
+    // explicitly opted into it.
+    //
+    // This also puts the Dec 17 fix's actual protection back in place
+    // for anyone who leaves the default off: that fix removed
+    // 'allowBluetooth' specifically because the R50 Pro watch, once
+    // BLE-paired, got misidentified by iOS as an eligible HFP audio
+    // accessory and stole the mic/chime route from the phone speaker.
+    // A2DP-only can't be hijacked by the watch's plain BLE GATT link the
+    // same way, since the watch was never a real A2DP media device to
+    // begin with -- opting into allowHeadsetMic does reopen that same
+    // old risk, which is the real, named tradeoff of turning it on.
     ExpoSpeechRecognitionModule.setCategoryIOS({
       category: 'playAndRecord',
       mode: 'default',
-      categoryOptions: ['defaultToSpeaker', 'allowBluetoothA2DP'],
+      categoryOptions: allowHeadsetMic
+        ? ['defaultToSpeaker', 'allowBluetooth', 'allowBluetoothA2DP']
+        : ['defaultToSpeaker', 'allowBluetoothA2DP'],
     });
   } catch {
     // iOS only -- throws (or is a no-op) on Android/web, which already
@@ -162,7 +187,7 @@ function reassertSpeakerCategoryIOS() {
 // "Iris stops talking" and "the go-ahead chime plays" -- part of what
 // Darren described as "a lot of lag... between the chime for me to
 // keep talking."
-async function forceSpeakerRoute() {
+async function forceSpeakerRoute(allowHeadsetMic: boolean) {
   await setAudioModeAsync({
     playsInSilentMode: true,
     allowsRecording: true,
@@ -200,7 +225,7 @@ async function forceSpeakerRoute() {
   // `.default` every time, closing the gap in point 1 above. Already
   // linked (it's the same module Voice Chat's own mic input runs on),
   // so this needs no new native dependency.
-  reassertSpeakerCategoryIOS();
+  reassertSpeakerCategoryIOS(allowHeadsetMic);
 }
 
 export type VoiceChatPhase = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -297,6 +322,40 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   useEffect(() => {
     keepListeningRef.current = keepListening;
   }, [keepListening]);
+
+  // "Use headset microphone when connected" -- same persisted-boolean
+  // pattern as keepListening just above, defaulting to false (phone
+  // mic) since that's the higher-fidelity choice when it applies, but
+  // explicitly a per-person choice now, not a hardcoded one -- see
+  // reassertSpeakerCategoryIOS's own comment for the real tradeoff.
+  const [useHeadsetMic, setUseHeadsetMicState] = useState(false);
+  const headsetMicRef = useRef(false);
+
+  useEffect(() => {
+    SecureStore.getItemAsync(HEADSET_MIC_KEY)
+      .then((stored) => {
+        if (stored === 'true') {
+          setUseHeadsetMicState(true);
+          headsetMicRef.current = true;
+        }
+      })
+      .catch(() => {
+        // No saved value yet, or storage unavailable -- the `false`
+        // default (phone mic) stands, same as a fresh install.
+      });
+  }, []);
+
+  const setUseHeadsetMic = useCallback((value: boolean) => {
+    setUseHeadsetMicState(value);
+    SecureStore.setItemAsync(HEADSET_MIC_KEY, String(value)).catch(() => {
+      // Best-effort -- a failed save just means the preference won't
+      // survive this one app restart, not a reason to block the toggle.
+    });
+  }, []);
+
+  useEffect(() => {
+    headsetMicRef.current = useHeadsetMic;
+  }, [useHeadsetMic]);
 
   // Real, Settings-configurable silence length (1000-3000ms, the same
   // `voiceChatSilenceMs` field web's own Settings slider already writes
@@ -468,7 +527,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
       // ahead" one and the TTS path -- recognition's own session setup
       // (still active until the .stop() call above actually lands) can
       // have reset the route since the last time it was forced.
-      forceSpeakerRoute().finally(() => playVoiceChatEndedChime());
+      forceSpeakerRoute(headsetMicRef.current).finally(() => playVoiceChatEndedChime());
     }
   }, [stopPlayback, clearVoiceChatSilenceTimer]);
 
@@ -522,9 +581,9 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     // skipFullReactivation lets that path use the cheap reassertion
     // instead.
     if (opts.skipFullReactivation) {
-      reassertSpeakerCategoryIOS();
+      reassertSpeakerCategoryIOS(headsetMicRef.current);
     } else {
-      await forceSpeakerRoute();
+      await forceSpeakerRoute(headsetMicRef.current);
     }
     // Bail here, BEFORE actually engaging the mic, if Voice Chat was
     // stopped while we were awaiting the route above -- without this, a
@@ -547,7 +606,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     // reset the category, and this guarantees the chime (played from
     // 'audiostart', once capture genuinely begins) still comes out the
     // speaker regardless.
-    reassertSpeakerCategoryIOS();
+    reassertSpeakerCategoryIOS(headsetMicRef.current);
   }, []);
 
   const toggleVoiceChat = useCallback(async () => {
@@ -597,7 +656,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     // here too, immediately before the chime itself plays, closes
     // whatever window let the engine's own setup win the race and
     // silently re-open a Bluetooth-eligible route.
-    reassertSpeakerCategoryIOS();
+    reassertSpeakerCategoryIOS(headsetMicRef.current);
     if (suppressNextStartChimeRef.current) {
       // A no-speech quiet restart -- silently still within the same
       // "waiting for the first word" window from the person's own
@@ -653,7 +712,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
           interimResults: true,
           continuous: true,
         });
-        reassertSpeakerCategoryIOS();
+        reassertSpeakerCategoryIOS(headsetMicRef.current);
         // Timer is armed from the 'audiostart' handler once this restart
         // genuinely begins capturing, not here -- same reasoning as
         // startListening's own 2026-12-17 rework.
@@ -710,7 +769,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     // itself (2026-12-17 fix) -- that chime never had its route forced
     // before this, which was the other half of "chime in/chime out is
     // coming through the watch."
-    const routePromise = forceSpeakerRoute();
+    const routePromise = forceSpeakerRoute(headsetMicRef.current);
     routePromise.then(() => playStopListeningChime());
     onTranscriptReady(transcript)
       .then(async (replyText) => {
@@ -732,7 +791,7 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
             if (!uri) continue; // Nothing to speak for this sentence (e.g. emoji-only) -- skip it.
             // Re-applied before every chunk, not just once per session --
             // see the file header comment for why this has to happen here.
-            await forceSpeakerRoute();
+            await forceSpeakerRoute(headsetMicRef.current);
             await new Promise<void>((resolve) => {
               const player = createAudioPlayer(uri);
               playerRef.current = player;
@@ -777,6 +836,8 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
     voiceChatActive: phase !== 'idle',
     keepListening,
     setKeepListening,
+    useHeadsetMic,
+    setUseHeadsetMic,
     toggleVoiceChat,
   };
 }

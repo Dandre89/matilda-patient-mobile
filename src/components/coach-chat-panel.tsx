@@ -50,7 +50,7 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Send, ArrowRight, Phone, PhoneOff, X, Mic, MicOff } from 'lucide-react-native';
+import { Send, ArrowRight, Phone, PhoneOff, X, Mic, MicOff, Headphones } from 'lucide-react-native';
 import { apiGet, apiPost } from '../api/client';
 import { Spacing, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
@@ -689,6 +689,40 @@ export default function CoachChatPanel({ navigation, compact = false, onClose }:
             {compact ? t('irisOneReply') : t('irisListenOnce')}
           </Text>
         </AnimatedPressable>
+
+        {/* 2026-12-27, Darren's follow-up after the allowBluetooth ->
+            allowBluetoothA2DP fix: a loud room with the phone in a
+            pocket/hand is a real case where a headset mic (positioned at
+            the ear, with its own noise handling) can transcribe BETTER
+            than the phone's own, despite HFP's lower raw quality -- so
+            this is a real per-person choice, not a single hardcoded
+            default. A small icon-only toggle, not a second labeled pill
+            -- this row is already tight in compact mode (see
+            listenModeSwitch's own history), and "use the phone's mic
+            instead of the headset's" doesn't need a full sentence once
+            you know what the icon means; press-and-hold or a first-use
+            tooltip isn't built here, so the icon alone has to carry it,
+            same bar as the close button and the Mic/MicOff icons
+            elsewhere in this row. Tinted background matches every other
+            icon-badge in this app ( ${color}20 ), filled/bright when
+            headset-mic is ON, dim when it's off (phone mic, the
+            default). */}
+        <AnimatedPressable
+          scaleTo={0.92}
+          hitSlop={6}
+          style={[
+            styles.headsetMicButton,
+            {
+              backgroundColor: voiceChat.useHeadsetMic ? `${colors.accent}33` : colors.backgroundElement,
+              borderColor: voiceChat.useHeadsetMic ? colors.accent : colors.backgroundSelected,
+            },
+          ]}
+          onPress={() => voiceChat.setUseHeadsetMic(!voiceChat.useHeadsetMic)}
+          accessibilityLabel={voiceChat.useHeadsetMic ? 'Using headset microphone' : 'Using phone microphone'}
+          accessibilityHint="Toggles whether Voice Chat listens through a connected Bluetooth headset or the phone's own microphone"
+        >
+          <Headphones size={16} color={voiceChat.useHeadsetMic ? colors.accent : colors.textSecondary} />
+        </AnimatedPressable>
       </View>
 
       <FlatList
@@ -826,6 +860,7 @@ const styles = StyleSheet.create({
   },
   compactTitle: { fontSize: 14.5, fontWeight: '700' },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  headsetMicButton: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   voiceControls: {
     flexDirection: 'row',
     alignItems: 'center',
