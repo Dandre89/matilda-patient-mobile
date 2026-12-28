@@ -46,7 +46,7 @@
 // Insights today, even before the mobile screens themselves are
 // translated -- a genuinely useful partial step, not a cosmetic one.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { View, StyleSheet, Pressable, ScrollView, Switch, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiGet, apiPost } from '../api/client';
@@ -56,6 +56,7 @@ import { useTranslation, useLanguage } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 import * as SecureStore from 'expo-secure-store';
 import { registerForPushNotifications } from '../utils/push-notifications';
+import DeviceSyncSection from './device-sync-section';
 
 const PUSH_ENABLED_KEY = 'matilda_push_notifications_enabled';
 
@@ -212,6 +213,10 @@ export default function SettingsScreen() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs | null>(null);
+  // Passed down to DeviceSyncSection so its own "scroll My Devices into
+  // view right after pairing starts" behavior still works now that it's
+  // rendered here instead of account-screen.tsx (2026-12-28 relocation).
+  const scrollRef = useRef<any>(null);
 
   useEffect(() => {
     apiGet<Settings>('/api/settings')
@@ -274,7 +279,14 @@ export default function SettingsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.flex} edges={['bottom']}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          {/* "My Devices" -- relocated here from Account 2026-12-28, per
+              Darren's explicit direction: a device/sync preference, not
+              an account-identity one, and belongs higher up in Settings
+              rather than buried in the Account tab. Rendered first, same
+              placement as the web app's equivalent move. */}
+          <DeviceSyncSection scrollRef={scrollRef} />
+
           <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('settingsAppearance')}</Text>
           <Text style={[styles.rowDescription, { color: colors.textSecondary, marginBottom: Spacing.two }]}>
             {t('settingsChooseTheme')}
