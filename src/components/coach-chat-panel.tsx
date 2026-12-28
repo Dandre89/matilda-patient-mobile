@@ -860,7 +860,19 @@ const styles = StyleSheet.create({
   },
   compactTitle: { fontSize: 14.5, fontWeight: '700' },
   closeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  headsetMicButton: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  // 2026-12-28, Darren: "where is the Bluetooth microphone toggle? I
+  // don't see it" -- real risk, not yet confirmed as the actual cause:
+  // listenModeSwitch (the Keep On/One Reply pill) is flex:1, greedily
+  // filling whatever room the row has, while this button only ever had
+  // a fixed width with no flexShrink set -- in a tight row (the floating
+  // compact popup especially, already flagged in this file's own
+  // history as a close fit even before this button existed), that's
+  // exactly the shape of bug where a fixed-size sibling gets crushed
+  // toward zero width or pushed past the row's edge. flexShrink: 0
+  // guarantees this button keeps its real 34x34 size no matter how
+  // little room is left, so listenModeSwitch has to shrink around it
+  // instead of over it.
+  headsetMicButton: { width: 34, height: 34, flexShrink: 0, borderRadius: 17, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   voiceControls: {
     flexDirection: 'row',
     alignItems: 'center',
