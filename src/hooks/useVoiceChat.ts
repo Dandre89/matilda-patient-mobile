@@ -105,18 +105,36 @@ function splitForSpeech(text: string): string[] {
 // latency cost forceSpeakerRoute() below carries.
 function reassertSpeakerCategoryIOS() {
   try {
-    // 'allowBluetooth' deliberately left OUT (2026-12-17, Darren's live
-    // report: "the chime in, chime out is coming through the watch") --
-    // once the R50 Pro is BLE-paired, iOS can treat it as an eligible
-    // Bluetooth audio accessory for routing purposes, and allowBluetooth
-    // is exactly the flag that permits the session to route there instead
-    // of the speaker. Darren's stated goal has always been speakerphone,
-    // not any connected Bluetooth accessory (headset or otherwise), so
-    // this is the correct fix, not a narrower one than intended.
+    // 2026-12-27, Darren: "I want to make sure we are able to connect to
+    // a Bluetooth audio headset in place of using the phone's
+    // speakerphone if one is in... like, for example, I have a pair of
+    // Beats Fit Pro." Re-adding 'allowBluetooth' (two-way HFP, needed
+    // for the mic to work over the headset too, not just playback) and
+    // 'allowBluetoothA2DP' (the higher-quality one-way profile, which
+    // iOS can fall back to for Iris's own spoken replies) alongside the
+    // existing 'defaultToSpeaker' -- that combination is the standard
+    // "use the phone speaker normally, but let a real connected
+    // Bluetooth audio accessory take over automatically when present"
+    // pairing; defaultToSpeaker only governs what happens when NO
+    // external route is active, so it doesn't fight with the other two.
+    //
+    // Real tradeoff worth knowing, not silently papered over: this
+    // UNDOES the 2026-12-17 fix directly above this comment's own prior
+    // text, which deliberately removed 'allowBluetooth' because the R50
+    // Pro watch -- once BLE-paired -- got misidentified by iOS as an
+    // eligible Bluetooth audio accessory and stole the chime/TTS route
+    // away from the speaker. Genuine real earbuds (HFP/A2DP audio
+    // profiles) are a different Bluetooth capability than a BLE fitness
+    // tracker's plain GATT data link, so this SHOULD discriminate
+    // correctly on its own -- but that's exactly the assumption the
+    // Dec 17 bug broke once before, and there's no way to confirm it
+    // without a real device. Worth testing specifically with the watch
+    // ALSO paired at the same time as a real headset, to confirm the
+    // old symptom doesn't resurface.
     ExpoSpeechRecognitionModule.setCategoryIOS({
       category: 'playAndRecord',
       mode: 'default',
-      categoryOptions: ['defaultToSpeaker'],
+      categoryOptions: ['defaultToSpeaker', 'allowBluetooth', 'allowBluetoothA2DP'],
     });
   } catch {
     // iOS only -- throws (or is a no-op) on Android/web, which already
