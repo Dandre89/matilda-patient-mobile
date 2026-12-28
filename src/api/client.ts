@@ -27,10 +27,30 @@ export async function apiFetch<T = unknown>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  const url = `${API_BASE_URL}${path}`;
+  const response = await fetch(url, { ...init, headers });
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
+    // 2026-12-27 diagnostic (Darren's recurring, unexplained "Request
+    // failed (404)" on Ask Iris, with the backend's own CloudWatch logs
+    // showing nothing matching it at all): clone the response before
+    // reading it, so this logging never interferes with the real
+    // .json() parse below -- a stream can only be read once. Prints the
+    // exact method/URL/status/body to the Metro console (visible in the
+    // terminal running `npx expo start`, even on a real device over the
+    // tunnel) every single time any call fails, so the next occurrence
+    // gives a definitive answer instead of another guess: is this really
+    // a 404, which exact path triggered it, and what the server actually
+    // sent back. Remove once the real cause is confirmed and fixed.
+    try {
+      const rawBody = await response.clone().text();
+      console.error(
+        `[apiFetch] ${init.method || 'GET'} ${url} -> HTTP ${response.status}\nBody: ${rawBody.slice(0, 500)}`,
+      );
+    } catch (logErr) {
+      console.error(`[apiFetch] ${init.method || 'GET'} ${url} -> HTTP ${response.status} (could not read body)`);
+    }
     try {
       const body = await response.json();
       message = body?.error || body?.message || message;
