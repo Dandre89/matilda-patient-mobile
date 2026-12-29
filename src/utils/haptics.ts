@@ -16,10 +16,17 @@
 import * as Haptics from 'expo-haptics';
 
 function safe(fn: () => Promise<unknown>): void {
-  fn().catch(() => {
-    // No haptic hardware, or the OS declined it -- never let this
-    // affect real functionality.
-  });
+  // TEMP (2026-12-29): logging both paths while debugging why no haptic
+  // fires on Darren's device at all -- remove once resolved. Distinguishes
+  // "the native call threw" from "it resolved fine but nothing was felt"
+  // (the latter would point at the device/case, not the code).
+  fn()
+    .then(() => console.log('[haptics] call resolved with no error'))
+    .catch((err) => {
+      // No haptic hardware, or the OS declined it -- never let this
+      // affect real functionality.
+      console.warn('[haptics] call failed:', err);
+    });
 }
 
 /**
