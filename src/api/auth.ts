@@ -10,7 +10,7 @@
 // not AsyncStorage -- these are real auth credentials, not UI prefs.
 
 import * as SecureStore from 'expo-secure-store';
-import { COGNITO_CLIENT_ID, COGNITO_IDP_ENDPOINT } from './config';
+import { API_BASE_URL, COGNITO_CLIENT_ID, COGNITO_IDP_ENDPOINT } from './config';
 
 const KEY_ACCESS_TOKEN = 'matilda_access_token';
 const KEY_ID_TOKEN = 'matilda_id_token';
@@ -234,6 +234,18 @@ export async function confirmPasswordReset(email: string, code: string, newPassw
       const data = await response.json();
       return { status: 'error', message: data.message || data.__type || "Could not reset the password. Please check the code and try again." };
     }
+    // Best-effort branded confirmation email (2026-12-29) -- fires the
+    // same backend route web's Login.tsx now calls after its own
+    // ConfirmForgotPassword succeeds. Never blocks or fails this
+    // function's own success result if it errors. Plain fetch, not the
+    // shared apiPost helper in ./client -- client.ts itself imports
+    // getAccessToken from this file, so importing apiPost here would be
+    // a circular require; this route needs no auth header anyway.
+    fetch(`${API_BASE_URL}/api/auth/password-changed-notification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    }).catch(() => {});
     return { status: 'success' };
   } catch (err: any) {
     return { status: 'error', message: err?.message || 'Could not reach the sign-in service.' };
