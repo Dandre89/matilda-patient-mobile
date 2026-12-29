@@ -2,6 +2,23 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Password-changed confirmation email wired (parity with web); iOS icon replaced (2026-12-29)
+
+Pre-TestFlight pass -- full writeup in healthcare-ai-main's own CLAUDE.md
+(same date). `src/api/auth.ts#confirmPasswordReset` now fires a best-
+effort call to the backend's new `POST /api/auth/password-changed-
+notification` right after Cognito's ConfirmForgotPassword succeeds, same
+as web's Login.tsx. Plain `fetch`, not the shared `apiPost` helper --
+`client.ts` imports `getAccessToken` from this same file, so importing
+`apiPost` here would be a circular require, and this route needs no auth
+header anyway. `npx tsc --noEmit` clean (same two pre-existing unrelated
+errors as always). Pushed to `origin/main` (`9ca80b6`).
+
+Also this session: iOS app icon replaced with Darren's new design
+(`8a684df`, committed before this entry was written) -- a native asset,
+needs the same EAS rebuild as any other native change to actually show
+on his home screen.
+
 ## BACKLOG (flagged 2026-12-29, Darren, live on Ask Iris): Keep Listening / Listen Once pill reads as visually asymmetric
 
 Darren's own words: the gap between the pill's left edge and "Keep
