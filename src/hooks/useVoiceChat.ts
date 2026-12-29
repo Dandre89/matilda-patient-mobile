@@ -73,6 +73,7 @@ import * as SecureStore from 'expo-secure-store';
 import { fetchSpeechAudioUri } from '../api/speech';
 import { apiGet } from '../api/client';
 import { playStartListeningChime, playStopListeningChime, playVoiceChatEndedChime } from '../utils/chime';
+import { tapAcknowledged } from '../utils/haptics';
 import { useLanguage } from '../context/LanguageContext';
 
 // Persisted across screens/app restarts via the same SecureStore module
@@ -615,6 +616,15 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
   }, []);
 
   const toggleVoiceChat = useCallback(async () => {
+    // Fired first, synchronously, before any permission check or native
+    // call -- this is the "I heard you, something is starting" signal
+    // for the real gap between this tap and the audiostart-gated chime
+    // below (native audio-engine startup, ~200-400ms, confirmed not
+    // reducible from JS -- see this file's own 'audiostart' comment).
+    // Deliberately on both the start AND stop path: both are a genuine
+    // user tap that deserves instant acknowledgment, not just the start
+    // half of the toggle.
+    tapAcknowledged();
     if (activeRef.current) {
       stopVoiceChat();
       return;

@@ -2,6 +2,55 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## Haptics pass started, Voice Chat tap done, two more pieces still BACKLOG (2026-12-28)
+
+Darren, after confirming tonight's keyboard/Voice-Chat-latency fixes
+live: floated using haptics for real signal, not decoration -- a quick
+tap-to-chime lag discussion led into "is there anything else in mobile
+we could make haptic... because maybe there are things we are
+overlooking that could make the UX better." Agreed scope, three
+pieces, in priority order: (1) instant tap-acknowledgment on the Voice
+Chat mic button, decoupled from the audiostart-gated chime (the actual
+lag he asked about), (2) a success-confirmation tap on logging saves
+(glucose/meal/weight/BP/medication-taken), (3) a distinct, sharper
+pattern specifically for a critical glucose alert, deliberately kept
+rare so it stays meaningful. Explicitly NOT haptics on routine
+navigation/scrolling -- see the rationale in the new `haptics.ts` file.
+
+**Done this session**: added `expo-haptics` (`~58.0.5`, matching this
+repo's existing SDK-58-aligned versioning for every other `expo-*`
+dependency) to `package.json`. New `src/utils/haptics.ts` -- same
+fire-and-forget, never-throws discipline as this repo's existing
+`chime.ts` (haptic hardware can be absent on a simulator/some devices;
+a missing vibration must never break real functionality). Exports
+`tapAcknowledged` (light impact), `confirmSuccess`/`confirmError`
+(notification-style), and `criticalAlert` (two Error-pattern pulses,
+150ms apart -- deliberately distinct from `confirmSuccess`).
+`useVoiceChat.ts`'s `toggleVoiceChat` now calls `tapAcknowledged()`
+synchronously, first thing, before the permission check or any native
+call -- on both the start AND stop path (both are a real user tap).
+
+**Not started yet, BACKLOG for next session**: the logging-confirmation
+and critical-alert pieces. Found the likely save-point files
+(`blood-pressure-screen.tsx`, `food-log-screen.tsx`,
+`activity-log-screen.tsx`, `sleep-screen.tsx` under `src/components/` --
+still need to find wherever blood-glucose and medication-taken actually
+live, hadn't located those yet) but made zero edits to any of them.
+Whoever picks this up next: wire `confirmSuccess()`/`confirmError()`
+from `haptics.ts` into each screen's actual save-success/save-error
+path (not on every keystroke/field edit), and find wherever a critical
+glucose alert notification is handled client-side to fire
+`criticalAlert()` there specifically -- not for a routine insight or
+any other notification category, see that function's own doc comment
+for why.
+
+Not yet typechecked against this repo's own real Metro bundler (no
+live rebuild this session, `expo-haptics` is a brand new dependency
+that needs an actual `npx expo start` run to confirm it links clean on
+both platforms) -- worth Darren confirming on his own next test pass
+that `npm install` picks up the new dependency without issue before
+relying on it.
+
 ## BACKLOG (flagged 2026-12-28, Darren's explicit direction): this repo also needs a `peterorigin` remote, same as healthcare-ai-main/matilda-clinician-ui
 
 Confirmed via `git remote -v`: this repo has only `origin` configured --
