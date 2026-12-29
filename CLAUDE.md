@@ -2,6 +2,28 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## BACKLOG (flagged 2026-12-29, Darren, live on Ask Iris): Keep Listening / Listen Once pill reads as visually asymmetric
+
+Darren's own words: the gap between the pill's left edge and "Keep
+Listening" looks tighter than the gap between "Listen Once" and the
+right edge. Explicitly deferred -- "we don't need to change them right
+now," flagged for the next design pass alongside his own planned iOS
+app-icon redesign (circle-in-a-square, his call, not this repo's code).
+
+**Checked the actual code before logging this -- there is no literal
+asymmetric padding value to fix.** `coach-chat-panel.tsx`'s
+`listenModeSwitch` pill renders both labels with the exact same style
+object (`listenModeOption`: `flex: 1`, `textAlign: 'center'`, identical
+`paddingVertical`, no asymmetric horizontal padding anywhere). The
+visual effect is almost certainly optical: "Keep Listening" (15
+characters) sits closer to its own box's edges than "Listen Once" (11
+characters) does inside an equal-width box, purely because the string
+is longer -- not because either box has different padding. Worth
+whoever picks this up confirming on a real device first (not just
+a code read) before trying a fix, since centering unequal-length text
+in equal-width flex boxes can look asymmetric even when every number in
+the stylesheet matches.
+
 ## Haptics pass finished: logging confirmations + critical-alert pattern wired up (2026-12-29)
 
 Closes out the two pieces the 2026-12-28 entry below left as BACKLOG
