@@ -133,8 +133,15 @@ const NOTIFICATION_CATEGORIES: {
   { id: 'missedLogging', labelKey: 'notifMissedLabel', descriptionKey: 'notifMissedDesc', showPush: true, showEmail: true },
   { id: 'weeklyDigest', labelKey: 'notifDigestLabel', descriptionKey: 'notifDigestDesc', showPush: true, showEmail: true },
   { id: 'a1cReminder', labelKey: 'notifA1cLabel', descriptionKey: 'notifA1cDesc', showPush: true, showEmail: true },
-  { id: 'dailyInsights', labelKey: 'notifInsightsLabel', descriptionKey: 'notifInsightsDesc', showPush: true, showEmail: true },
-  { id: 'activityMilestones', labelKey: 'notifMilestonesLabel', descriptionKey: 'notifMilestonesDesc', showPush: true, showEmail: true },
+  // 'dailyInsights' and 'activityMilestones' deliberately hidden here
+  // (2026-12-29, Darren's explicit call ahead of TestFlight): both have
+  // a real category/channel defined in notification-preferences.service.js
+  // and would read/write fine, but neither has ANY real send-site built
+  // yet (no daily-commentary generator, no milestone-detection logic
+  // anywhere in the backend) -- a toggle a beta tester can flip with zero
+  // observable effect is worse than no toggle at all. Backend categories
+  // left in place (harmless, and ready the moment either feature ships);
+  // this is purely which rows this screen renders.
 ];
 
 function CategoryRow({
