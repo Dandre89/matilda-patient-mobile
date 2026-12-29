@@ -61,6 +61,7 @@ const en: TranslationMap = {
   loginPassword: 'Password',
   loginSignIn: 'Sign In',
   loginForgotPassword: 'Forgot your password?',
+  loginCreateAccount: "Don't have an account? Sign up",
 
   // Login -- MFA code entry
   loginAuthCode: 'Authentication code',
@@ -769,6 +770,7 @@ const es: TranslationMap = {
   loginPassword: 'Contraseña',
   loginSignIn: 'Iniciar Sesión',
   loginForgotPassword: '¿Olvidaste tu contraseña?',
+  loginCreateAccount: '¿No tienes una cuenta? Regístrate',
 
   // Login -- MFA code entry
   loginAuthCode: 'Código de autenticación',

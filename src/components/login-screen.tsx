@@ -35,10 +35,12 @@ import {
   Image,
   Platform,
   Modal,
+  Linking,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { requestPasswordResetCode, confirmPasswordReset } from '../api/auth';
 import { apiPost } from '../api/client';
+import { API_BASE_URL } from '../api/config';
 import { Spacing, CardShadow } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { useTranslation } from '../context/LanguageContext';
@@ -155,6 +157,21 @@ export default function LoginScreen() {
       setError(result.message || t('loginCodeDidntMatch'));
       setMfaCode('');
     }
+  };
+
+  // 2026-12-29, Darren: mobile has no in-app signup wizard at all
+  // (deliberately scoped out -- see this file's own header comment from
+  // the 2026-12-16 parity pass) and porting web's full SignUp.tsx wizard
+  // the same day as a TestFlight submission is exactly the kind of new,
+  // untested auth surface that shouldn't ship same-day as a launch.
+  // Redirects to the real, already-working web signup instead: opens
+  // patient-dev's root URL in the device's own browser (not a native
+  // Cognito call here at all), which lands straight on web's own Login
+  // screen -- that screen already has its own "Create Account" button
+  // (Login.tsx's onCreateAccount prop) that opens the real SignUp wizard
+  // from there. One extra tap in the browser, zero new native auth code.
+  const openSignUpInBrowser = () => {
+    Linking.openURL(API_BASE_URL).catch(() => {});
   };
 
   const openForgotPassword = () => {
@@ -415,6 +432,9 @@ export default function LoginScreen() {
         </Pressable>
         <Pressable onPress={openForgotPassword} disabled={isLoading} style={styles.footnoteWrap}>
           <Text style={[styles.footnoteLink, { color: colors.accent }]}>{t('loginForgotPassword')}</Text>
+        </Pressable>
+        <Pressable onPress={openSignUpInBrowser} disabled={isLoading} style={styles.footnoteWrap}>
+          <Text style={[styles.footnoteLink, { color: colors.accent }]}>{t('loginCreateAccount')}</Text>
         </Pressable>
       </>,
     );
