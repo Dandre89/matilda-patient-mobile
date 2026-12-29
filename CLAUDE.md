@@ -2,54 +2,83 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
-## Haptics pass started, Voice Chat tap done, two more pieces still BACKLOG (2026-12-28)
+## Haptics pass finished: logging confirmations + critical-alert pattern wired up (2026-12-29)
 
-Darren, after confirming tonight's keyboard/Voice-Chat-latency fixes
-live: floated using haptics for real signal, not decoration -- a quick
-tap-to-chime lag discussion led into "is there anything else in mobile
-we could make haptic... because maybe there are things we are
-overlooking that could make the UX better." Agreed scope, three
-pieces, in priority order: (1) instant tap-acknowledgment on the Voice
-Chat mic button, decoupled from the audiostart-gated chime (the actual
-lag he asked about), (2) a success-confirmation tap on logging saves
-(glucose/meal/weight/BP/medication-taken), (3) a distinct, sharper
-pattern specifically for a critical glucose alert, deliberately kept
-rare so it stays meaningful. Explicitly NOT haptics on routine
-navigation/scrolling -- see the rationale in the new `haptics.ts` file.
+Closes out the two pieces the 2026-12-28 entry below left as BACKLOG
+(Voice Chat tap-acknowledgment and the `haptics.ts` helper itself were
+already done that session).
 
-**Done this session**: added `expo-haptics` (`~58.0.5`, matching this
-repo's existing SDK-58-aligned versioning for every other `expo-*`
-dependency) to `package.json`. New `src/utils/haptics.ts` -- same
-fire-and-forget, never-throws discipline as this repo's existing
-`chime.ts` (haptic hardware can be absent on a simulator/some devices;
-a missing vibration must never break real functionality). Exports
-`tapAcknowledged` (light impact), `confirmSuccess`/`confirmError`
-(notification-style), and `criticalAlert` (two Error-pattern pulses,
-150ms apart -- deliberately distinct from `confirmSuccess`).
-`useVoiceChat.ts`'s `toggleVoiceChat` now calls `tapAcknowledged()`
-synchronously, first thing, before the permission check or any native
-call -- on both the start AND stop path (both are a real user tap).
+**Logging confirmations.** Real save-point files, found by grepping for
+each feature's actual API call rather than assuming by filename:
+Dashboard's three Quick Log widgets in `src/app/index.tsx`
+(`handleQuickLogGlucose`/`handleQuickLogBp`/`handleQuickLogWeight` --
+this app logs glucose and weight ONLY from these Dashboard quick-add
+fields, there's no separate dedicated screen for either, which is why
+grepping `src/components/` for a "glucose screen" by name turned up
+nothing the first time), `blood-pressure-screen.tsx`'s full form
+`submit()`, `activity-log-screen.tsx`'s `submitEntry()` and
+`saveSteps()`, `sleep-screen.tsx`'s `submit()`, and
+`food-log-screen.tsx`'s `addItemToMeal`/`replaceItemInMeal` (the actual
+add-to-log point reached by every entry path -- quick-pick, custom
+form, or editing an existing item). `confirmSuccess()` right after each
+save's real success state updates; `confirmError()` in each one's
+existing fail-soft `catch` block, alongside whatever was already there
+(none of these needed new error handling built, just a haptic added to
+the branch that already existed).
 
-**Not started yet, BACKLOG for next session**: the logging-confirmation
-and critical-alert pieces. Found the likely save-point files
-(`blood-pressure-screen.tsx`, `food-log-screen.tsx`,
-`activity-log-screen.tsx`, `sleep-screen.tsx` under `src/components/` --
-still need to find wherever blood-glucose and medication-taken actually
-live, hadn't located those yet) but made zero edits to any of them.
-Whoever picks this up next: wire `confirmSuccess()`/`confirmError()`
-from `haptics.ts` into each screen's actual save-success/save-error
-path (not on every keystroke/field edit), and find wherever a critical
-glucose alert notification is handled client-side to fire
-`criticalAlert()` there specifically -- not for a routine insight or
-any other notification category, see that function's own doc comment
-for why.
+**Medication "mark as taken" does not exist on mobile at all** --
+confirmed by grepping the whole repo for `medication`/`adherence`, zero
+real hits. That feature (and real medication adherence tracking) only
+exists on web/via Iris's own tool-use, per the task history that named
+it -- nothing to wire a haptic into here. Flagging this plainly rather
+than fabricating a save point that isn't real: if medication logging
+ever gets built on mobile, wire `confirmSuccess()`/`confirmError()` into
+it the same way as everything above.
 
-Not yet typechecked against this repo's own real Metro bundler (no
-live rebuild this session, `expo-haptics` is a brand new dependency
-that needs an actual `npx expo start` run to confirm it links clean on
-both platforms) -- worth Darren confirming on his own next test pass
-that `npm install` picks up the new dependency without issue before
-relying on it.
+**Critical-alert pattern -- genuinely new plumbing, not a one-line
+hookup.** Checked first and confirmed there was no foreground-
+notification listener ANYWHERE in this app before this -- `push-
+notifications.ts`'s own header comment already said so (registration
+only), and a repo-wide grep for `addNotificationReceivedListener`/
+`setNotificationHandler` came back empty. Without a handler, Expo
+suppresses a push's own alert/sound while the app is foregrounded, and
+nothing in JS ever hears about it -- so last night's plan to "find
+wherever a critical glucose alert is handled client-side" had nothing
+to find. Built the missing piece instead: `_layout.tsx` now has a
+module-level `Notifications.setNotificationHandler` (keeps a
+foregrounded push showing/sounding exactly as before -- its only real
+job is making the notification observable in JS) and a new
+`useEffect` inside `Gate` with `addNotificationReceivedListener`,
+gated the same way the existing idle-timeout effect already is
+(`isAuthenticated`).
+
+**Real gap found and closed on the backend side too, same session**:
+the listener needs to tell a critical-glucose push apart from any other
+push, but `blood-glucose/controller.js#notifyPatientCriticalAlert`
+(healthcare-ai-main) only ever set `targetPage: 'charts'` in its data
+payload -- and `targetPage` is a routing hint reused by other,
+non-critical pushes too (reused across sync-reminder/insights
+pushes for the same purpose), never meant as a type discriminator.
+Matching on `targetPage` alone would have fired the reserved
+`criticalAlert()` haptic for an unrelated push that happens to also
+route to Charts. Added a new `type: 'criticalGlucoseAlert'` field to
+that one call's data payload specifically -- every other `sendExpoPush`
+call site in that backend is untouched. The mobile listener keys off
+`notification.request.content.data?.type === 'criticalGlucoseAlert'`.
+
+Verified: `npm install` + `npx tsc --noEmit` clean except this repo's
+own two pre-existing, already-documented-elsewhere errors
+(`animated-icon.web.tsx`'s CSS-module import, `theme.ts`'s
+`@/global.css` side-effect import) -- confirmed those are unrelated to
+anything touched this pass, nothing new introduced. Brace-balance clean
+on every touched file as a second check. `node --check` clean on the
+backend file. **Not yet confirmed live** -- needs Darren's own device
+test: Quick Log a glucose/BP/weight reading and feel the confirm tap,
+log an activity/sleep/food entry the same way, and (harder to trigger
+on demand) a real critical-glucose push arriving while the app is open
+should feel distinctly different from the routine save-confirmation
+taps -- plus the usual `dev-api` redeploy for the backend half before
+that last one can even be tested.
 
 ## BACKLOG (flagged 2026-12-28, Darren's explicit direction): this repo also needs a `peterorigin` remote, same as healthcare-ai-main/matilda-clinician-ui
 

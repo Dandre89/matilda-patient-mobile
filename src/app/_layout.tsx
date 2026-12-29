@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { DarkTheme, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { View, ActivityIndicator, AppState, AppStateStatus } from 'react-native';
+import * as Notifications from 'expo-notifications';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import MatildaDrawer from '@/navigation/MatildaDrawer';
@@ -11,8 +12,30 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { WatchSyncProvider } from '@/context/WatchSyncContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider as MatildaThemeProvider, useAppTheme } from '@/context/ThemeContext';
+import { criticalAlert } from '@/utils/haptics';
 
 SplashScreen.preventAutoHideAsync();
+
+// 2026-12-29, Darren's haptics pass: no foreground notification handler
+// existed anywhere in this app before this -- push-notifications.ts's
+// own header comment already documented that registration was the only
+// piece built so far. Without this, Expo suppresses a push's system
+// alert/sound while the app is foregrounded and nothing in JS ever
+// hears about it either, so there was no way for ANY in-app reaction
+// (this haptic included) to fire for a push that arrives while the
+// patient already has the app open. `shouldShowBanner`/`shouldPlaySound`
+// stay true so a foregrounded push still looks and sounds like any
+// other notification -- this handler's only real job is making the
+// notification's data payload observable below, not changing how it
+// otherwise presents.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 // HIPAA re-audit, 2026-12-23: mobile had no session idle-timeout at all
 // -- a signed-in session stayed valid indefinitely regardless of how
@@ -65,6 +88,25 @@ function Gate() {
       subscription.remove();
     };
   }, [isAuthenticated, signOut, markActivity]);
+
+  // Fires the distinct criticalAlert() haptic pattern for a real
+  // critical-glucose push arriving while the app is open -- see
+  // haptics.ts's own doc comment for why this pattern needs to stay
+  // reserved for this one case. Keyed on the notification's own `data.
+  // type`, a new field added server-side specifically so this is
+  // reliable (blood-glucose/controller.js's notifyPatientCriticalAlert,
+  // same date) -- every other push in this app sets only `targetPage`,
+  // so matching on that alone would have fired this for any push that
+  // happens to target the Charts screen, not just a critical one.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const subscription = Notifications.addNotificationReceivedListener((notification) => {
+      if (notification.request.content.data?.type === 'criticalGlucoseAlert') {
+        criticalAlert();
+      }
+    });
+    return () => subscription.remove();
+  }, [isAuthenticated]);
 
   if (isLoading) {
     return (

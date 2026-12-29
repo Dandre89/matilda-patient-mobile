@@ -55,6 +55,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Moon, Download, Pencil } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import { confirmSuccess, confirmError } from '../utils/haptics';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
@@ -174,8 +175,10 @@ export default function SleepScreen() {
       setEditingLog(null);
       setForm({ date: todayDateString(), deep: '', light: '', rem: '', awake: '', quality: 'Good', notes: '' });
       load();
+      confirmSuccess();
     } catch {
       // Fail soft -- modal stays open.
+      confirmError();
     }
   };
 

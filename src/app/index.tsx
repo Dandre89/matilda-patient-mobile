@@ -79,6 +79,7 @@ import {
   ArrowRight,
 } from 'lucide-react-native';
 import { apiGet, apiPost } from '@/api/client';
+import { confirmSuccess, confirmError } from '@/utils/haptics';
 import { useAuth } from '@/context/AuthContext';
 import { Spacing, MaxContentWidth, CardShadow, type ThemePalette } from '@/constants/theme';
 import { useAppTheme } from '@/context/ThemeContext';
@@ -453,8 +454,10 @@ export default function DashboardScreen({ navigation }: any) {
       await apiPost('/api/blood-glucose', { value, type: qlGlucoseType });
       setQlGlucose('');
       await loadDashboard();
+      confirmSuccess();
     } catch {
       // Fail soft -- fields stay filled so the entry isn't lost.
+      confirmError();
     } finally {
       setQlSavingGlucose(false);
     }
@@ -469,8 +472,10 @@ export default function DashboardScreen({ navigation }: any) {
       await apiPost('/api/blood-pressure/log', { measuredAt: new Date().toISOString(), systolic, diastolic });
       setQlSystolic('');
       setQlDiastolic('');
+      confirmSuccess();
     } catch {
       // Fail soft.
+      confirmError();
     } finally {
       setQlSavingBp(false);
     }
@@ -484,8 +489,10 @@ export default function DashboardScreen({ navigation }: any) {
       await apiPost('/api/weight', { date: todayDateString(), weight: value });
       setQlWeight('');
       await loadDashboard();
+      confirmSuccess();
     } catch {
       // Fail soft.
+      confirmError();
     } finally {
       setQlSavingWeight(false);
     }

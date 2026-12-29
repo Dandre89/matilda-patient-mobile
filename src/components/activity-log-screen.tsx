@@ -45,6 +45,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Plus, Trash2, X, Footprints, Check, Dumbbell, Sparkles, Pencil, ChevronLeft, ChevronRight, Clock, Flame, HeartPulse, Info, Search, ChevronDown } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import { confirmSuccess, confirmError } from '../utils/haptics';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
@@ -313,9 +314,11 @@ export default function ActivityLogScreen() {
       setFormOpen(false);
       resetForm();
       load();
+      confirmSuccess();
     } catch {
       // Fail soft -- modal stays open so the entry isn't lost, worth a
       // real error message as a follow-up polish pass.
+      confirmError();
     }
   };
 
@@ -431,8 +434,10 @@ export default function ActivityLogScreen() {
     setStepsInput('');
     try {
       await apiPost('/api/steps', { date: today, steps: value, mode: stepsMode });
+      confirmSuccess();
     } catch {
       load();
+      confirmError();
     }
   };
 

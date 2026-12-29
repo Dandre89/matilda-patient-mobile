@@ -56,6 +56,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Polyline, Circle, Line as SvgLine } from 'react-native-svg';
 import { Plus, Trash2, X, HeartPulse, Download, Pencil } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import { confirmSuccess, confirmError } from '../utils/haptics';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
@@ -223,8 +224,10 @@ export default function BloodPressureScreen() {
       setEditingReading(null);
       setForm(emptyForm());
       load();
+      confirmSuccess();
     } catch {
       // Fail soft -- modal stays open, form isn't lost.
+      confirmError();
     }
   };
 

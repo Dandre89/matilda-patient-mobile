@@ -106,6 +106,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Text as SvgText } from 'react-native-svg';
 import { Plus, Trash2, X, Search, Star, ChevronLeft, ChevronRight, Pencil, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react-native';
 import { apiGet, apiPost, apiFetch } from '../api/client';
+import { confirmSuccess } from '../utils/haptics';
 import AnimatedPressable from './animated-pressable';
 import { Spacing, CardShadow, tealGlowFor, type ThemePalette } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
@@ -327,6 +328,7 @@ export default function FoodLogScreen() {
     setMeals(nextMeals);
     closePicker();
     persist(nextMeals);
+    confirmSuccess();
   };
 
   const replaceItemInMeal = (meal: MealType, index: number, item: FoodItem) => {
@@ -335,6 +337,7 @@ export default function FoodLogScreen() {
     setMeals(nextMeals);
     closePicker();
     persist(nextMeals);
+    confirmSuccess();
   };
 
   const openServingConfirm = (source: ServingSource) => {
