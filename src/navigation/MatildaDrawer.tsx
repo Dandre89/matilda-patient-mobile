@@ -48,10 +48,10 @@ import ChartsScreen from '../components/charts-screen';
 import DocumentsScreen from '../components/documents-screen';
 import ComingSoonScreen from '../components/coming-soon-screen';
 import { useAuth } from '../context/AuthContext';
-import { apiGet } from '../api/client';
 import { Spacing, CardShadowStrong, tealGlowFor } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
 import { useWatchSync } from '../context/WatchSyncContext';
+import { useInsightsUnread } from '../context/InsightsUnreadContext';
 import { useTranslation } from '../context/LanguageContext';
 import { Text } from '../components/scaled-text';
 
@@ -88,8 +88,6 @@ const NAV_KEYS: Record<string, string> = {
   Charts: 'navCharts',
   Settings: 'navSettings',
 };
-
-interface InsightsUnread { success: boolean; data: number }
 
 // Custom hamburger/menu button, added 2026-12-16 (Darren: "the icon for
 // the drawer menu at the top left, I think looks a little small...
@@ -157,7 +155,13 @@ function CustomDrawerContent({ navigation, state }: any) {
   const { colors } = useAppTheme();
   const { t } = useTranslation();
   const { signOut } = useAuth();
-  const [unreadCount, setUnreadCount] = useState(0);
+  // 2026-12-29, Darren's live report: this badge never updated until a
+  // full logout/login. Root cause: this was its own private useState,
+  // fetched once on this component's one-time mount and never refetched
+  // or told about insights-screen.tsx marking cards read elsewhere -- see
+  // InsightsUnreadContext.tsx's header comment for the full writeup. Now
+  // a single shared value, refreshed/decremented from both places.
+  const { unreadCount } = useInsightsUnread();
   const activeRouteName = state.routeNames[state.index];
   // 2026-12-27, Darren's screenshot: a "giant gap" at the top of the
   // open drawer panel specifically while a sync was in progress (the
@@ -174,12 +178,6 @@ function CustomDrawerContent({ navigation, state }: any) {
   // doing that job, via the same shared useWatchSync() flag.
   const { showSyncBanner, pairedDeviceId } = useWatchSync();
   const anyWatchBannerShowing = showSyncBanner || !pairedDeviceId;
-
-  useEffect(() => {
-    apiGet<InsightsUnread>('/api/insights/unread-count')
-      .then((res) => setUnreadCount(res?.data ?? 0))
-      .catch(() => {});
-  }, []);
 
   return (
     <View style={[styles.drawer, { backgroundColor: colors.background }]}>

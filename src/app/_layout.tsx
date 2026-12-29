@@ -10,6 +10,7 @@ import WatchSyncBanner from '@/components/watch-sync-banner';
 import LoginScreen from '@/components/login-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { WatchSyncProvider } from '@/context/WatchSyncContext';
+import { InsightsUnreadProvider } from '@/context/InsightsUnreadContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider as MatildaThemeProvider, useAppTheme } from '@/context/ThemeContext';
 import { criticalAlert } from '@/utils/haptics';
@@ -157,11 +158,13 @@ export default function TabLayout() {
       <AuthProvider>
         <AnimatedSplashOverlay />
         <WatchSyncProvider>
-          <LanguageProvider>
-            <MatildaThemeProvider>
-              <Gate />
-            </MatildaThemeProvider>
-          </LanguageProvider>
+          <InsightsUnreadProvider>
+            <LanguageProvider>
+              <MatildaThemeProvider>
+                <Gate />
+              </MatildaThemeProvider>
+            </LanguageProvider>
+          </InsightsUnreadProvider>
         </WatchSyncProvider>
       </AuthProvider>
     </NavigationThemeProvider>

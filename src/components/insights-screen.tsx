@@ -40,6 +40,7 @@ import { apiGet, apiPost } from '../api/client';
 import AnimatedPressable from './animated-pressable';
 import { Spacing } from '../constants/theme';
 import { useAppTheme } from '../context/ThemeContext';
+import { useInsightsUnread } from '../context/InsightsUnreadContext';
 import { useTranslation } from '../context/LanguageContext';
 import { Text } from './scaled-text';
 
@@ -169,17 +170,20 @@ export default function InsightsScreen({ navigation }: any) {
   // already (its header badge silently undercounting once an account
   // passed 100 total insights) -- using the real endpoint from the
   // start avoids reintroducing that same bug here.
-  const [unreadCount, setUnreadCount] = useState(0);
+  //
+  // 2026-12-29: this used to be its own private useState here, which is
+  // exactly why Darren saw the drawer's separate badge never update --
+  // this screen's markRead() was decrementing ITS OWN count only, with
+  // no way to reach the drawer's copy. Now a single value shared via
+  // InsightsUnreadContext (mounted once at the app root) -- see that
+  // file's header comment for the full writeup.
+  const { unreadCount, refresh: refreshUnreadCount, decrement: decrementUnreadCount } = useInsightsUnread();
 
   const load = useCallback(() => {
-    return Promise.allSettled([
-      apiGet<Envelope<Insight[]>>('/api/insights'),
-      apiGet<Envelope<number>>('/api/insights/unread-count'),
-    ]).then(([listRes, countRes]) => {
-      if (listRes.status === 'fulfilled') setInsights(listRes.value?.data ?? []);
-      if (countRes.status === 'fulfilled') setUnreadCount(countRes.value?.data ?? 0);
-    });
-  }, []);
+    return apiGet<Envelope<Insight[]>>('/api/insights')
+      .then((res) => setInsights(res?.data ?? []))
+      .finally(() => refreshUnreadCount());
+  }, [refreshUnreadCount]);
 
   useEffect(() => {
     load().finally(() => setIsLoading(false));
@@ -188,11 +192,11 @@ export default function InsightsScreen({ navigation }: any) {
   const markRead = useCallback((id: number) => {
     setInsights((prev) => {
       const wasUnread = prev.find((ins) => ins.id === id)?.read === false;
-      if (wasUnread) setUnreadCount((c) => Math.max(0, c - 1));
+      if (wasUnread) decrementUnreadCount(1);
       return prev.map((ins) => (ins.id === id ? { ...ins, read: true } : ins));
     });
     apiPost(`/api/insights/${id}/read`).catch(() => {});
-  }, []);
+  }, [decrementUnreadCount]);
 
   const openDetail = useCallback((insight: Insight) => {
     setSelectedInsight(insight);
@@ -204,9 +208,9 @@ export default function InsightsScreen({ navigation }: any) {
     setInsights((prev) =>
       prev.map((ins) => (toMark.some((t) => t.id === ins.id) ? { ...ins, read: true } : ins)),
     );
-    setUnreadCount((c) => Math.max(0, c - toMark.length));
+    decrementUnreadCount(toMark.length);
     toMark.forEach((ins) => apiPost(`/api/insights/${ins.id}/read`).catch(() => {}));
-  }, [insights, activeTab]);
+  }, [insights, activeTab, decrementUnreadCount]);
 
   const filtered = activeTab === 'all' ? insights : insights.filter((ins) => ins.category === activeTab);
   const hasUnreadInFilter = filtered.some((ins) => !ins.read);
