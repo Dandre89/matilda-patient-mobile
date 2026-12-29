@@ -190,13 +190,23 @@ export default function InsightsScreen({ navigation }: any) {
   }, [load]);
 
   const markRead = useCallback((id: number) => {
-    setInsights((prev) => {
-      const wasUnread = prev.find((ins) => ins.id === id)?.read === false;
-      if (wasUnread) decrementUnreadCount(1);
-      return prev.map((ins) => (ins.id === id ? { ...ins, read: true } : ins));
-    });
+    // 2026-12-29: decrementUnreadCount (InsightsUnreadProvider's own
+    // setState) used to be called from INSIDE the updater function passed
+    // to setInsights above -- React calls that updater during its own
+    // render/reconciliation pass for this component, so updating a
+    // different component's state from inside it is exactly React's
+    // "Cannot update a component while rendering a different component"
+    // case (confirmed live, Darren's device). wasUnread is computed from
+    // the already-rendered `insights` closure instead (accurate here since
+    // markRead only ever fires from a tap handler, after this screen has
+    // rendered with the latest list), and decrementUnreadCount is called
+    // as a plain, separate statement -- same pattern markAllFilteredRead
+    // below already uses correctly.
+    const wasUnread = insights.find((ins) => ins.id === id)?.read === false;
+    if (wasUnread) decrementUnreadCount(1);
+    setInsights((prev) => prev.map((ins) => (ins.id === id ? { ...ins, read: true } : ins)));
     apiPost(`/api/insights/${id}/read`).catch(() => {});
-  }, [decrementUnreadCount]);
+  }, [insights, decrementUnreadCount]);
 
   const openDetail = useCallback((insight: Insight) => {
     setSelectedInsight(insight);
