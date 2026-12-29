@@ -2,6 +2,107 @@
 
 Working notes carried across sessions for this repo. Keep this short -- it's a backlog, not documentation.
 
+## BACKLOG (flagged 2026-12-28, Darren's explicit direction): this repo also needs a `peterorigin` remote, same as healthcare-ai-main/matilda-clinician-ui
+
+Confirmed via `git remote -v`: this repo has only `origin` configured --
+no second remote at all, same gap `matilda-clinician-ui` already has its
+own standing BACKLOG entry for (2026-12-28, that repo's own CLAUDE.md).
+Darren's direction there was "we do need to make sure 100% of this is
+also living on Peter's repo in addition to my own and my computer" --
+applies equally here, flagged the same day but not yet written down in
+this repo specifically until now. Not acted on this session (same reason
+as the clinician-ui entry: this session's GitHub access doesn't currently
+extend to `myoolala/matilda` either, confirmed via `add_repo`) -- tackle
+together with that repo's own entry when this is picked up, including the
+same open question: check whether Peter already has a copy of this
+mobile app's history somewhere on that repo before assuming a from-
+scratch push.
+
+## Settings popup keyboard-covering-input regression fixed (real root cause, different from the 2026-12-21 fix); Voice Chat per-chunk audio-session reassertion cut from every TTS chunk to once per reply (2026-12-28)
+
+Darren, live, testing the My Devices relocation from Settings: "the
+keyboard is covering the text entry field when expanded again. We fixed
+this once before, but for some reason it's back." Plus two more in the
+same message: Voice Chat's chime-in + the pauses between each spoken
+bullet point "pausing considerably long"; and a wrong heart-rate average
+(157 bpm) -- that one's a real backend bug, fixed and documented in
+`healthcare-ai-main`'s own CLAUDE.md instead (`coach-context.service.js`'s
+"today" queries were UTC- not Eastern-midnight-anchored).
+
+**Keyboard regression, real and different cause from the 2026-12-21
+fix.** That earlier fix (still correct on its own terms) wrapped the
+compact Ask Iris popup in a `KeyboardAvoidingView` in `MatildaDrawer.tsx`
+(not inside `coach-chat-panel.tsx`'s own compact branch), reasoning that
+`behavior="padding"` on the popup's `position: absolute`, `bottom: 24`
+wrapper would grow it upward from its bottom anchor. Confirmed by reading
+the actual render tree: that wrapper's one and only child is an
+`Animated.View` (`popupCard`) that is ITSELF independently animating its
+own `transform: [{translateY}]` for the entrance slide-in
+(`popupAnim`) -- and `KeyboardAvoidingView`'s automatic "padding" behavior
+works by measuring its own position via `measureInWindow` to compute how
+much padding to add. A transform-animated child under a position:
+absolute parent with no stable top/height of its own is exactly the kind
+of layout `KeyboardAvoidingView`'s automatic measurement is known to get
+wrong -- this app's OWN Food Log modal already needed the identical fix
+once, for the identical reason (see `healthcare-ai-main`'s CLAUDE.md,
+"Food Log modal: real fix for the keyboard animation glitch," which
+switched away from `KeyboardAvoidingView` entirely in favor of direct
+`Keyboard.addListener` events for this exact class of problem).
+
+**Fixed the same way**: replaced the `KeyboardAvoidingView` wrapper with
+a plain `Animated.View` driven by a new `keyboardLift` value, set from
+real `Keyboard.addListener('keyboardWillShow'/'keyboardWillHide')`
+events (iOS only -- Android already resizes via `windowSoftInputMode`,
+same as every other screen in this app), using the event's own reported
+height/duration rather than a guessed constant. Applied as a `transform:
+[{translateY}]` on the OUTER wrapper, completely independent of
+`popupAnim`'s own transform on the INNER card -- two nested
+`Animated.View`s each carrying their own transform compose with no
+conflict, so the entrance slide-in and the keyboard-avoidance lift never
+interfere with each other.
+
+**Voice Chat chime/pause latency, real cause found and fixed, one real
+finding ruled out.** Checked first whether physical distance from
+Darren's own dev machine (he was testing ~15 miles away) could be a
+factor: confirmed via `src/api/config.ts` that `API_BASE_URL` points
+directly at the real deployed `https://patient-dev.matildawellness.com`
+backend, not through the Expo tunnel/his laptop at all -- so distance
+from his computer isn't a factor for the chat-completion or TTS-
+synthesis network calls (only Metro/JS-bundle loading goes through the
+tunnel, which doesn't apply once the app is already running). The real
+cause: `useVoiceChat.ts`'s sentence-chunked TTS playback loop (built
+2026-12-16 specifically to cut reply-to-speech latency by firing every
+sentence's synthesis request concurrently) called the FULL, expensive
+`forceSpeakerRoute()` (a real AVAudioSession deactivate/reactivate dance,
+already documented elsewhere in this same file as "real, measurable
+latency") before EVERY single chunk's playback, not just once per reply.
+Since `splitForSpeech` splits on sentence-ending punctuation (including a
+bullet line's own trailing period), a multi-bullet reply produces one
+chunk per bullet -- each one re-running the expensive dance, directly
+causing "pausing considerably long between each bullet point." The
+file's own header comment that originally justified "re-apply before
+every playback" is specifically about `ExpoSpeechRecognitionModule
+.start()` resetting the route at the top of every LISTENING turn --
+that never happens again mid-reply, between one chunk's playback ending
+and the next chunk's AudioPlayer beginning (no recognition call runs in
+between). **Fixed**: only the FIRST chunk (the one genuinely following
+the listening -> speaking transition) uses the full `forceSpeakerRoute`;
+every chunk after it uses the already-proven-safe cheap reassertion
+(`reassertSpeakerCategoryIOS`, no deactivate/reactivate, already used
+elsewhere in this file for an analogous "just make sure it's still
+routed right" check) instead.
+
+`npx tsc --noEmit` clean (checked in the scratch copy with a full
+`node_modules`, same two pre-existing unrelated errors as always --
+`animated-icon.web.tsx`'s CSS-module import, `theme.ts`'s `@/global.css`
+side-effect import). **Not yet clicked through live** -- worth Darren
+specifically re-testing: the compact Ask Iris popup's text input stays
+visible above the keyboard when tapped into from Settings, and a
+multi-bullet reply from Iris has noticeably shorter pauses between
+bullets than before (the first chunk's startup delay is unchanged by
+design -- that's the one spot still doing the full, necessary
+reactivation).
+
 ## Text-size switcher navigation-reset bug closed (2026-12-23)
 
 Closes the BACKLOG item flagged in the entry directly below this one

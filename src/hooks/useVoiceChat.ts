@@ -177,16 +177,21 @@ function reassertSpeakerCategoryIOS(allowHeadsetMic: boolean) {
 
 // Forces playback through the speaker rather than the earpiece, AND
 // makes sure the session is genuinely (re)activated -- the full,
-// comparatively expensive version. Must be re-applied right before
-// every playback, not just once per session -- see the file header
-// comment for why. NOT used before every single mic-start any more
-// (see startListening's own 2026-12-17 comment) -- this full
-// deactivate/reactivate dance is real, measurable latency, and calling
-// it again immediately after Iris's own TTS reply JUST did the exact
-// same thing moments earlier was adding a real, avoidable gap between
-// "Iris stops talking" and "the go-ahead chime plays" -- part of what
-// Darren described as "a lot of lag... between the chime for me to
-// keep talking."
+// comparatively expensive version. Re-applied right before the FIRST
+// chunk of a reply's speech (the one moment that genuinely follows a
+// listening turn's own recognition .start(), which can reset the
+// route), NOT before every chunk any more -- CORRECTED 2026-12-28, see
+// the per-chunk playback loop's own comment for why running this full
+// dance for every single sentence/bullet was the real cause of
+// Darren's "pausing considerably long between each bullet point"
+// report. Also NOT used before every single mic-start any more (see
+// startListening's own 2026-12-17 comment) -- this full deactivate/
+// reactivate dance is real, measurable latency, and calling it again
+// immediately after Iris's own TTS reply JUST did the exact same thing
+// moments earlier was adding a real, avoidable gap between "Iris stops
+// talking" and "the go-ahead chime plays" -- part of what Darren
+// described as "a lot of lag... between the chime for me to keep
+// talking."
 async function forceSpeakerRoute(allowHeadsetMic: boolean) {
   await setAudioModeAsync({
     playsInSilentMode: true,
@@ -789,9 +794,36 @@ export function useVoiceChat({ onTranscriptReady }: UseVoiceChatOptions) {
             const uri = await fetches[i];
             if (!activeRef.current) return;
             if (!uri) continue; // Nothing to speak for this sentence (e.g. emoji-only) -- skip it.
-            // Re-applied before every chunk, not just once per session --
-            // see the file header comment for why this has to happen here.
-            await forceSpeakerRoute(headsetMicRef.current);
+            // CORRECTED 2026-12-28 (Darren, live: "it is pausing
+            // considerably long between each bullet point it reads" --
+            // several bullets in one reply means several short
+            // chunks, splitForSpeech splitting on each bullet's own
+            // trailing period). Real cause: every single chunk was
+            // re-running the FULL forceSpeakerRoute -- a genuine
+            // deactivate/reactivate dance, already documented above as
+            // "real, measurable latency" and specifically why it was
+            // removed from the mic-start path for this exact reason.
+            // The file's own header comment that originally justified
+            // "re-apply before every playback" is about
+            // ExpoSpeechRecognitionModule.start() resetting the route
+            // at the top of every LISTENING turn -- that never happens
+            // again mid-reply, between one chunk's playback ending and
+            // the next chunk's beginning (no recognition call runs in
+            // between, just one AudioPlayer handing off to the next).
+            // So only the FIRST chunk -- the one right after the
+            // listening -> speaking transition, where that reset
+            // genuinely can have happened -- needs the full, expensive
+            // version. Every chunk after it reuses the same cheap,
+            // no-deactivate-reactivate category reassertion already
+            // proven safe for an analogous "just make sure it's still
+            // routed right" check elsewhere in this file
+            // (reassertSpeakerCategoryIOS, used right after
+            // recognition's own .start()).
+            if (i === 0) {
+              await forceSpeakerRoute(headsetMicRef.current);
+            } else {
+              reassertSpeakerCategoryIOS(headsetMicRef.current);
+            }
             await new Promise<void>((resolve) => {
               const player = createAudioPlayer(uri);
               playerRef.current = player;

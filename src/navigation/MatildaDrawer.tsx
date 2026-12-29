@@ -12,7 +12,7 @@
 // built.
 
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Pressable, StyleSheet, ScrollView, Image, Animated, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, Image, Animated, Platform, Keyboard } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, DarkTheme, createNavigationContainerRef, DrawerActions, useNavigation } from '@react-navigation/native';
 import { createDrawerNavigator } from '@react-navigation/drawer';
@@ -332,6 +332,55 @@ export default function MatildaDrawer() {
   // half-torn-down state if someone navigates mid-fade.
   const popupAnim = useRef(new Animated.Value(0)).current;
 
+  // CORRECTED 2026-12-28 (Darren: the keyboard was "covering the text
+  // entry field when expanded again" -- this card's own text input was
+  // disappearing under the keyboard once more, after already being fixed
+  // once on 2026-12-21). Real cause: `KeyboardAvoidingView`'s automatic
+  // "padding" behavior measures its own view's position via
+  // `measureInWindow` to work out how much padding to add -- and this
+  // card sits inside an `Animated.View` immediately below it (popupCard)
+  // that is ALSO independently animating its own `transform:
+  // [{translateY}]` for the entrance slide-in. That's exactly the kind of
+  // setup `KeyboardAvoidingView` measures unreliably: a transform-
+  // animated child under a position:absolute parent with no stable
+  // top/height of its own. This is the same root cause (and the same
+  // real fix) this app's own Food Log modal needed on web/mobile parity
+  // work before -- stop relying on KeyboardAvoidingView's automatic
+  // measurement entirely, and drive the lift directly off real
+  // `Keyboard` events instead.
+  //
+  // `keyboardLift` is a second, independent Animated.Value applied as a
+  // `transform: translateY` on the OUTER wrapper (replacing
+  // KeyboardAvoidingView), separate from `popupAnim`'s own transform on
+  // the INNER card -- two nested Animated.Views can each carry their own
+  // transform with no conflict, so the entrance slide-in and the
+  // keyboard-avoidance lift stay fully independent. Uses the real
+  // keyboard event's own reported height/duration (not a guessed
+  // constant), same discipline as the Food Log modal fix.
+  const keyboardLift = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined; // Android already resizes via windowSoftInputMode, same as every other screen in this app
+    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+      Animated.timing(keyboardLift, {
+        toValue: -(e.endCoordinates?.height ?? 0),
+        duration: e.duration || 250,
+        useNativeDriver: true,
+      }).start();
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', (e) => {
+      Animated.timing(keyboardLift, {
+        toValue: 0,
+        duration: e.duration || 250,
+        useNativeDriver: true,
+      }).start();
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [keyboardLift]);
+
   const trackRoute = () => setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
 
   // Hard-kill the popup on ANY navigation, same as web's own
@@ -393,24 +442,17 @@ export default function MatildaDrawer() {
         // for little benefit; a fixed bottom sheet is also a more
         // familiar mobile pattern than a small bubble anchored to a
         // button that might be anywhere on screen.
-        // Wrapped in KeyboardAvoidingView, not just a plain View (2026-12-21,
-        // Darren: tapping into the compact popup's text box to edit a
-        // dictated message was "completely blocking the text input screen"
-        // -- the keyboard covered the input with nothing pushing the card
-        // up, unlike the full Ask Iris screen, which gets this for free
-        // from coach-chat-panel.tsx's own KeyboardAvoidingView). Fixed
-        // here, not inside coach-chat-panel.tsx's compact branch: this
-        // card is `position: absolute` with a fixed 440px height and no
-        // `top`, anchored purely by `bottom: 24` -- `behavior="padding"`
-        // on a box shaped like that grows it upward from the bottom
-        // anchor, which slides the whole card (unchanged internal layout)
-        // above the keyboard rather than squeezing its contents the way
-        // padding would if applied inside the fixed-height, overflow:
-        // hidden card itself.
-        <KeyboardAvoidingView
-          style={[styles.popupWrap, { bottom: 24 }]}
+        // CORRECTED 2026-12-28 -- was wrapped in KeyboardAvoidingView
+        // (2026-12-21 fix), but its automatic measurement proved
+        // unreliable on this card specifically (see keyboardLift's own
+        // comment above, where this card is built). Now a plain
+        // Animated.View driven by that real-keyboard-event-backed value
+        // instead -- same intent (lift the whole card above the keyboard,
+        // not squeeze its fixed-height/overflow:hidden internals), just a
+        // deterministic mechanism instead of RN's own layout guesswork.
+        <Animated.View
+          style={[styles.popupWrap, { bottom: 24, transform: [{ translateY: keyboardLift }] }]}
           pointerEvents="box-none"
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <Animated.View
             style={[
@@ -424,7 +466,7 @@ export default function MatildaDrawer() {
           >
             <CoachChatPanel compact navigation={navigationRef} onClose={() => setPopupOpen(false)} />
           </Animated.View>
-        </KeyboardAvoidingView>
+        </Animated.View>
       )}
 
       <AskIrisFab
