@@ -80,21 +80,49 @@ should feel distinctly different from the routine save-confirmation
 taps -- plus the usual `dev-api` redeploy for the backend half before
 that last one can even be tested.
 
-## BACKLOG (flagged 2026-12-28, Darren's explicit direction): this repo also needs a `peterorigin` remote, same as healthcare-ai-main/matilda-clinician-ui
+## RESOLVED (2026-12-29): `peterorigin` remote pushed to its own `matilda-patient-mobile` branch, same pattern as `matilda-admin-console`
 
-Confirmed via `git remote -v`: this repo has only `origin` configured --
-no second remote at all, same gap `matilda-clinician-ui` already has its
-own standing BACKLOG entry for (2026-12-28, that repo's own CLAUDE.md).
-Darren's direction there was "we do need to make sure 100% of this is
-also living on Peter's repo in addition to my own and my computer" --
-applies equally here, flagged the same day but not yet written down in
-this repo specifically until now. Not acted on this session (same reason
-as the clinician-ui entry: this session's GitHub access doesn't currently
-extend to `myoolala/matilda` either, confirmed via `add_repo`) -- tackle
-together with that repo's own entry when this is picked up, including the
-same open question: check whether Peter already has a copy of this
-mobile app's history somewhere on that repo before assuming a from-
-scratch push.
+Closes the 2026-12-28 BACKLOG entry below -- real correction to it, not
+just a completion: that entry said `git remote -v` showed only `origin`
+configured, "no second remote at all." That check was against this
+session's own sandbox clone, not Darren's actual local checkout --
+remotes are local git config, never part of the committed repo, so the
+two clones can genuinely disagree. On Darren's real machine, `git
+remote -v` showed `peterorigin` (`myoolala/matilda.git`) already
+configured, confirmed live tonight.
+
+**Real near-miss caught before anything broke**: Darren's first attempt
+ran `git push peterorigin main:my-new-branch` -- the exact command given
+for `healthcare-ai-main`'s own parity push earlier the same session,
+run here by mistake. Correctly rejected as non-fast-forward; `git log
+peterorigin/my-new-branch` confirmed that branch already holds
+`healthcare-ai-main`'s own commit history (the "today's average"
+timezone fix, the Settings/My Devices code-split, HIPAA session-TTL
+work, etc.) -- a completely unrelated app's history. Pushing this
+repo's `main` there, even after a pull/merge, would have tangled two
+unrelated apps' commits onto one shared branch. **Not attempted** --
+caught by reading the branch's actual log before merging blind, exactly
+the caution the old BACKLOG entry below had already flagged ("don't
+improvise this blind, confirm with Darren what Peter's actual current
+state is first").
+
+**Fixed the right way**: `git push peterorigin main:matilda-patient-mobile`
+-- a brand-new branch name on `myoolala/matilda.git`, so no history
+collision, same convention `matilda-admin-console` already established
+for itself on this same remote (its own CLAUDE.md, 2026-12-09 standing
+policy) rather than colliding with `healthcare-ai-main`'s `my-new-branch`.
+Pushed clean, GitHub's own "Create a pull request" prompt confirms it
+really is a new branch, not a merge into an existing one. Darren still
+needs to tell Peter directly that this repo now lives on its own
+`matilda-patient-mobile` branch there, not `my-new-branch`, so Peter
+isn't hunting for it in the wrong place.
+
+**Still open, not this session's call to make**: `matilda-clinician-ui`
+has this exact same standing BACKLOG entry for itself (2026-12-28, that
+repo's own CLAUDE.md) -- worth Darren checking `git remote -v` in his
+real local clone of that repo too before assuming it's still missing a
+`peterorigin` remote the way this repo's own sandbox-clone check wrongly
+assumed.
 
 ## Settings popup keyboard-covering-input regression fixed (real root cause, different from the 2026-12-21 fix); Voice Chat per-chunk audio-session reassertion cut from every TTS chunk to once per reply (2026-12-28)
 
